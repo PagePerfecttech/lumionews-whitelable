@@ -1,0 +1,1 @@
+﻿# lumionews-whitelable
