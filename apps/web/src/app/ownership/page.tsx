@@ -1,94 +1,79 @@
-// Spec #4 C8 (#211) - /ownership.
-//
-// Linked from NewsMediaOrganization.ownershipFundingInfo. Required for
-// Google News Publisher Center transparency review.
+// /ownership public page - Transparency surface for Google News & E-E-A-T.
+// Dynamically driven by SiteConfig.
 
 import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { getSiteConfig } from "@/lib/db-queries";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await getSiteConfig();
+  const brand = config.site_title || config.publisher_brand_name || "News Portal";
+  const brandLocal = config.site_title_local || brand;
+  return {
+    title: `Ownership & Funding | ${brandLocal}`,
+    description: `Ownership structure, funding sources, and publishing entity details for ${brand}.`,
+    alternates: { canonical: "/ownership" },
+  };
+}
 
-export const metadata: Metadata = {
-  title: "Ownership & Funding",
-  description:
-    "Who owns Rayalaseema News, how we are funded, and which related properties we operate.",
-  alternates: { canonical: `${SITE_URL}/ownership` },
-};
+export default async function OwnershipPage() {
+  const config = await getSiteConfig();
+  const brand = config.site_title || config.publisher_brand_name || "News Portal";
+  const brandLocal = config.site_title_local || brand;
+  const legal = config.publisher_legal_name || brand;
+  const siteUrl = process.env.SITE_URL || "https://example.com";
+  const editorialEmail = config.editorial_email || config.contact_email || "editor@example.com";
 
-export default function OwnershipPage() {
   const ld = buildBreadcrumbListSchema({
-    items: [{ name: "Home", url: SITE_URL }, { name: "Ownership & Funding" }],
+    items: [{ name: "Home", url: siteUrl }, { name: "Ownership & Funding" }],
   });
+
   return (
     <div className="min-h-screen bg-gray-50">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(ld) }} />
-      <SiteHeader />
+      <SiteHeader config={config} />
       <main style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px" }}>
-        <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Ownership & Funding</h1>
-        <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: 2026-05-27</p>
+        <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Ownership &amp; Funding</h1>
+        <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Transparency &amp; Governance Statement</p>
 
         <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
-            Rayalaseema News is published by Medha Publications Private Limited, an Indian private limited
-            company. This page discloses ownership, funding sources, and related properties.
+            {brand} ({brandLocal}) is operated by {legal}. This page discloses our corporate structure, revenue model, and editorial safeguards.
           </p>
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Publishing entity</h2>
           <p>
-            <strong>Medha Publications Private Limited</strong> &mdash; an Indian private limited company registered
-            with the Ministry of Corporate Affairs, established to operate digital news publications. Registered
-            office and CIN details are available on request from the editorial address below; we publish them on
-            this page once the full filing record is complete.
+            <strong>{legal}</strong> &mdash; the legally registered operating company for {brand}.
+            {config.publisher_rni && <> RNI Registration: {config.publisher_rni}.</>}
+            {config.publisher_gst && <> GSTIN: {config.publisher_gst}.</>}
+            {config.contact_address && <> Registered Office: {config.contact_address}.</>}
           </p>
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Editorial independence</h2>
           <p>
-            Editorial decisions at Rayalaseema News are taken by the editorial team described on our
-            {" "}<Link href="/masthead" style={{ color: "var(--color-brand)" }}>masthead</Link>{" "}
-            page. The publishing company does not direct day-to-day editorial choices; the Editor-in-Chief carries
-            final responsibility for content. The news desk operates without access to advertiser lists or revenue
-            figures.
+            Editorial decisions at {brand} are taken by the editorial team described on our{" "}
+            <Link href="/masthead" style={{ color: "var(--color-brand, #C41E3A)" }}>masthead</Link> page.
+            Commercial stakeholders do not direct reporting choices; the Editor-in-Chief carries final responsibility for published journalism.
           </p>
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Funding sources</h2>
-          <p>
-            Rayalaseema News is funded primarily through:
-          </p>
+          <p>{brand} is funded through:</p>
           <ul style={{ paddingLeft: 24, marginBottom: 16 }}>
-            <li>Display advertising served via Google AdSense and direct advertiser relationships</li>
-            <li>Sponsored content clearly labelled as such (see our <Link href="/ethics-policy" style={{ color: "var(--color-brand)" }}>ethics policy</Link>)</li>
-            <li>Reader contributions, when a contribution programme is operational (see below)</li>
+            <li>Digital display advertising (programmatic and direct sponsorships).</li>
+            <li>Classifieds and print/e-paper commercial announcements.</li>
           </ul>
-          <p>
-            We do not receive funding from political parties, foreign governments, or industry associations whose
-            members we cover. We disclose any funding source above ₹1,00,000 from a single donor on this page
-            within 30 days of receipt.
-          </p>
 
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Related properties</h2>
+          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Contact regarding corporate governance</h2>
           <p>
-            Companies affiliated with the Medha group operate digital businesses unrelated to news, including
-            hosting, cloud-infrastructure, and Microsoft 365 partner services. None of those businesses are
-            involved in editorial decisions for Rayalaseema News.
-          </p>
-
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Conflicts of interest</h2>
-          <p>
-            When we report on Medha Publications, its directors, or any related entity, we disclose the
-            relationship inside the article and have an independent editor sign off. Stories that materially
-            affect related parties are escalated to the Editor-in-Chief.
-          </p>
-
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Contact</h2>
-          <p>
-            Press, legal, and ownership inquiries: <a href="mailto:editor@rayalaseemanews.com" style={{ color: "var(--color-brand)" }}>editor@rayalaseemanews.com</a>.
+            For corporate governance or investor inquiries:{" "}
+            <a href={`mailto:${editorialEmail}`}>{editorialEmail}</a>
           </p>
         </div>
       </main>
-      <SiteFooter />
+      <SiteFooter config={config} />
     </div>
   );
 }

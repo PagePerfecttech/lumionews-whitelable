@@ -22,6 +22,8 @@ import { confirm, prompt } from "@/components/confirm-dialog";
 import { PreflightPanel } from "@/components/epaper/preflight-panel";
 import { InlineTextEditor } from "@/components/epaper/inline-text-editor";
 import { BlockSettingsDialog } from "@/components/epaper/block-settings-dialog";
+import { UploadEditionDialog } from "@/components/epaper/upload-edition-dialog";
+import { Upload } from "lucide-react";
 import { TELUGU_FONTS_HREF } from "@/lib/epaper/telugu-fonts";
 import { WithTooltip } from "@/components/ui/tooltip";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -242,6 +244,7 @@ function EpaperEditorPage() {
   const [error, setError] = useState("");
 
   const [generateDialogOpen, setGenerateDialogOpen] = useState(false);
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [generateDate, setGenerateDate] = useState(today);
 
   useEffect(() => {
@@ -365,6 +368,11 @@ function EpaperEditorPage() {
             your saved templates. You can rearrange everything afterwards.
           </p>
           <div className="shadcn-scope" style={{ marginTop: 22 }}>
+            <Button size="lg" variant="outline" onClick={() => setUploadDialogOpen(true)}
+              style={{ borderColor: "#4f46e5", color: "#4f46e5", fontWeight: 700, paddingLeft: 22, paddingRight: 22, marginRight: 12 }}>
+              <Upload size={16} className="mr-1.5" />
+              Upload Print Edition (PDF / Images)
+            </Button>
             <Button size="lg" onClick={() => { setGenerateDate(date); setGenerateDialogOpen(true); }}
               disabled={busy === "generating"}
               style={{ background: "#4f46e5", color: "#fff", fontWeight: 700, paddingLeft: 22, paddingRight: 22 }}>
@@ -2107,6 +2115,7 @@ function EpaperEditorPage() {
           <style>{`@keyframes ep-spin { to { transform: rotate(360deg); } }`}</style>
         </div>
       )}
+      <UploadEditionDialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen} defaultDate={date} onSuccess={() => { loadRecentEditions(); loadEdition(date, variant); }} />
       <Dialog open={generateDialogOpen} onOpenChange={setGenerateDialogOpen}>
         <DialogContent className="sm:max-w-md shadcn-scope">
           <DialogHeader>
@@ -2876,6 +2885,10 @@ function EpaperEditorPage() {
                       </div>
                     );
                   })()}
+                  <button onClick={() => setUploadDialogOpen(true)}
+                    style={{ padding: "9px 16px", background: "#f8fafc", color: "#4f46e5", border: "1px solid #c7d2fe", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <Upload size={15} /> Upload Edition
+                  </button>
                   <button onClick={() => { setGenerateDate(date); setGenerateDialogOpen(true); }} disabled={busy === "generating"}
                     style={{ padding: "9px 18px", background: "#4f46e5", color: "#fff", border: "none", borderRadius: 9, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
                     Generate edition

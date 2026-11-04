@@ -349,38 +349,40 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 md, and marking it priority makes Next emit a preload that the
                 phone never uses (it then warns about exactly that). Desktop LCP
                 is already 0.7s, so it does not need the hint. */}
-              <Image
-                src="/logo-icon.png"
-                alt="రాయలసీమ న్యూస్"
-                width={64}
-                height={64}
-                sizes="48px"
-                quality={75}
-                priority
-                className="h-12 w-auto md:hidden"
-                style={{ height: 48, width: "auto" }}
-              />
-              {/* Plain <img>, deliberately NOT next/image. Even with
-                loading="lazy", Next 16 emitted <link rel="preload"
-                href="/logo.png"> into <head> for this element - 36 KB
-                preloaded at high priority on phones where the wordmark is
-                display:none, competing with the LCP hero. A plain tag pointed
-                at the optimizer URL keeps the AVIF/WebP negotiation and emits
-                nothing. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/_next/image?url=%2Flogo-horizontal-red.webp&w=640&q=80"
-                alt="రాయలసీమ న్యూస్ - మన గళం మన కలం"
-                width={348}
-                height={96}
-                loading="lazy"
-                decoding="async"
-                // 2026-08 masthead is squarer (2.6:1) than the old wordmark
-                // (5:1); 96px keeps it reading at masthead weight (owner
-                // asked for more width, 2026-08-25).
-                className="hidden md:block h-24 w-auto"
-                style={{ height: 96, width: "auto" }}
-              />
+              {config.logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={config.logo_url}
+                  alt={config.site_title_local || config.site_title || "Logo"}
+                  className="h-12 md:h-20 w-auto object-contain my-auto"
+                  style={{ maxHeight: 80, width: "auto" }}
+                />
+              ) : (
+                <>
+                  <Image
+                    src="/logo-icon.png"
+                    alt={config.site_title_local || "Logo"}
+                    width={64}
+                    height={64}
+                    sizes="48px"
+                    quality={75}
+                    priority
+                    className="h-12 w-auto md:hidden"
+                    style={{ height: 48, width: "auto" }}
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/_next/image?url=%2Flogo-horizontal-red.webp&w=640&q=80"
+                    alt={config.site_title_local || "Logo"}
+                    width={348}
+                    height={96}
+                    loading="lazy"
+                    decoding="async"
+                    className="hidden md:block h-24 w-auto"
+                    style={{ height: 96, width: "auto" }}
+                  />
+                </>
+              )}
             </Link>
             {/* Day + date on ONE line, aligned under the wordmark's first
                 Telugu letter "ర" - not under the map-icon at the start of

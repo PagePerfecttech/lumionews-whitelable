@@ -193,6 +193,13 @@ export default async function EpaperPage({
               {teluguDate(new Date(selDate))} ఈ-పేపర్ ఇంకా ప్రచురించబడలేదు.
               ప్రచురించిన వెంటనే ఇక్కడే కనిపిస్తుంది.
             </p>
+            {dates.length === 0 && (
+              <div style={{ marginTop: 22, maxWidth: 520, background: "#f8fafc", padding: "14px 18px", borderRadius: 10, border: "1px dashed #cbd5e1" }}>
+                <p style={{ fontSize: 13, color: "#475569", margin: 0, lineHeight: 1.6 }}>
+                  <strong>నిర్వాహకుల సూచన:</strong> మీ దినపత్రిక ప్రింట్ PDF లేదా పేజీలను అడ్మిన్ డాష్‌బోర్డ్ <code>/epaper</code> నందు <strong>Upload Edition</strong> బటన్ ద్వారా నేరుగా అప్‌లోడ్ చేసి క్షణాల్లో ప్రచురించవచ్చు.
+                </p>
+              </div>
+            )}
             {dates[0] && dates[0] !== selDate && (
               <Button asChild size="lg" style={{ marginTop: 26, background: "var(--brand, #B91414)", color: "#fff", fontWeight: 700, fontFamily: "var(--font-telugu-body), sans-serif" }}>
                 <a href={onSub ? `/?date=${dates[0]}&edition=${editionKey}` : `/epaper?date=${dates[0]}&edition=${editionKey}`}>

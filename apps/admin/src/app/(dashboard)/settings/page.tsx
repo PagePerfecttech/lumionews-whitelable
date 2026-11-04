@@ -185,7 +185,7 @@ export default function SettingsPage() {
               {/* Fields */}
               <div className="admin-form-grid" style={{ padding: 20, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                 {section.fields.map((f) => (
-                  <div key={f.key} style={f.type === "text" && f.key.includes("description") ? { gridColumn: "1 / -1" } : {}}>
+                  <div key={f.key} style={f.type === "textarea" || (f.type === "text" && f.key.includes("description")) ? { gridColumn: "1 / -1" } : {}}>
                     <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#555", marginBottom: 4 }}>{f.label}</label>
                     {f.type === "color" ? (
                       <div style={{ display: "flex", gap: 8 }}>
@@ -199,6 +199,14 @@ export default function SettingsPage() {
                         style={{ width: "100%", border: "1px solid #e5e7eb", borderRadius: 8, padding: "8px 12px", fontSize: 13, outline: "none", boxSizing: "border-box", background: "#fff" }}>
                         {f.options?.map((o) => <option key={o} value={o}>{o.charAt(0).toUpperCase() + o.slice(1)}</option>)}
                       </select>
+                    ) : f.type === "textarea" ? (
+                      <textarea
+                        value={settings[f.key] || ""}
+                        onChange={(e) => update(f.key, e.target.value)}
+                        placeholder={f.placeholder || ""}
+                        rows={5}
+                        style={{ width: "100%", border: "1px solid #e5e7eb", borderRadius: 8, padding: "8px 12px", fontSize: 13, outline: "none", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" }}
+                      />
                     ) : f.type === "password" ? (
                       <input
                         type="password"
