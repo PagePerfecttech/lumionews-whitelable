@@ -30,16 +30,18 @@ export class MockNextRequest {
   public nextUrl: URL;
   public headers: MockHeaders;
   public method: string;
+  public body: any;
   public cookies: {
     has: (name: string) => boolean;
     get: (name: string) => { name: string; value: string } | undefined;
   };
 
-  constructor(url: string, init?: { method?: string; headers?: Record<string, string> }) {
+  constructor(url: string, init?: { method?: string; headers?: Record<string, string>; body?: any }) {
     this.url = url;
     this.nextUrl = new URL(url);
     this.headers = new MockHeaders(init?.headers);
     this.method = init?.method || "GET";
+    this.body = init?.body;
 
     const cookieHeader = this.headers.get("cookie") || "";
     const parsedCookies = new Map<string, string>();
@@ -57,6 +59,10 @@ export class MockNextRequest {
   async formData() {
     return new FormData();
   }
+
+  async json() {
+    return typeof this.body === "string" ? JSON.parse(this.body) : (this.body || {});
+  }
 }
 
 export class MockNextResponse {
@@ -68,6 +74,10 @@ export class MockNextResponse {
     this.status = init?.status ?? 200;
     this.headers = init?.headers instanceof MockHeaders ? init.headers : new MockHeaders(init?.headers as any);
     this.body = body;
+  }
+
+  async json() {
+    return typeof this.body === "string" ? JSON.parse(this.body) : this.body;
   }
 
   static next(opts?: { request?: { headers?: MockHeaders } }) {

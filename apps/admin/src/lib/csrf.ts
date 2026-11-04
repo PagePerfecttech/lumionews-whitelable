@@ -16,6 +16,7 @@ const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const EXEMPT_PATH_PREFIXES = [
   "/api/auth/", // NextAuth handles its own CSRF token internally
   "/api/reporter-app/",
+  "/api/setup",
 ];
 
 export interface CsrfOptions {

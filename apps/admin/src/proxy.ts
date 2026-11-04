@@ -36,6 +36,7 @@ export async function proxy(req: NextRequest) {
   if (
     pathname === "/login" ||
     pathname === "/logout" ||
+    pathname === "/setup" ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||

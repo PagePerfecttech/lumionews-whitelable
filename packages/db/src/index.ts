@@ -150,4 +150,7 @@ export * from "./page-builder-pattern";
 export * from "./youtube-description";
 export * from "./index-tier";
 export * from "./press-card";
+export * from "./setup-service";
 export default prisma;
+
+

@@ -1,3 +1,4 @@
+import Link from "next/link";
 "use client";
 
 import { useState } from "react";
@@ -258,6 +259,14 @@ export default function LoginPage() {
           </form>
         </CardContent>
       </Card>
+        <div className="mt-4 text-center">
+          <Link
+            href="/setup"
+            className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
+          >
+            First time deploying? Run 1-Click Setup Wizard &rarr;
+          </Link>
+        </div>
     </div>
   );
 }
