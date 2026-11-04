@@ -12,9 +12,13 @@ import { prisma, MenuLocation, resolveItemHref, type MenuItem } from "@rayalasee
 // revalidateTag can't reach this separate process). The short 15s TTL is just a
 // safety net so the menu self-heals even if that ping is missed.
 async function getMenuImpl(location: MenuLocation): Promise<MenuItem[]> {
-  const menu = await prisma.menu.findUnique({ where: { location } });
-  if (!menu || !menu.isPublished) return [];
-  return (menu.items as unknown as MenuItem[]) ?? [];
+  try {
+    const menu = await prisma.menu.findUnique({ where: { location } });
+    if (!menu || !menu.isPublished) return [];
+    return (menu.items as unknown as MenuItem[]) ?? [];
+  } catch {
+    return [];
+  }
 }
 
 const getHeader = unstable_cache(() => getMenuImpl(MenuLocation.HEADER), ["menu-header"], {

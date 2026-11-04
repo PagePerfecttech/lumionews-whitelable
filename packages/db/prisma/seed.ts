@@ -1,41 +1,35 @@
-import { PrismaClient, Role } from "@prisma/client";
-import { hash } from "bcryptjs";
+import { PrismaClient } from "@prisma/client";
 import { seedConstituencies } from "../scripts/_constituency-data";
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding database (structure only, no dummy content)...");
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    process.env.VERCEL === "1" ||
+    Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.includes("neon.tech"));
+
+  if (isProduction && process.env.ALLOW_DEMO_SEED !== "true") {
+    console.warn(
+      "[Seed Security] Production database detected. Automatic seeding of demo data is blocked by default."
+    );
+    console.warn(
+      "[Seed Security] Structural metadata seeding requires explicit ALLOW_DEMO_SEED=true in production."
+    );
+    return;
+  }
+
+  console.log("Seeding database (structural metadata only, zero default credentials)...");
 
   // ========== USERS ==========
-  const adminPwd = await hash("admin123", 12);
-  await prisma.user.upsert({
-    where: { email: "admin@rayalaseemanews.com" },
-    update: {},
-    create: { email: "admin@rayalaseemanews.com", name: "Admin", passwordHash: adminPwd, role: Role.ADMIN },
-  });
-
-  const editorPwd = await hash("editor123", 12);
-  await prisma.user.upsert({
-    where: { email: "editor@rayalaseemanews.com" },
-    update: {},
-    create: { email: "editor@rayalaseemanews.com", name: "Editor", passwordHash: editorPwd, role: Role.EDITOR },
-  });
-
-  const subEditorPwd = await hash("subeditor123", 12);
-  await prisma.user.upsert({
-    where: { email: "subeditor@rayalaseemanews.com" },
-    update: {},
-    create: { email: "subeditor@rayalaseemanews.com", name: "Sub-Editor", passwordHash: subEditorPwd, role: Role.SUB_EDITOR },
-  });
-
-  const reporterPwd = await hash("reporter123", 12);
-  await prisma.user.upsert({
-    where: { email: "reporter@rayalaseemanews.com" },
-    update: {},
-    create: { email: "reporter@rayalaseemanews.com", name: "Reporter", passwordHash: reporterPwd, role: Role.REPORTER },
-  });
-  console.log("  4 users created (Admin, Editor, Sub-Editor, Reporter)");
+  // SECURITY REQUIREMENT (White-Label Customer Readiness):
+  // Default privileged credentials (admin123, editor123, etc.) have been removed
+  // from the base seed to prevent backdoor accounts in customer databases.
+  // First-administrator provisioning is strictly executed via:
+  //   bun run admin:provision
+  console.log(
+    "  [Security] Default user seeding skipped. Run 'bun run admin:provision' to initialize the first administrator."
+  );
 
   // ========== CATEGORIES ==========
   const categories = [
@@ -61,8 +55,6 @@ async function main() {
     { name: "నవ్యసీమ", nameEn: "Navyaseema", slug: "navyaseema", color: "#E11D48", sortOrder: 20 },
     { name: "రియల్ ఎస్టేట్", nameEn: "Real Estate", slug: "real-estate", color: "#D97706", sortOrder: 21 },
     { name: "సంపాదకీయం", nameEn: "Editorial", slug: "editorial", color: "#374151", sortOrder: 22 },
-    // Categories surfaced from the "మరిన్ని" dropdown in header.tsx - added so the
-    // links don't 404. Geographic + section pages even if we don't curate them yet.
     { name: "ఆంధ్రప్రదేశ్", nameEn: "Andhra Pradesh", slug: "andhra-pradesh", color: "#0891B2", sortOrder: 23 },
     { name: "తెలంగాణ", nameEn: "Telangana", slug: "telangana", color: "#DC2626", sortOrder: 24 },
     { name: "ఫీచర్ పేజీలు", nameEn: "Features", slug: "features", color: "#7C3AED", sortOrder: 25 },
@@ -70,14 +62,10 @@ async function main() {
     { name: "రాయలసీమ రుచులు", nameEn: "Rayalaseema Ruchulu", slug: "rayalaseema-ruchulu", color: "#D97706", sortOrder: 27 },
     { name: "ఎట్టెట", nameEn: "Yetteta", slug: "yetteta", color: "#EC4899", sortOrder: 28 },
     { name: "పజిల్స్", nameEn: "Puzzles", slug: "puzzles", color: "#16A34A", sortOrder: 29 },
-    // E-paper v2.1 section sources
     { name: "వసుంధర", nameEn: "Vasundhara", slug: "vasundhara", color: "#DB2777", sortOrder: 30 },
     { name: "హాయ్ బుజ్జి", nameEn: "Hai Bujji", slug: "hai-bujji", color: "#F59E0B", sortOrder: 31 },
     { name: "ఆదివారం మాగజైన్", nameEn: "Sunday Magazine", slug: "sunday-magazine", color: "#7C3AED", sortOrder: 32 },
     { name: "శ్రద్ధాంజలి", nameEn: "Obituaries & Birthdays", slug: "obituaries", color: "#475569", sortOrder: 33 },
-    // Spec parity adds - categories Sakshi/Eenadu ship that we were missing.
-    // sortOrder 34+ keeps them after the original block so existing nav order
-    // isn't disturbed.
     { name: "ఫ్యాక్ట్ చెక్", nameEn: "Fact Check", slug: "fact-check", color: "#0EA5E9", sortOrder: 34 },
     { name: "గుడ్ న్యూస్", nameEn: "Good News", slug: "good-news", color: "#22C55E", sortOrder: 35 },
     { name: "ఆహా", nameEn: "Recipes", slug: "recipes", color: "#F97316", sortOrder: 36 },
@@ -93,28 +81,19 @@ async function main() {
     { name: "ఫన్ డే", nameEn: "Funday", slug: "funday", color: "#F472B6", sortOrder: 46 },
     { name: "వింతలు విశేషాలు", nameEn: "Curiosities", slug: "vintalu-visheshalu", color: "#A855F7", sortOrder: 47 },
     { name: "పాడ్‌కాస్ట్‌", nameEn: "Podcasts", slug: "podcasts", color: "#1E40AF", sortOrder: 48 },
-    // Cinema sub-categories - nest under `entertainment` so /entertainment
-    // remains the cinema landing, and Tollywood/Bollywood/etc. live one
-    // level deeper. parentSlug is resolved to parentId in the upsert loop.
     { name: "టాలీవుడ్", nameEn: "Tollywood", slug: "tollywood", color: "#DB2777", sortOrder: 49, parentSlug: "entertainment" },
     { name: "బాలీవుడ్", nameEn: "Bollywood", slug: "bollywood", color: "#F43F5E", sortOrder: 50, parentSlug: "entertainment" },
     { name: "హాలీవుడ్", nameEn: "Hollywood", slug: "hollywood", color: "#9333EA", sortOrder: 51, parentSlug: "entertainment" },
     { name: "సౌత్ ఇండియా", nameEn: "South Cinema", slug: "south-cinema", color: "#E11D48", sortOrder: 52, parentSlug: "entertainment" },
     { name: "ఓటీటీ", nameEn: "OTT", slug: "ott", color: "#7C3AED", sortOrder: 53, parentSlug: "entertainment" },
-    // Business sub-categories - nest under `business`.
     { name: "మార్కెట్", nameEn: "Market", slug: "market", color: "#16A34A", sortOrder: 54, parentSlug: "business" },
     { name: "కార్పొరేట్", nameEn: "Corporate", slug: "corporate", color: "#1E40AF", sortOrder: 55, parentSlug: "business" },
     { name: "పర్సనల్‌ ఫైనాన్స్‌", nameEn: "Personal Finance", slug: "personal-finance", color: "#0891B2", sortOrder: 56, parentSlug: "business" },
     { name: "ఆటోమొబైల్", nameEn: "Automobile", slug: "automobile", color: "#DC2626", sortOrder: 57, parentSlug: "business" },
     { name: "ఎకానమీ", nameEn: "Economy", slug: "economy", color: "#0D9488", sortOrder: 58, parentSlug: "business" },
-    // Sports sub-category - popular enough to surface on its own.
     { name: "క్రికెట్", nameEn: "Cricket", slug: "cricket", color: "#16A34A", sortOrder: 59, parentSlug: "sports" },
   ];
 
-  // Two-phase upsert: the array is ordered so parents come before children,
-  // and we resolve parentSlug → parent.connect on the way in. Children that
-  // reference a missing parent slug are simply created without a parent
-  // (rather than failing the seed) so partial data still works locally.
   for (const cat of categories) {
     const { parentSlug, ...rest } = cat as typeof cat & { parentSlug?: string };
     const data: any = { ...rest };
@@ -149,27 +128,15 @@ async function main() {
   ];
 
   for (const d of districts) {
-    const district = await prisma.district.upsert({
+    await prisma.district.upsert({
       where: { slug: d.slug },
       update: { name: d.name, nameEn: d.nameEn },
       create: { name: d.name, nameEn: d.nameEn, slug: d.slug },
     });
-
-    // Constituencies are seeded just below, idempotently, from the canonical
-    // 55-AC list (scripts/_constituency-data.ts) - so every deploy provisions
-    // them and the /[district]/[constituency] pages never 404 for lack of data.
   }
   console.log(`  ${districts.length} districts upserted`);
 
-  // 55 official ECI-numbered Rayalaseema ACs (2024 delimitation), clean slugs.
-  // Idempotent + non-destructive. Mandals are seeded by scripts/seed-mandals.ts.
   await seedConstituencies(prisma);
-
-  // ========== BREAKING NEWS ==========
-  // Do NOT clear editorial BREAKING_NEWS rows here. This seed runs on EVERY
-  // deploy, and the deleteMany that used to live here silently wiped the
-  // live ticker each time GitHub Actions fired (owner-reported 2026-08-10).
-  // Breaking items are managed from admin (or expire via payload.expiresAt).
 
   // ========== SITE CONFIG ==========
   const configs = [
@@ -180,15 +147,12 @@ async function main() {
     { key: "homepage_layout", value: "eenadu" },
     { key: "ticker_speed", value: "60" },
     { key: "logo_url", value: "/logo.svg" },
-    // Spec #4 A4 (#195) - analytics + indexing IDs. Default to empty; editor
-    // populates via /settings → SEO & Analytics section. Frontend code already
-    // gates script loading on truthy value (see apps/web/src/app/layout.tsx).
-    { key: "bing_webmaster_id", value: "" },          // <meta name="msvalidate.01">
-    { key: "clarity_project_id", value: "" },         // Microsoft Clarity heatmaps
-    { key: "sentry_dsn_web", value: "" },             // apps/web error tracking
-    { key: "sentry_dsn_admin", value: "" },           // apps/admin error tracking
-    { key: "indexnow_key", value: "" },               // Bing IndexNow protocol
-    { key: "google_news_publisher_id", value: "" },   // Google News Publisher Center publication id
+    { key: "bing_webmaster_id", value: "" },
+    { key: "clarity_project_id", value: "" },
+    { key: "sentry_dsn_web", value: "" },
+    { key: "sentry_dsn_admin", value: "" },
+    { key: "indexnow_key", value: "" },
+    { key: "google_news_publisher_id", value: "" },
   ];
   for (const cfg of configs) {
     await prisma.siteConfig.upsert({ where: { key: cfg.key }, update: {}, create: cfg });
@@ -196,10 +160,6 @@ async function main() {
   console.log(`  ${configs.length} site config entries created`);
 
   // ========== SPEC #4 A2 - Author profile slug backfill ==========
-  // Idempotent: only populates publicProfileSlug for users that don't have
-  // one yet. Runs on every deploy via deploy.yml's `bunx tsx prisma/seed.ts`,
-  // a no-op once everyone has a slug. New users get a slug auto-assigned
-  // by the admin user create flow (separate change in Spec #4 A2 follow-up).
   const usersNeedingSlugs = await prisma.user.findMany({
     where: { publicProfileSlug: null, active: true },
     select: { id: true, name: true, email: true },
@@ -215,22 +175,17 @@ async function main() {
         .replace(/-+/g, "-")
         .replace(/^-|-$/g, "")
         .slice(0, 50) || "author";
-      // Resolve collisions by suffixing -1, -2, ...
       let slug = baseSlug;
       let n = 1;
-      // eslint-disable-next-line no-await-in-loop
       while (await prisma.user.findUnique({ where: { publicProfileSlug: slug } })) {
         slug = `${baseSlug}-${n++}`;
       }
       await prisma.user.update({ where: { id: u.id }, data: { publicProfileSlug: slug } });
       console.log(`  ${u.email} -> /author/${slug}`);
     }
-  } else {
-    console.log("\nAll active users already have publicProfileSlug - skipping backfill.");
   }
 
-  console.log("\nSeed complete! (No dummy articles/videos/reels - add real content from admin)");
-  console.log("  Admin: admin@rayalaseemanews.com / admin123");
+  console.log("\nSeed complete! (Structure & metadata initialized. Zero dummy credentials).");
 }
 
 main()

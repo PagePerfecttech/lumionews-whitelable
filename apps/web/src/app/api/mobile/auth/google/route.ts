@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   // Token verification hits Google on every call, so cap sign-in attempts per
   // IP. In-memory + per-process: with more than one server instance the
   // effective limit is 5/min *per instance*, which is fine as abuse control.
-  const limited = rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "mobile-auth" });
+  const limited = await rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "mobile-auth", failMode: "fail-closed" });
   if (limited) return limited;
 
   if (!isMobileAuthConfigured()) return authNotConfiguredResponse();

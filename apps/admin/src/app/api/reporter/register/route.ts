@@ -8,7 +8,7 @@ import { encrypt } from "@/lib/crypto/kyc";
 export async function POST(req: NextRequest) {
   // 5 registrations per IP per hour is plenty for a real user and tight
   // enough that scripted account-farming is uncomfortable.
-  const limited = checkRateLimit(req, { max: 5, windowMs: 60 * 60_000, prefix: "reporter-register" });
+  const limited = await checkRateLimit(req, { max: 5, windowMs: 60 * 60_000, prefix: "reporter-register", failMode: "fail-closed" });
   if (limited) return limited;
 
   try {

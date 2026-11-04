@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Eye, EyeOff, ShieldCheck, Pencil, ClipboardCheck, Newspaper } from "lucide-react";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // Demo-only quick-login cards. Each tap auto-fills + submits the credentials
 // for a seeded test account so reviewers can flip between roles without
@@ -52,6 +53,7 @@ const loginSchema = z.object({
 type FieldErrors = Partial<Record<keyof z.infer<typeof loginSchema>, string>>;
 
 export default function LoginPage() {
+  const tenant = getTenantConfig();
   // `identifier` holds the email-or-code value. Kept on a single field so
   // the user types one thing and we route the lookup server-side.
   const [identifier, setIdentifier] = useState("");
@@ -143,9 +145,9 @@ export default function LoginPage() {
       <Card className="w-full max-w-md">
         <CardHeader className="text-center items-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-horizontal-red.webp" alt="Rayalaseema News" className="h-12 mx-auto" />
-          <CardTitle className="text-xl">Admin CMS</CardTitle>
-          <CardDescription>Sign in to manage content</CardDescription>
+          <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} className="h-12 mx-auto" />
+          <CardTitle className="text-xl">{tenant.shortName} Admin CMS</CardTitle>
+          <CardDescription>Sign in to manage {tenant.name} content</CardDescription>
         </CardHeader>
 
         <CardContent>

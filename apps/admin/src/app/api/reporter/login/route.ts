@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
   // Brute-force guard - 10 attempts per minute per IP. Enough headroom for a
   // reporter fat-fingering the password a few times, tight enough that
   // automated credential-stuffing has to wait ~6 seconds between guesses.
-  const limited = checkRateLimit(req, { max: 10, windowMs: 60_000, prefix: "reporter-login" });
+  const limited = await checkRateLimit(req, { max: 10, windowMs: 60_000, prefix: "reporter-login", failMode: "fail-closed" });
   if (limited) return limited;
 
   try {

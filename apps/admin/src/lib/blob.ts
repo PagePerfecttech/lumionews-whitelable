@@ -5,6 +5,12 @@ import {
   BlobSASPermissions,
   SASProtocol,
 } from "@azure/storage-blob";
+import {
+  isR2Configured,
+  createR2PresignedUpload,
+  uploadBufferToR2,
+  isStorageConfigured,
+} from "@rayalaseema/config";
 import { processImageBuffer } from "./image-process";
 
 const CONN = process.env.AZURE_STORAGE_CONNECTION_STRING;
@@ -20,7 +26,23 @@ const EXT_BY_TYPE: Record<string, string> = {
 };
 
 export function blobConfigured(): boolean {
-  return !!CONN;
+  return isStorageConfigured();
+}
+
+export function storageConfigured(): boolean {
+  return isStorageConfigured();
+}
+
+function isAlreadyHosted(url: string): boolean {
+  if (url.includes(".blob.core.windows.net/")) return true;
+  if (url.includes(".r2.cloudflarestorage.com/")) return true;
+  if (url.includes(".r2.dev/")) return true;
+  const customR2 = process.env.R2_PUBLIC_URL || process.env.S3_PUBLIC_URL;
+  if (customR2) {
+    const host = customR2.replace(/^https?:\/\//, "").split("/")[0];
+    if (host && url.includes(host)) return true;
+  }
+  return false;
 }
 
 // Parse account name/key out of the connection string so we can mint a SAS.
@@ -34,14 +56,21 @@ function parseConnString(conn: string): { accountName: string; accountKey: strin
   return { accountName: map.AccountName, accountKey: map.AccountKey, suffix: map.EndpointSuffix || "core.windows.net" };
 }
 
-// Mint a short-lived, write-only SAS so the browser can upload a video file
-// DIRECTLY to Azure Blob, bypassing the Next server's body/memory limits.
-// Returns the upload URL (with SAS) + the final public blob URL, or null if
-// blob storage isn't configured / the connection string lacks an account key.
+/**
+ * Mint a short-lived, write-only presigned upload URL so the browser can
+ * upload directly to Cloudflare R2 or Azure Blob, bypassing Next server memory limits.
+ */
 export function videoUploadSas(
   ext: string,
   contentType: string,
 ): { uploadUrl: string; blobUrl: string } | null {
+  if (isR2Configured()) {
+    const r2Presigned = createR2PresignedUpload(ext, contentType, "videos");
+    if (r2Presigned) {
+      return { uploadUrl: r2Presigned.uploadUrl, blobUrl: r2Presigned.publicUrl };
+    }
+  }
+
   if (!CONN) return null;
   const parsed = parseConnString(CONN);
   if (!parsed) return null;
@@ -65,9 +94,13 @@ export function videoUploadSas(
   return { uploadUrl: `${base}?${sas}`, blobUrl: base };
 }
 
-/** Upload a raw buffer to Azure Blob, return its public URL. */
+/** Upload a raw buffer to Cloudflare R2 or Azure Blob, returning its public URL. */
 export async function uploadBuffer(buffer: Buffer, ext: string, contentType: string): Promise<string> {
-  if (!CONN) throw new Error("AZURE_STORAGE_CONNECTION_STRING not configured");
+  if (isR2Configured()) {
+    return uploadBufferToR2(buffer, ext, contentType);
+  }
+
+  if (!CONN) throw new Error("Storage not configured (neither Cloudflare R2 nor Azure Storage set)");
   const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
   const container = BlobServiceClient.fromConnectionString(CONN).getContainerClient(CONTAINER);
   const blob = container.getBlockBlobClient(filename);
@@ -78,20 +111,15 @@ export async function uploadBuffer(buffer: Buffer, ext: string, contentType: str
 }
 
 /**
- * Download an external image and re-host it on Azure Blob.
- * Returns the blob URL, or null if the source can't be fetched (403/hotlink-blocked/timeout).
- * Use this on every ingested news image so RE never hotlinks publisher images.
+ * Download an external image and re-host it on Cloudflare R2 or Azure Blob.
+ * Returns the hosted URL, or null if the source can't be fetched (403/hotlink-blocked/timeout).
  */
-// Like uploadImageFromUrl but also returns the source image's original
-// dimensions, so callers can skip tiny thumbnails (which look blurry when
-// shown large). width/height are 0 when unknown (already-hosted blob, or a
-// raw-format fallback sharp couldn't read) - callers treat 0 as "don't flag".
 export async function uploadImageFromUrlWithMeta(
   srcUrl: string | null | undefined,
 ): Promise<{ url: string; width: number; height: number } | null> {
-  if (!srcUrl || !CONN) return null;
-  // Already an RE blob - don't re-host
-  if (srcUrl.includes(".blob.core.windows.net/")) return { url: srcUrl, width: 0, height: 0 };
+  if (!srcUrl || !isStorageConfigured()) return null;
+  // Already hosted on our storage CDN - don't re-host
+  if (isAlreadyHosted(srcUrl)) return { url: srcUrl, width: 0, height: 0 };
 
   try {
     const res = await fetch(srcUrl, {
@@ -109,7 +137,7 @@ export async function uploadImageFromUrlWithMeta(
     const buffer = Buffer.from(await res.arrayBuffer());
     if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) return null;
 
-    // Strip third-party EXIF + stamp Rayalaseema News. Defaults: resize
+    // Strip third-party EXIF + stamp tenant logo. Defaults: resize
     // to 1600px wide, JPEG q85 (PNG if source had alpha).
     try {
       const processed = await processImageBuffer(buffer);
@@ -133,20 +161,14 @@ export async function uploadImageFromUrl(srcUrl: string | null | undefined): Pro
 }
 
 /**
- * Idempotent guard: if `url` is already on our Azure Blob CDN, return
+ * Idempotent guard: if `url` is already on our storage CDN, return
  * it unchanged. If it's an external http(s) URL, download + re-host
- * through processImageBuffer (EXIF strip + WebP + brand stamp) and
- * return the new blob URL. data:/relative/null inputs pass through.
- *
- * Used at every Content create/update endpoint so external thumbnails
- * (10tv.in, asianetnews.com, telugutimes.net, etc) never leak onto the
- * public homepage - they were the biggest network-payload regression
- * in the PSI re-audit after the next/image migration.
+ * through processImageBuffer and return the new hosted URL.
  */
 export async function ensureBlobHosted(url: string | null | undefined): Promise<string | null> {
   if (!url) return null;
   if (typeof url !== "string") return null;
-  if (url.includes(".blob.core.windows.net/")) return url;
+  if (isAlreadyHosted(url)) return url;
   if (!/^https?:\/\//i.test(url)) return url;
   try {
     const rehosted = await uploadImageFromUrl(url);

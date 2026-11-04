@@ -144,10 +144,14 @@ function projectBreakingNews<T extends { title: string; payload?: unknown }>(row
 // ---------- Site config ----------
 
 export async function getSiteConfig(): Promise<Record<string, string>> {
-  const configs = await prisma.siteConfig.findMany();
-  const map: Record<string, string> = {};
-  configs.forEach((c) => (map[c.key] = c.value));
-  return map;
+  try {
+    const configs = await prisma.siteConfig.findMany();
+    const map: Record<string, string> = {};
+    configs.forEach((c) => (map[c.key] = c.value));
+    return map;
+  } catch {
+    return {};
+  }
 }
 
 // ---------- Article queries (type=ARTICLE) ----------

@@ -1,43 +1,50 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  checkDistributedRateLimit,
+  extractClientIp,
+  RateLimitOptions,
+} from "@rayalaseema/config";
 
-interface RateLimitEntry {
-  count: number;
-  resetAt: number;
+export interface WebRateLimitOptions {
+  maxRequests?: number;
+  windowMs?: number;
+  prefix?: string;
+  failMode?: "fail-closed" | "fail-open";
 }
 
-const store = new Map<string, RateLimitEntry>();
-
-// Clean up expired entries every 5 minutes
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of store) {
-    if (entry.resetAt < now) store.delete(key);
-  }
-}, 5 * 60 * 1000);
-
 /**
- * Simple in-memory rate limiter.
+ * Distributed rate limiter for public web & mobile reader API endpoints.
  * Returns null if allowed, or a 429 NextResponse if rate limited.
  */
-export function rateLimit(
+export async function rateLimit(
   req: NextRequest,
-  { maxRequests = 10, windowMs = 60_000, prefix = "rl" } = {}
-): NextResponse | null {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous";
-  const key = `${prefix}:${ip}`;
-  const now = Date.now();
+  {
+    maxRequests = 10,
+    windowMs = 60_000,
+    prefix = "rl",
+    failMode = "fail-open",
+  }: WebRateLimitOptions = {}
+): Promise<NextResponse | null> {
+  const ip = extractClientIp(req.headers);
+  const result = await checkDistributedRateLimit(ip, {
+    max: maxRequests,
+    windowMs,
+    prefix,
+    failMode,
+  });
 
-  const entry = store.get(key);
-  if (!entry || entry.resetAt < now) {
-    store.set(key, { count: 1, resetAt: now + windowMs });
-    return null;
-  }
-
-  entry.count++;
-  if (entry.count > maxRequests) {
+  if (!result.success) {
     return NextResponse.json(
       { error: "Too many requests. Please try again later." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil((entry.resetAt - now) / 1000)) } }
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(result.retryAfterSec),
+          "X-RateLimit-Limit": String(result.limit),
+          "X-RateLimit-Remaining": String(result.remaining),
+          "X-RateLimit-Reset": String(Math.ceil(result.resetAt / 1000)),
+        },
+      }
     );
   }
 

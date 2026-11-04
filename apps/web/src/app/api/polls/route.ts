@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
 //   { optionId }                     - legacy shape (single option, no poll id)
 // Rejects with 409 if this voterKey already voted on the poll.
 export async function POST(req: NextRequest) {
-  const limited = rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "poll-vote" });
+  const limited = await rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "poll-vote" });
   if (limited) return limited;
 
   try {

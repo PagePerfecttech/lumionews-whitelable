@@ -9,6 +9,20 @@ const ENDPOINT = process.env.AZURE_OPENAI_ENDPOINT;
 const KEY = process.env.AZURE_OPENAI_KEY;
 const API_VERSION = process.env.AZURE_OPENAI_API_VERSION || "2024-10-21";
 
+export function isAIConfigured(): boolean {
+  return Boolean(
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    (process.env.AZURE_OPENAI_KEY && process.env.AZURE_OPENAI_ENDPOINT)
+  );
+}
+
+export function getAIProvider(): "gemini" | "azure" | "none" {
+  if (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) return "gemini";
+  if (process.env.AZURE_OPENAI_KEY && process.env.AZURE_OPENAI_ENDPOINT) return "azure";
+  return "none";
+}
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -18,7 +32,7 @@ export interface ChatOpts {
   // Azure deployment name OR an env-var override. The pipeline picks
   // different models per step (e.g. gpt41-mini for extract, gpt51 for
   // compose) - pass the deployment name string directly.
-  deployment: string;
+  deployment?: string;
   messages: ChatMessage[];
   /** Sampling temperature; `null` omits the field (required for gpt-5.5, which only accepts its default). */
   temperature?: number | null;
@@ -116,11 +130,61 @@ export function detectContentFilter(data: {
 
 export async function chat(opts: ChatOpts): Promise<ChatResult> {
   const ep = opts.endpoint || ENDPOINT;
+  const geminiKey = opts.key || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   const k = opts.key || KEY;
-  if (!ep || !k) throw new Error("AZURE_OPENAI endpoint/key not configured");
+
+  // 1. Google Gemini via OpenAI-compatible endpoint
+  if (geminiKey && !opts.endpoint) {
+    const model =
+      opts.deployment && opts.deployment.startsWith("gemini")
+        ? opts.deployment
+        : process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${geminiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: opts.messages,
+          ...(opts.temperature === null ? {} : { temperature: opts.temperature ?? 0.4 }),
+          max_tokens: opts.maxTokens ?? 2000,
+          ...(opts.responseFormatJson ? { response_format: { type: "json_object" } } : {}),
+        }),
+      },
+    );
+
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Google Gemini ${res.status}: ${body.slice(0, 400)}`);
+    }
+    const data = await res.json();
+    if (data?.error) {
+      throw new Error(data.error.message || "Google Gemini error");
+    }
+    const choice = data.choices?.[0];
+    if (choice?.finish_reason === "content_filter" || choice?.finish_reason === "SAFETY") {
+      throw new AIContentFilterError("response", ["safety"]);
+    }
+    return {
+      content: choice?.message?.content || "",
+      tokens: {
+        prompt: data.usage?.prompt_tokens,
+        completion: data.usage?.completion_tokens,
+        total: data.usage?.total_tokens,
+      },
+      model: data.model || model,
+      finishReason: choice?.finish_reason,
+    };
+  }
+  if (!ep || !k) throw new Error("AI service not configured: provide GEMINI_API_KEY or AZURE_OPENAI_ENDPOINT/KEY");
 
   const res = await fetch(
-    `${ep}openai/deployments/${opts.deployment}/chat/completions?api-version=${API_VERSION}`,
+    `${ep}openai/deployments/${opts.deployment || "gpt51"}/chat/completions?api-version=${API_VERSION}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "api-key": k },

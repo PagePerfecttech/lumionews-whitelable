@@ -75,6 +75,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "SEO & Analytics",
     icon: "📊",
     fields: [
+      { key: "google_site_verification", label: "Google Search Console Verification", type: "text", placeholder: "HTML tag content or code from Search Console" },
       { key: "google_analytics_id", label: "Google Analytics ID", type: "text", placeholder: "G-XXXXXXXXXX" },
       { key: "google_adsense_id", label: "Google AdSense Publisher ID", type: "text", placeholder: "ca-pub-XXXXXXXXXX" },
       // The AdSense loader costs ~195 KB of third-party JS on every page and

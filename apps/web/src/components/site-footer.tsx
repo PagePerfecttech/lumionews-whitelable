@@ -16,22 +16,26 @@ import { prisma } from "@rayalaseema/db";
 // insurance independent of what the Menu Builder happens to contain. Data,
 // not hardcoded lists; cached per request burst.
 const getMegaColumns = cache(async () => {
-  const [districts, categories] = await Promise.all([
-    prisma.district.findMany({
-      where: { active: true },
-      orderBy: { sortOrder: "asc" },
-      select: { slug: true, name: true },
-    }),
-    prisma.category.findMany({
-      where: { active: true },
-      orderBy: { name: "asc" },
-      select: { slug: true, name: true },
-    }),
-  ]);
-  return [
-    { heading: "జిల్లా వార్తలు", links: districts.map((d) => ({ name: d.name, href: `/${d.slug}` })) },
-    { heading: "విభాగాలు", links: categories.map((c) => ({ name: c.name, href: `/${c.slug}` })) },
-  ];
+  try {
+    const [districts, categories] = await Promise.all([
+      prisma.district.findMany({
+        where: { active: true },
+        orderBy: { sortOrder: "asc" },
+        select: { slug: true, name: true },
+      }),
+      prisma.category.findMany({
+        where: { active: true },
+        orderBy: { name: "asc" },
+        select: { slug: true, name: true },
+      }),
+    ]);
+    return [
+      { heading: "జిల్లా వార్తలు", links: districts.map((d) => ({ name: d.name, href: `/${d.slug}` })) },
+      { heading: "విభాగాలు", links: categories.map((c) => ({ name: c.name, href: `/${c.slug}` })) },
+    ];
+  } catch {
+    return [];
+  }
 });
 
 export async function SiteFooter({ config = {} }: { config?: Record<string, string> }) {

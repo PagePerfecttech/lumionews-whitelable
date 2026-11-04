@@ -10,7 +10,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 export async function POST(req: NextRequest) {
   // Brute-force the current-password check is also a real risk if a token
   // gets stolen - limit to 10/min/IP same as login.
-  const limited = checkRateLimit(req, { max: 10, windowMs: 60_000, prefix: "reporter-change-password" });
+  const limited = await checkRateLimit(req, { max: 10, windowMs: 60_000, prefix: "reporter-change-password", failMode: "fail-closed" });
   if (limited) return limited;
 
   try {

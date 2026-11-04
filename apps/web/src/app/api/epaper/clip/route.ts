@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BlobServiceClient } from "@azure/storage-blob";
+import {
+  isStorageConfigured,
+  isR2Configured,
+  uploadBufferToR2,
+} from "@rayalaseema/config";
 
 const CONN = process.env.AZURE_STORAGE_CONNECTION_STRING;
 const CONTAINER = "uploads";
 
-// POST /api/epaper/clip - receives a cropped PNG, stores it, returns shareable URL.
+// POST /api/epaper/clip - receives a cropped PNG/JPEG/WebP, stores it, returns shareable URL.
 // Public: any reader can clip an e-paper region.
 export async function POST(req: NextRequest) {
-  if (!CONN) {
+  if (!isStorageConfigured()) {
     return NextResponse.json({ error: "Storage not configured" }, { status: 503 });
   }
   try {
@@ -23,6 +28,16 @@ export async function POST(req: NextRequest) {
     // than PNG for newspaper crops); older clients may still send PNG.
     const type = file.type === "image/jpeg" ? "image/jpeg" : file.type === "image/webp" ? "image/webp" : "image/png";
     const ext = type === "image/jpeg" ? "jpg" : type === "image/webp" ? "webp" : "png";
+
+    if (isR2Configured()) {
+      const url = await uploadBufferToR2(buffer, ext, type, "clips");
+      return NextResponse.json({ url });
+    }
+
+    if (!CONN) {
+      return NextResponse.json({ error: "Storage not configured" }, { status: 503 });
+    }
+
     const name = `clip-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
     const container = BlobServiceClient.fromConnectionString(CONN).getContainerClient(CONTAINER);
     const blob = container.getBlockBlobClient(name);

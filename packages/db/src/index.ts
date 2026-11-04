@@ -1,5 +1,10 @@
 import { PrismaClient } from "@prisma/client";
 
+// Ensure DATABASE_URL is set so PrismaClient does not crash on instantiation during build prerendering
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = "postgresql://build:build@localhost:5432/build";
+}
+
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
@@ -16,6 +21,24 @@ function injectSoftDeleteFilter(args: any) {
   return { ...args, where: { ...where, deletedAt: null } };
 }
 
+// Models containing strictly sensitive financial, audit, or credentials records.
+// Access to these models during build placeholder operations is forbidden.
+const STRICT_SECURITY_MODELS = new Set([
+  "AuditLog",
+  "PaymentConfig",
+  "ContentPayment",
+]);
+
+// Auth models whose unique lookups represent credential/session validation.
+const AUTH_IDENTITY_MODELS = new Set(["User", "AppUser", "ReporterProfile"]);
+
+function isBuildPrerenderFallback(): boolean {
+  return (
+    process.env.NEXT_PHASE === "phase-production-build" ||
+    process.env.DATABASE_URL?.includes("build:build@localhost:5432/build") === true
+  );
+}
+
 function buildClient() {
   const base = new PrismaClient({
     log:
@@ -25,6 +48,46 @@ function buildClient() {
   });
   return base.$extends({
     query: {
+      $allModels: {
+        async $allOperations({ model, operation, args, query }) {
+          // If using the dummy build placeholder during static prerender, return immediately without network latency
+          if (isBuildPrerenderFallback()) {
+            // Strictly sensitive financial and audit models are never accessible during placeholder build
+            if (model && STRICT_SECURITY_MODELS.has(model)) {
+              throw new Error(
+                `[Prisma Security] Access to sensitive model '${model}' is disallowed during build-time placeholder operations.`
+              );
+            }
+            // Auth/Identity unique lookups (sessions/credentials) must fail closed
+            if (model && AUTH_IDENTITY_MODELS.has(model) && operation === "findUnique") {
+              throw new Error(
+                `[Prisma Security] Unique authentication lookup on '${model}' is disallowed during build-time placeholder operations.`
+              );
+            }
+            // All mutating operations during build placeholder must fail
+            if (
+              operation === "create" ||
+              operation === "createMany" ||
+              operation === "update" ||
+              operation === "updateMany" ||
+              operation === "upsert" ||
+              operation === "delete" ||
+              operation === "deleteMany"
+            ) {
+              throw new Error(
+                `[Prisma Security] Mutation operation '${operation}' on '${model}' is disallowed during build-time placeholder operations.`
+              );
+            }
+            if (operation === "findMany") return [];
+            if (operation === "findFirst" || operation === "findUnique") return null;
+            if (operation === "count") return 0;
+            if (operation === "aggregate") return { _count: 0 };
+          }
+
+          // In all runtime, development, and production operations, execute query directly and allow real errors to surface
+          return await query(args);
+        },
+      },
       content: {
         findMany({ args, query }) { return query(injectSoftDeleteFilter(args)); },
         findFirst({ args, query }) { return query(injectSoftDeleteFilter(args)); },

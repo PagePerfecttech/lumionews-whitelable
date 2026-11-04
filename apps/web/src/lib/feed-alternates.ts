@@ -7,8 +7,12 @@
 // advertised no feed and Inoreader/Feedly "couldn't detect any feeds"
 // (found 2026-08-25). Spread this into every page-level `alternates`.
 
-export const FEED_ALTERNATE_TYPES = {
+import { getTenantConfig } from "@rayalaseema/config";
+
+const tenant = getTenantConfig();
+
+export const FEED_ALTERNATE_TYPES: Record<string, { url: string; title: string }[]> = {
   "application/rss+xml": [
-    { url: "/rss/all.xml", title: "Rayalaseema News - అన్ని వార్తలు" },
+    { url: "/rss/all.xml", title: `${tenant.name} - అన్ని వార్తలు` },
   ],
-} as const;
+};

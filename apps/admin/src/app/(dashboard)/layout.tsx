@@ -1,34 +1,53 @@
 // Shared layout for every /admin page in the (dashboard) route group.
 // Renders:
 //   1. The fixed Sidebar - hoisted here from each page so it doesn't
-//      re-mount on every navigation. Previously each page imported its
-//      own <Sidebar />, which lived inside the page's client-component
-//      Suspense boundary; on refresh / soft-nav the sidebar blanked out
-//      until the heavy editor chunks (react-grid-layout etc.) finished
-//      hydrating. Hoisting it makes the sidebar part of the layout's
-//      SSR'd shell, so it persists across navigations and never blinks.
+//      re-mount on every navigation.
 //   2. The KYC nag banner - follows the user wherever they navigate
-//      until they hit VERIFIED. Offsets itself by the sidebar width
-//      (marginLeft: 240) so it doesn't overlap the fixed sidebar - same
-//      trick the per-page <main> elements use.
+//      until they hit VERIFIED.
+//   3. Server-side defense-in-depth: enforces authentication, active session
+//      state, password rotation, and role-based route access independently of middleware.
 
 import { Suspense } from "react";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { validateActiveSession } from "@/lib/session-guard";
 import { AdminKycBanner } from "@/components/admin-kyc-banner";
 import { KycSessionRefresher } from "@/components/kyc-session-refresher";
 import { Sidebar } from "@/components/sidebar";
-import type { Role } from "@/lib/roles";
+import { canVisit, landingFor, type Role } from "@/lib/roles";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
-  const userId = (session?.user as any)?.id as string | undefined;
-  // Server-resolved role passed into <Sidebar> so the nav can render its
-  // role-filtered items during SSR. Without this, the client-side
-  // useSession() probe takes a beat to resolve and the nav renders empty
-  // → then populates → then scroll-restores, which the user sees as a
-  // visible jump on every refresh.
-  const initialRole = ((session?.user as any)?.role as Role | undefined) ?? undefined;
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+  const userId = (session.user as any)?.id as string | undefined;
+  if (!userId) {
+    redirect("/login");
+  }
+
+  // Server-side active session and revocation validation
+  const sessionState = await validateActiveSession(userId);
+  if (sessionState.status === "gone") {
+    redirect("/logout?reason=revoked");
+  }
+
+  const h = await headers();
+  const pathname = h.get("x-pathname") || h.get("x-invoke-path") || "";
+
+  // Enforce password rotation
+  if (sessionState.mustChangePassword && pathname !== "/change-password") {
+    redirect("/change-password");
+  }
+
+  const initialRole = ((session.user as any)?.role as Role | undefined) ?? (sessionState.role as Role | undefined);
+
+  // Enforce role-based access control on server side
+  if (initialRole && pathname && !canVisit(initialRole, pathname)) {
+    redirect(landingFor(initialRole));
+  }
 
   // Suppress the banner on screens that already render their own KYC UI:
   //   - /onboarding/*  - the full onboarding form (admin staff)
@@ -36,9 +55,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   //                      with the 3-step progress (Account → Documents →
   //                      Verification). Doubling them up looks broken.
   // Next 16 exposes the current pathname via the `x-pathname` header set
-  // by middleware/proxy; fall back to a string match for safety.
-  const h = await headers();
-  const pathname = h.get("x-pathname") || h.get("x-invoke-path") || "";
+  // by middleware; fall back to a string match for safety.
   const suppressBanner =
     pathname.startsWith("/onboarding") ||
     pathname.startsWith("/reporter") ||

@@ -3,6 +3,7 @@ import Script from "next/script";
 import { UtilityTicker } from "@/components/utility-ticker";
 import { getSiteConfig } from "@/lib/db-queries";
 import { buildNewsMediaOrganizationSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { getTenantConfig } from "@rayalaseema/config";
 import { DeferredFooterClients } from "@/components/deferred-footer-clients";
 import { MobileAnchorSlot } from "@/components/mobile-anchor-slot";
 import { DeferredAnalytics } from "@/components/deferred-analytics";
@@ -50,8 +51,10 @@ const notoTelugu = Noto_Sans_Telugu({
 // headlines for zero additional bytes. Decision made off a side-by-side
 // specimen of live RSN headlines in both faces.
 
+const tenant = getTenantConfig();
+
 export const viewport: Viewport = {
-  themeColor: "#E01B1B",
+  themeColor: tenant.theme.themeColor,
 };
 
 export const metadata: Metadata = {
@@ -61,20 +64,19 @@ export const metadata: Metadata = {
   // homepage, /epaper, and every page that doesn't hand-build absolute OG
   // URLs (found 2026-08-11; article pages were unaffected because their
   // generateMetadata emits absolute /api/og-photo URLs).
-  metadataBase: new URL(process.env.SITE_URL || "https://rayalaseemanews.com"),
+  metadataBase: new URL(tenant.siteUrl),
   // Title leads with the highest-volume English head term ("Telugu News")
   // then brand, then Telugu phrase. Google truncates around 60 chars on
   // SERP but indexes the full title.
   // metadata.title.template lets inner pages set just the page title and
   // Next.js will append " | Rayalaseema News" automatically.
   title: {
-    default: "Telugu News Today - Rayalaseema News | రాయలసీమ తాజా వార్తలు",
-    template: "%s | Rayalaseema News",
+    default: `${tenant.tagline} | ${tenant.taglineLocal}`,
+    template: `%s | ${tenant.name}`,
   },
   // <=160 chars - Google's display window. The old 273-char version was
   // truncated arbitrarily mid-list on every SERP (meta audit 2026-08-09).
-  description:
-    "Latest Telugu news from Rayalaseema - Kurnool, Anantapur, Kadapa, Tirupati, Chittoor. రాయలసీమ తాజా వార్తలు: రాజకీయాలు, క్రీడలు, సినిమా, వాతావరణం.",
+  description: `${tenant.description} ${tenant.descriptionLocal}`,
   manifest: "/manifest.json",
   // RSS autodiscovery: aggregators (FeedSpot, Dailyhunt crawlers, feed
   // readers) look for <link rel="alternate" type="application/rss+xml">.
@@ -83,7 +85,7 @@ export const metadata: Metadata = {
   alternates: {
     types: {
       "application/rss+xml": [
-        { url: "/rss/all.xml", title: "Rayalaseema News - అన్ని వార్తలు" },
+        { url: "/rss/all.xml", title: `${tenant.name} - అన్ని వార్తలు` },
       ],
     },
   },
@@ -111,41 +113,13 @@ export const metadata: Metadata = {
       "max-video-preview": -1,
     },
   },
-  keywords: [
-    "telugu news",
-    "telugu news today",
-    "telugu news latest",
-    "breaking news telugu",
-    "andhra pradesh news",
-    "ap news today",
-    "తెలుగు వార్తలు",
-    "తాజా వార్తలు",
-    "ఆంధ్రప్రదేశ్ వార్తలు",
-    "Rayalaseema News",
-    "rayalaseema news telugu",
-    "రాయలసీమ వార్తలు",
-    "రాయలసీమ న్యూస్",
-    "Kurnool news",
-    "Nandyal news",
-    "Anantapur news",
-    "Sri Sathya Sai news",
-    "Kadapa news",
-    "Annamayya news",
-    "Tirupati news",
-    "Chittoor news",
-    "కర్నూలు వార్తలు",
-    "తిరుపతి వార్తలు",
-    "కడప వార్తలు",
-    "anantapur gold rate today",
-    "kurnool weather today",
-    "tirupati darshan tickets",
-  ],
+  keywords: tenant.keywords,
   openGraph: {
-    title: "Telugu News Today - Rayalaseema News | రాయలసీమ తాజా వార్తలు",
-    description: "Latest Telugu news from the Rayalaseema region - Kurnool, Anantapur, Kadapa, Tirupati, Chittoor.",
+    title: `${tenant.tagline} | ${tenant.taglineLocal}`,
+    description: tenant.description,
     type: "website",
-    locale: "te_IN",
-    siteName: "Rayalaseema News",
+    locale: tenant.locale.localeRegion,
+    siteName: tenant.name,
   },
 };
 
@@ -168,6 +142,7 @@ export default async function RootLayout({
     config.adsense_enabled === "true" ? config.google_adsense_id : "";
   const gtmId = config.google_tag_manager_id;
   // Spec #4 H3 (#236) - Bing Webmaster verification meta tag.
+  const googleVerify = config.google_site_verification || process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
   const bingVerify = config.bing_webmaster_id;
   // Spec #4 H5 (#238) - Microsoft Clarity heatmap + session replay.
   const clarityId = config.clarity_project_id;
@@ -177,28 +152,31 @@ export default async function RootLayout({
   // stringifyJsonLd. Editorial-policy URLs point at C-phase trust pages;
   // they 404 until those land (#205 ethics, #206 corrections, #207 editorial-
   // standards, #208 diversity, #211 ownership).
-  const siteUrl = config.site_url || "https://rayalaseemanews.com";
+  const siteUrl = config.site_url || tenant.siteUrl;
   const sameAs = [
-    config.facebook_url, config.twitter_url, config.youtube_url,
-    config.instagram_url, config.threads_url, config.linkedin_url,
-    config.whatsapp_channel_url,
+    config.facebook_url || tenant.organization.socialLinks.facebook,
+    config.twitter_url || tenant.organization.socialLinks.twitter,
+    config.youtube_url || tenant.organization.socialLinks.youtube,
+    config.instagram_url || tenant.organization.socialLinks.instagram,
+    config.threads_url || tenant.organization.socialLinks.threads,
+    config.linkedin_url || tenant.organization.socialLinks.linkedin,
+    config.whatsapp_channel_url || tenant.organization.socialLinks.whatsappChannel,
   ].filter((u): u is string => Boolean(u));
   const orgLd = buildNewsMediaOrganizationSchema({
     publisher: {
       siteUrl,
-      // Spec #4 brand disambiguation (2026-05-27) - the legacy brand
-      // "Rayalaseema Express" collided with Indian Railways train 12793/12794
-      // ("Rayalaseema Express"). We brand the publication as "Rayalaseema News"
-      // so search engines + AI engines see a distinct entity from the train.
-      publicationName: "Rayalaseema News",
-      publicationNameTe: "రాయలసీమ న్యూస్ - వార్తలు",
-      logoUrl: `${siteUrl}/logo.png`,
+      publicationName: tenant.name,
+      publicationNameTe: tenant.organization.publisherNameLocal,
+      logoUrl: `${siteUrl}${tenant.assets.logoLightUrl}`,
     },
-    disambiguatingDescription:
-      "Telugu digital news portal for the Rayalaseema region of Andhra Pradesh. Covers the 8 districts of Rayalaseema. Not affiliated with the Visakhapatnam–Tirupati Express train (Indian Railways train numbers 12793/12794).",
+    disambiguatingDescription: tenant.organization.disambiguatingDescription,
     sameAs,
-    contactPoint: (config.contact_email || config.contact_phone)
-      ? { email: config.contact_email, phone: config.contact_phone, contactType: "editorial" }
+    contactPoint: (config.contact_email || config.contact_phone || tenant.organization.contactEmail || tenant.organization.contactPhone)
+      ? {
+          email: config.contact_email || tenant.organization.contactEmail,
+          phone: config.contact_phone || tenant.organization.contactPhone,
+          contactType: "editorial",
+        }
       : undefined,
     address: config.contact_address
       ? {
@@ -232,6 +210,7 @@ export default async function RootLayout({
             connections - PSI flags both as "unused preconnect", which wastes
             connection setup on phones. If a direct-to-origin image ever comes
             back, re-add the matching preconnect with it. */}
+        {googleVerify && <meta name="google-site-verification" content={googleVerify} />}
         {bingVerify && <meta name="msvalidate.01" content={bingVerify} />}
         {/* JSON-LD structured data - search-engine metadata. A PLAIN
             <script type="application/ld+json"> is the App Router pattern for

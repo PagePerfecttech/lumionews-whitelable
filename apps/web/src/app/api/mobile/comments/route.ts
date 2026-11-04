@@ -136,7 +136,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   // Comment flood control, keyed on IP. In-memory + per-process, so with more
   // than one server instance the effective cap is 10/min *per instance*.
-  const limited = rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "mobile-comment" });
+  const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "mobile-comment" });
   if (limited) return limited;
 
   const me = await getAppUser(req);

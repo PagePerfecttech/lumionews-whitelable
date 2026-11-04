@@ -4,11 +4,14 @@ import { redirect } from "next/navigation";
 import { Providers } from "./providers";
 import { auth } from "@/lib/auth";
 import { validateActiveSession } from "@/lib/session-guard";
+import { getTenantConfig } from "@rayalaseema/config";
 import "./globals.css";
 
+const tenant = getTenantConfig();
+
 export const metadata: Metadata = {
-  title: "Admin | Rayalaseema News CMS",
-  description: "Content Management System for Rayalaseema News",
+  title: `Admin | ${tenant.name} CMS`,
+  description: `Content Management System for ${tenant.name}`,
   // Spec #4 C10 (#213) - never index the admin app. Locks every page in the
   // CMS out of Google / Bing / AI-crawler caches. Applied at the root layout
   // so child routes inherit; explicit per-page robots can opt back in if we
@@ -37,12 +40,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const userId = (session?.user as any)?.id as string | undefined;
   if (userId) {
     const h = await headers();
-    const pathname = h.get("x-pathname") || "";
-    const onExitPath = pathname === "/login" || pathname === "/logout";
+    const pathname = h.get("x-pathname") || h.get("x-invoke-path") || "";
+    const onExitPath =
+      pathname === "/login" ||
+      pathname === "/logout" ||
+      pathname === "/change-password" ||
+      pathname.startsWith("/api/");
     if (!onExitPath) {
       const state = await validateActiveSession(userId);
       if (state.status === "gone") redirect("/logout?reason=revoked");
-      if (state.mustChangePassword && pathname !== "/change-password") {
+      if (state.mustChangePassword && pathname && pathname !== "/change-password") {
         redirect("/change-password");
       }
     }

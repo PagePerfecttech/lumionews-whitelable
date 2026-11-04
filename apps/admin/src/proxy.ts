@@ -4,16 +4,22 @@ import { canVisit, landingFor } from "@/lib/roles";
 import { validateCsrf } from "@/lib/csrf";
 import { publicUrl } from "@/lib/public-url";
 
+/**
+ * Next.js 16 canonical edge request interceptor.
+ * Convention: src/proxy.ts exporting proxy()
+ */
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Expose the pathname to React server components via a request header.
-  // Next.js intentionally doesn't surface the route in server components,
-  // so layouts that need to react to the current path (e.g. hiding the
-  // KYC banner on /onboarding/*) read this header from `headers()`.
+  // Expose the verified pathname to React server components via a request header.
+  // Security: explicitly set from req.nextUrl.pathname, overwriting any
+  // client-supplied x-pathname header to prevent spoofing.
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-pathname", pathname);
+  requestHeaders.set("x-admin-proxy", "v16-active");
+
   const passthrough = NextResponse.next({ request: { headers: requestHeaders } });
+  passthrough.headers.set("x-admin-proxy", "v16-active");
 
   // CSRF guard - runs FIRST so a malicious cross-site POST can't slip
   // through any of the early returns below. The helper itself is a no-op
@@ -21,11 +27,15 @@ export async function proxy(req: NextRequest) {
   // mobile reporter bearer-token routes), so this is safe to call
   // unconditionally.
   const csrfBlock = validateCsrf(req);
-  if (csrfBlock) return csrfBlock;
+  if (csrfBlock) {
+    csrfBlock.headers.set("x-admin-proxy", "v16-active");
+    return csrfBlock;
+  }
 
   // Allow these paths without auth
   if (
     pathname === "/login" ||
+    pathname === "/logout" ||
     pathname.startsWith("/api/") ||
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||
@@ -46,12 +56,15 @@ export async function proxy(req: NextRequest) {
     req.cookies.has("__Secure-next-auth.session-token");
 
   if (!hasSession) {
-    return NextResponse.redirect(publicUrl(req, "/login"));
+    const redirectRes = NextResponse.redirect(publicUrl(req, "/login"));
+    redirectRes.headers.set("x-admin-proxy", "v16-active");
+    return redirectRes;
   }
 
-  // Role-based gate: decode the JWT and refuse off-limits routes for the
-  // current role. Failures (no role, decode error) fall through to the
-  // page, which is still protected by API-side requireAuth() checks.
+  // Role-based gate: decode the cryptographic JWT and refuse off-limits
+  // routes for the current role. Failures (no role, decode error) fall
+  // through to server components which independently enforce active session
+  // and permissions against the database.
   try {
     const token = await getToken({
       req,
@@ -65,25 +78,13 @@ export async function proxy(req: NextRequest) {
     });
     const role = (token?.role as string | undefined) || undefined;
 
-    // mustChangePassword used to be gated here too, but the JWT goes stale
-    // immediately after a successful password change (NextAuth doesn't
-    // refresh server-side, only on the next sign-in or session.update()).
-    // The check now lives in app/layout.tsx where we can re-read the live
-    // value from the DB - see lib/session-guard.ts.
-
-    // KYC is NOT a navigation gate. Editors + sub-editors can browse every
-    // page they're role-allowed to see, even before VERIFIED - the persistent
-    // <AdminKycBanner /> tells them the current state, and the API-side
-    // `requireKyc` guard blocks the actions that actually need verification
-    // (publish, schedule, reporter content creation) with a 403 +
-    // `kycRequired: true` that the UI translates into an actionable toast.
-    // (REPORTERs get their own stricter mobile-app gate.)
-
     if (role && !canVisit(role, pathname)) {
-      return NextResponse.redirect(publicUrl(req, landingFor(role)));
+      const roleRedirect = NextResponse.redirect(publicUrl(req, landingFor(role)));
+      roleRedirect.headers.set("x-admin-proxy", "v16-active");
+      return roleRedirect;
     }
   } catch {
-    // Decode failure - let the page handle it.
+    // Decode failure - let the server-side defense in depth handle it.
   }
 
   return passthrough;

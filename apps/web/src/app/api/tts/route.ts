@@ -6,7 +6,7 @@ const SPEECH_REGION = process.env.AZURE_SPEECH_REGION || "centralindia";
 const VOICE = process.env.AZURE_SPEECH_VOICE || "te-IN-MohanNeural"; // Male Telugu voice
 
 export async function POST(req: NextRequest) {
-  const limited = rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "tts" }); if (limited) return limited;
+  const limited = await rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "tts" }); if (limited) return limited;
   if (!SPEECH_KEY) return NextResponse.json({ error: "TTS service not configured" }, { status: 503 });
   try {
     const { text } = await req.json();

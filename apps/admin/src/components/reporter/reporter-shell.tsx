@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { Home, FileText, Wallet, User, Plus } from "lucide-react";
 import { ReactNode } from "react";
 import { toast } from "sonner";
+import { getTenantConfig } from "@rayalaseema/config";
 
 type KycStatus = "PENDING" | "SUBMITTED" | "VERIFIED" | "REJECTED";
 
@@ -67,14 +68,16 @@ export function ReporterShell({
     { href: "/reporter/profile", label: "Profile", icon: User },
   ];
 
+  const tenant = getTenantConfig();
+
   return (
     <div style={{ minHeight: "100vh", background: "#f3f4f6", display: "flex", flexDirection: "column" }}>
-      {/* Brand header - bottom-rounded red banner matching ScreenHeader in Expo.
+      {/* Brand header - bottom-rounded banner matching ScreenHeader in Expo.
           Sticky so it stays pinned while the page scrolls underneath, the way
           the native Expo header does. */}
       <header
         style={{
-          background: "#FF2C2C",
+          background: tenant.theme.primaryColor,
           padding: "18px 20px",
           borderBottomLeftRadius: 20,
           borderBottomRightRadius: 20,
@@ -86,7 +89,7 @@ export function ReporterShell({
           zIndex: 40,
         }}
       >
-        <img src="/logo-horizontal-white.webp" alt="Rayalaseema News" style={{ height: 32, display: "block" }} />
+        <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 32, display: "block" }} />
       </header>
 
       {/* Page body - leaves room for the fixed bottom tab bar. Pages own

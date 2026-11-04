@@ -3,7 +3,7 @@ import { prisma } from "@rayalaseema/db";
 import { rateLimit } from "@/lib/rate-limit";
 
 export async function GET(req: NextRequest) {
-  const limited = rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "search" }); if (limited) return limited;
+  const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "search" }); if (limited) return limited;
   const q = req.nextUrl.searchParams.get("q")?.trim();
   if (!q || q.length < 2) return NextResponse.json({ articles: [], total: 0 });
 

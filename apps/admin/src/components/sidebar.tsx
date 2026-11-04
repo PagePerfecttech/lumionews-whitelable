@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { useEffect, useRef, useState } from "react";
 import type { Role } from "@/lib/roles";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // Stable id on the <nav> so the inline auto-scroll script below can find
 // it without depending on a class. The script runs while the HTML is
@@ -84,6 +85,7 @@ const navItems: { name: string; href: string; icon: string; roles: Role[] }[] = 
 ];
 
 export function Sidebar({ initialRole }: { initialRole?: Role }) {
+  const tenant = getTenantConfig();
   const pathname = usePathname();
   // `initialRole` comes from the server (auth() in the dashboard layout)
   // so SSR already knows which items to render - no empty-nav flash while
@@ -118,7 +120,7 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        <img src="/logo-horizontal-red.webp" alt="Rayalaseema News" style={{ height: 26 }} />
+        <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} style={{ height: 26 }} />
       </header>
 
       {/* Drawer backdrop (mobile only, when open) */}
@@ -136,7 +138,7 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
           {/* White-on-transparent wordmark - sidebar bg is #111827, so the
               inverse logo (apps/admin/public/logo-inverse.png) reads cleanly. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-horizontal-white.webp" alt="Rayalaseema News" style={{ height: 44, width: "auto", display: "block" }} />
+          <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 44, width: "auto", display: "block" }} />
         </div>
 
         {/* Nav - filtered by the signed-in user's role. The API-side

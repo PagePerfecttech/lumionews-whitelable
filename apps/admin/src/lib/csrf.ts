@@ -1,58 +1,115 @@
-// CSRF protection via the Origin / Referer header check.
+// CSRF protection via explicit trusted Origin / Referer validation.
 //
-// Why this approach (and not double-submit-cookie tokens):
-//   - Browsers automatically attach Origin on every cross-origin POST/PUT/
-//     DELETE; checking host equality on the server catches the realistic
-//     CSRF attack surface (a third-party page POSTing to our API).
-//   - NextAuth session cookies are already SameSite=Lax, so cross-site
-//     requests from a top-level navigation wouldn't carry auth anyway.
-//     The Origin check closes the remaining XHR/fetch hole.
-//   - Zero UI changes - fetch() includes Origin automatically.
-//
-// Webhook + bot routes that legitimately receive cross-origin POSTs (e.g.
-// Stripe / Vercel cron / IndexNow callbacks) should be ALLOWED through
-// the EXEMPT_PATH_PREFIXES list, then do their own signature verification.
+// Security principles:
+// 1. Browsers automatically attach Origin on cross-origin POST/PUT/PATCH/DELETE.
+// 2. We validate that BOTH the Origin/Referer AND the target Host match an explicit
+//    set of configured trusted origins (prevents arbitrary Host header injection).
+// 3. Mutating requests with session cookies MUST prove origin authenticity.
+// 4. Pure Bearer-token requests (e.g. mobile app) carrying NO cookies bypass CSRF
+//    because they do not carry ambient credentials; they are authenticated
+//    independently at the route handler level via cryptographic token checks.
+
 import { NextRequest, NextResponse } from "next/server";
 
-// Methods that mutate server state and therefore need CSRF protection. GET /
-// HEAD / OPTIONS are intentionally NOT in this list - they should be
-// side-effect-free per HTTP semantics.
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-// Paths that bypass the Origin check because they have their own auth
-// (signed webhooks, bearer-token mobile traffic, etc.). Pathnames are
-// matched by prefix.
 const EXEMPT_PATH_PREFIXES = [
   "/api/auth/", // NextAuth handles its own CSRF token internally
-  // Mobile reporter app sends Authorization: Bearer <token> - no cookie
-  // means no CSRF vector. The token itself is the auth. Bearer routes
-  // bypass; cookie-auth routes go through.
   "/api/reporter-app/",
 ];
 
 export interface CsrfOptions {
-  /** Override the host check (rare - used in tests). */
+  /** Explicit override for the expected host (e.g., in unit tests). */
   expectedHost?: string;
+  /** Additional trusted hosts to accept. */
+  additionalTrustedHosts?: string[];
 }
 
 /**
- * Validate the Origin (or Referer as fallback) header on a mutating
- * request. Returns null when the request is safe to proceed, or a 403
- * NextResponse when it should be blocked.
+ * Derives the whitelist of trusted hostnames from configuration and environment.
+ */
+function getTrustedHosts(opts: CsrfOptions = {}): Set<string> {
+  const hosts = new Set<string>();
+
+  // Known production and baseline domains
+  hosts.add("admin.rayalaseemanews.com");
+  hosts.add("rayalaseemanews.com");
+
+  // Environmental URLs
+  const envUrls = [
+    process.env.ADMIN_URL,
+    process.env.NEXTAUTH_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+  ];
+
+  for (const u of envUrls) {
+    if (u) {
+      try {
+        hosts.add(new URL(u).host.toLowerCase());
+      } catch {
+        hosts.add(u.replace(/^https?:\/\//, "").split("/")[0].toLowerCase());
+      }
+    }
+  }
+
+  // Comma-separated list of allowed origins / hosts
+  if (process.env.TRUSTED_ORIGINS) {
+    for (const origin of process.env.TRUSTED_ORIGINS.split(",")) {
+      try {
+        hosts.add(new URL(origin.trim()).host.toLowerCase());
+      } catch {
+        hosts.add(origin.trim().toLowerCase());
+      }
+    }
+  }
+
+  if (opts.expectedHost) {
+    hosts.add(opts.expectedHost.toLowerCase().trim());
+  }
+
+  if (opts.additionalTrustedHosts) {
+    for (const h of opts.additionalTrustedHosts) {
+      hosts.add(h.toLowerCase().trim());
+    }
+  }
+
+  return hosts;
+}
+
+/**
+ * Checks whether a hostname belongs to the trusted whitelist or is a safe local dev host.
+ */
+function isTrustedHost(host: string, trustedHosts: Set<string>): boolean {
+  const normalized = host.toLowerCase().trim();
+  if (trustedHosts.has(normalized)) return true;
+
+  // Strip port for domain matching
+  const domainOnly = normalized.split(":")[0];
+  if (trustedHosts.has(domainOnly)) return true;
+
+  // Local development / testing hosts
+  if (domainOnly === "localhost" || domainOnly === "127.0.0.1") {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Validate the Origin (or Referer as fallback) header on a mutating request.
+ * Returns null when the request is safe to proceed, or a 403 NextResponse when blocked.
  */
 export function validateCsrf(req: NextRequest, opts: CsrfOptions = {}): NextResponse | null {
-  // Read-only methods always pass.
+  // Read-only methods always pass per HTTP idempotency semantics.
   if (!MUTATING_METHODS.has(req.method)) return null;
 
   const { pathname } = new URL(req.url);
   if (EXEMPT_PATH_PREFIXES.some((p) => pathname.startsWith(p))) return null;
 
-  // Skip when there's no cookie auth - bearer-token requests bypass
-  // automatically because they don't carry the session cookie that makes
-  // CSRF possible. AuthJS v5 (which this app uses) ships either:
-  //   - authjs.session-token / __Secure-authjs.session-token  (current)
-  //   - next-auth.session-token / __Secure-next-auth.session-token  (legacy)
-  // We accept both so the check is forward + backward compatible.
+  // Skip when there is no cookie auth - bearer-token requests bypass
+  // automatically because they do not carry the ambient session cookie that makes
+  // CSRF possible. The bearer token itself is authenticated downstream.
   const cookieHeader = req.headers.get("cookie") || "";
   const hasSession =
     cookieHeader.includes("authjs.session-token") ||
@@ -61,10 +118,17 @@ export function validateCsrf(req: NextRequest, opts: CsrfOptions = {}): NextResp
     cookieHeader.includes("__Secure-next-auth.session-token");
   if (!hasSession) return null;
 
-  const expectedHost = opts.expectedHost || req.headers.get("host");
-  if (!expectedHost) {
-    // No host header = can't verify. Block - better safe than sorry.
+  const trustedHosts = getTrustedHosts(opts);
+  const rawHost = req.headers.get("host") || "";
+  const hostToVerify = opts.expectedHost || rawHost;
+
+  if (!hostToVerify) {
     return forbid("Missing Host header");
+  }
+
+  // Security: do NOT blindly trust arbitrary Host headers from incoming requests
+  if (!isTrustedHost(hostToVerify, trustedHosts)) {
+    return forbid(`Untrusted Host header: ${hostToVerify}`);
   }
 
   const originHeader = req.headers.get("origin");
@@ -75,13 +139,19 @@ export function validateCsrf(req: NextRequest, opts: CsrfOptions = {}): NextResp
     } catch {
       return forbid("Malformed Origin header");
     }
-    if (originHost !== expectedHost) {
-      return forbid(`Origin ${originHost} does not match host ${expectedHost}`);
+
+    if (!isTrustedHost(originHost, trustedHosts)) {
+      return forbid(`Untrusted Origin: ${originHost}`);
     }
+
+    if (originHost !== hostToVerify) {
+      return forbid(`Origin ${originHost} does not match host ${hostToVerify}`);
+    }
+
     return null;
   }
 
-  // No Origin? Fall back to Referer (older browsers, some embedded webviews).
+  // Fallback to Referer
   const refererHeader = req.headers.get("referer");
   if (refererHeader) {
     let refererHost: string;
@@ -90,19 +160,23 @@ export function validateCsrf(req: NextRequest, opts: CsrfOptions = {}): NextResp
     } catch {
       return forbid("Malformed Referer header");
     }
-    if (refererHost !== expectedHost) {
-      return forbid(`Referer ${refererHost} does not match host ${expectedHost}`);
+
+    if (!isTrustedHost(refererHost, trustedHosts)) {
+      return forbid(`Untrusted Referer: ${refererHost}`);
     }
+
+    if (refererHost !== hostToVerify) {
+      return forbid(`Referer ${refererHost} does not match host ${hostToVerify}`);
+    }
+
     return null;
   }
 
-  // Neither Origin nor Referer + we have a session cookie = suspicious. Reject.
+  // Cookie present without Origin or Referer is rejected
   return forbid("Missing Origin and Referer headers on cookie-authenticated request");
 }
 
 function forbid(reason: string): NextResponse {
-  // Include the reason in dev to help debugging; production gets a generic
-  // 403 so attackers don't learn what tripped the check.
   const body =
     process.env.NODE_ENV === "production"
       ? { error: "Forbidden" }

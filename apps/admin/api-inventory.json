@@ -1,0 +1,2396 @@
+[
+  {
+    "routePath": "/api/admin/profile-requests",
+    "file": "admin/profile-requests/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireCan)",
+    "requiredRoleOrPermission": "profile-request.review",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/admin/profile-requests/[id]",
+    "file": "admin/profile-requests/[id]/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireCan)",
+    "requiredRoleOrPermission": "profile-request.decide",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/ads",
+    "file": "ads/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/ads/[id]",
+    "file": "ads/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/ai/rewrite",
+    "file": "ai/rewrite/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "In-process IP bucket rate limiter",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/app-comments",
+    "file": "app-comments/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/app-comments/[id]",
+    "file": "app-comments/[id]/route.ts",
+    "httpMethods": [
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/app-comments/users/[id]",
+    "file": "app-comments/users/[id]/route.ts",
+    "httpMethods": [
+      "PATCH"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/articles",
+    "file": "articles/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/articles/[id]",
+    "file": "articles/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/articles/[id]/pib-approve",
+    "file": "articles/[id]/pib-approve/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/audit-logs",
+    "file": "audit-logs/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/auth/[...nextauth]",
+    "file": "auth/[...nextauth]/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Public Handshake",
+    "requiredRoleOrPermission": "Public (NextAuth authentication flow)",
+    "isPublicIntentional": true,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/auth/change-password",
+    "file": "auth/change-password/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/auto-fetch",
+    "file": "auto-fetch/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/auto-fetch-pti",
+    "file": "auto-fetch-pti/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/auto-publish",
+    "file": "auto-publish/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/backfill-images",
+    "file": "backfill-images/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/categories",
+    "file": "categories/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/categories/[id]",
+    "file": "categories/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/categories/[id]/suggested-tags",
+    "file": "categories/[id]/suggested-tags/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/comments",
+    "file": "comments/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/comments/[id]",
+    "file": "comments/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/content",
+    "file": "content/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/content/[id]",
+    "file": "content/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/content/[id]/discard-draft",
+    "file": "content/[id]/discard-draft/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/content/[id]/payment",
+    "file": "content/[id]/payment/route.ts",
+    "httpMethods": [
+      "GET",
+      "PATCH"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/content/[id]/pib-approve",
+    "file": "content/[id]/pib-approve/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/content/[id]/restore",
+    "file": "content/[id]/restore/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/content/suggest-tags",
+    "file": "content/suggest-tags/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/cron/channel-sync",
+    "file": "cron/channel-sync/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Bearer / Secret Header (CRON_SECRET)",
+    "requiredRoleOrPermission": "System / Scheduled Cron Runner",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/cron/fetch-precious-metals",
+    "file": "cron/fetch-precious-metals/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "Bearer / Secret Header (CRON_SECRET)",
+    "requiredRoleOrPermission": "System / Scheduled Cron Runner",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/cron/horoscope",
+    "file": "cron/horoscope/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "Bearer / Secret Header (CRON_SECRET)",
+    "requiredRoleOrPermission": "System / Scheduled Cron Runner",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/cron/publish-scheduled",
+    "file": "cron/publish-scheduled/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "Bearer / Secret Header (CRON_SECRET)",
+    "requiredRoleOrPermission": "System / Scheduled Cron Runner",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/cron/trending-poll",
+    "file": "cron/trending-poll/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Bearer / Secret Header (CRON_SECRET)",
+    "requiredRoleOrPermission": "System / Scheduled Cron Runner",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/cron/video-iq",
+    "file": "cron/video-iq/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Bearer / Secret Header (CRON_SECRET)",
+    "requiredRoleOrPermission": "System / Scheduled Cron Runner",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/desks",
+    "file": "desks/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/desks/[id]",
+    "file": "desks/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/ad-assets",
+    "file": "epaper/ad-assets/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/ad-assets/[id]",
+    "file": "epaper/ad-assets/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/ads",
+    "file": "epaper/ads/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/ai-assist",
+    "file": "epaper/ai-assist/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/ai-draft",
+    "file": "epaper/ai-draft/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/article-picker",
+    "file": "epaper/article-picker/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/cmyk",
+    "file": "epaper/cmyk/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/comments",
+    "file": "epaper/comments/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/epaper/comments/[id]",
+    "file": "epaper/comments/[id]/route.ts",
+    "httpMethods": [
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/draft",
+    "file": "epaper/draft/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition",
+    "file": "epaper/edition/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition/[id]",
+    "file": "epaper/edition/[id]/route.ts",
+    "httpMethods": [
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition/[id]/clone-variant",
+    "file": "epaper/edition/[id]/clone-variant/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition/[id]/epub",
+    "file": "epaper/edition/[id]/epub/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition/[id]/masthead-ads",
+    "file": "epaper/edition/[id]/masthead-ads/route.ts",
+    "httpMethods": [
+      "PATCH"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition/[id]/preflight",
+    "file": "epaper/edition/[id]/preflight/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition/[id]/presence",
+    "file": "epaper/edition/[id]/presence/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/edition/[id]/transition",
+    "file": "epaper/edition/[id]/transition/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/editions",
+    "file": "epaper/editions/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/generate-edition",
+    "file": "epaper/generate-edition/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/image-assets",
+    "file": "epaper/image-assets/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/image-assets/[id]",
+    "file": "epaper/image-assets/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/imposed-pdf",
+    "file": "epaper/imposed-pdf/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/layout",
+    "file": "epaper/layout/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/masters",
+    "file": "epaper/masters/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/masters/[slug]",
+    "file": "epaper/masters/[slug]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/page/[id]",
+    "file": "epaper/page/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PATCH"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/page/[id]/auto-adjust",
+    "file": "epaper/page/[id]/auto-adjust/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/page/[id]/preview",
+    "file": "epaper/page/[id]/preview/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/pages",
+    "file": "epaper/pages/route.ts",
+    "httpMethods": [
+      "POST",
+      "PATCH"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/pages/[id]",
+    "file": "epaper/pages/[id]/route.ts",
+    "httpMethods": [
+      "POST",
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/print-pdf",
+    "file": "epaper/print-pdf/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/publish",
+    "file": "epaper/publish/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/render",
+    "file": "epaper/render/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/render-v2",
+    "file": "epaper/render-v2/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/smart-crop",
+    "file": "epaper/smart-crop/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/snapshots",
+    "file": "epaper/snapshots/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/snapshots/[id]/restore",
+    "file": "epaper/snapshots/[id]/restore/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/templates",
+    "file": "epaper/templates/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/epaper/templates/[id]",
+    "file": "epaper/templates/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/fetch-news",
+    "file": "fetch-news/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/headline-test",
+    "file": "headline-test/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/headline-test/[id]/promote",
+    "file": "headline-test/[id]/promote/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/health",
+    "file": "health/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "None",
+    "requiredRoleOrPermission": "Public (Health check probe)",
+    "isPublicIntentional": true,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/images/enhance",
+    "file": "images/enhance/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/images/generate",
+    "file": "images/generate/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/images/process",
+    "file": "images/process/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/images/quick-fix",
+    "file": "images/quick-fix/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/images/search",
+    "file": "images/search/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/locations",
+    "file": "locations/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/mandi",
+    "file": "mandi/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/mandi/[id]",
+    "file": "mandi/[id]/route.ts",
+    "httpMethods": [
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/media/sp-picker",
+    "file": "media/sp-picker/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/menu-builder/menus/[location]/draft",
+    "file": "menu-builder/menus/[location]/draft/route.ts",
+    "httpMethods": [
+      "PUT"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/menu-builder/menus/[location]/presence",
+    "file": "menu-builder/menus/[location]/presence/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/menu-builder/menus/[location]/publish",
+    "file": "menu-builder/menus/[location]/publish/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/menu-builder/menus/[location]/versions",
+    "file": "menu-builder/menus/[location]/versions/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/menu-builder/menus/[location]/versions/[versionId]/restore",
+    "file": "menu-builder/menus/[location]/versions/[versionId]/restore/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/onboarding/kyc",
+    "file": "onboarding/kyc/route.ts",
+    "httpMethods": [
+      "GET",
+      "PATCH"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/onboarding/kyc-nudge",
+    "file": "onboarding/kyc-nudge/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (auth())",
+    "requiredRoleOrPermission": "Authenticated User",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/onboarding/kyc/submit",
+    "file": "onboarding/kyc/submit/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/page-builder/assignments",
+    "file": "page-builder/assignments/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/assignments/[id]",
+    "file": "page-builder/assignments/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/assignments/test",
+    "file": "page-builder/assignments/test/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/composites",
+    "file": "page-builder/composites/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/composites/[id]",
+    "file": "page-builder/composites/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/templates",
+    "file": "page-builder/templates/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/templates/[id]",
+    "file": "page-builder/templates/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/templates/[id]/discard-draft",
+    "file": "page-builder/templates/[id]/discard-draft/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/templates/[id]/draft",
+    "file": "page-builder/templates/[id]/draft/route.ts",
+    "httpMethods": [
+      "PUT"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/templates/[id]/publish",
+    "file": "page-builder/templates/[id]/publish/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/templates/[id]/restore/[versionId]",
+    "file": "page-builder/templates/[id]/restore/[versionId]/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/templates/[id]/versions",
+    "file": "page-builder/templates/[id]/versions/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/visual",
+    "file": "page-builder/visual/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/visual/[id]",
+    "file": "page-builder/visual/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/visual/categories",
+    "file": "page-builder/visual/categories/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/page-builder/visual/latest-news",
+    "file": "page-builder/visual/latest-news/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/payment-config",
+    "file": "payment-config/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/payments",
+    "file": "payments/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/payments/[id]/pay",
+    "file": "payments/[id]/pay/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/polls",
+    "file": "polls/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/polls/[id]",
+    "file": "polls/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/precious-metals",
+    "file": "precious-metals/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/precious-metals/[id]",
+    "file": "precious-metals/[id]/route.ts",
+    "httpMethods": [
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/precious-metals/sync",
+    "file": "precious-metals/sync/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/press-card",
+    "file": "press-card/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[...ISSUERS]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/press-card/[id]/link",
+    "file": "press-card/[id]/link/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/press-card/[id]/pdf",
+    "file": "press-card/[id]/pdf/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (auth())",
+    "requiredRoleOrPermission": "Authenticated User",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/press-card/[id]/renew",
+    "file": "press-card/[id]/renew/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/press-card/[id]/revoke",
+    "file": "press-card/[id]/revoke/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/press-card/mine",
+    "file": "press-card/mine/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "None",
+    "requiredRoleOrPermission": "None",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/profile",
+    "file": "profile/route.ts",
+    "httpMethods": [
+      "PUT"
+    ],
+    "authMechanism": "NextAuth Session (auth())",
+    "requiredRoleOrPermission": "Authenticated User",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/redirects",
+    "file": "redirects/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/redirects/[id]",
+    "file": "redirects/[id]/route.ts",
+    "httpMethods": [
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/reporter/articles",
+    "file": "reporter/articles/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/reporter/articles/[id]",
+    "file": "reporter/articles/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/reporter/categories",
+    "file": "reporter/categories/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Strict (queries enforce authorId === reporterId or userId === reporterId)"
+  },
+  {
+    "routePath": "/api/reporter/change-password",
+    "file": "reporter/change-password/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "In-process IP bucket rate limiter",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Strict (queries enforce authorId === reporterId or userId === reporterId)"
+  },
+  {
+    "routePath": "/api/reporter/complete-registration",
+    "file": "reporter/complete-registration/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/reporter/earnings",
+    "file": "reporter/earnings/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/reporter/kyc",
+    "file": "reporter/kyc/route.ts",
+    "httpMethods": [
+      "PATCH"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/reporter/login",
+    "file": "reporter/login/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Public Credentials Exchange",
+    "requiredRoleOrPermission": "Public (Reporter sign-in)",
+    "isPublicIntentional": true,
+    "rateLimiting": "In-process IP bucket rate limiter",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/reporter/profile",
+    "file": "reporter/profile/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Strict (queries enforce authorId === reporterId or userId === reporterId)"
+  },
+  {
+    "routePath": "/api/reporter/profile/request-change",
+    "file": "reporter/profile/request-change/route.ts",
+    "httpMethods": [
+      "POST",
+      "DELETE"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Strict (queries enforce authorId === reporterId or userId === reporterId)"
+  },
+  {
+    "routePath": "/api/reporter/register",
+    "file": "reporter/register/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Public Self-Registration",
+    "requiredRoleOrPermission": "Public (Reporter applicant)",
+    "isPublicIntentional": true,
+    "rateLimiting": "In-process IP bucket rate limiter",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/reporter/upload",
+    "file": "reporter/upload/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Reporter Bearer Token (HMAC SHA-256)",
+    "requiredRoleOrPermission": "REPORTER (authenticated via bearer token)",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Strict (queries enforce authorId === reporterId or userId === reporterId)"
+  },
+  {
+    "routePath": "/api/reporters",
+    "file": "reporters/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireCan)",
+    "requiredRoleOrPermission": "user.manage",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/review",
+    "file": "review/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/settings",
+    "file": "settings/route.ts",
+    "httpMethods": [
+      "GET",
+      "PUT"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/social/share",
+    "file": "social/share/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/tags",
+    "file": "tags/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/tags/[id]",
+    "file": "tags/[id]/route.ts",
+    "httpMethods": [
+      "PATCH",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/tags/review",
+    "file": "tags/review/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/trending",
+    "file": "trending/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/trending/breakouts",
+    "file": "trending/breakouts/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/trending/create-story",
+    "file": "trending/create-story/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/upload",
+    "file": "upload/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/upload/crop",
+    "file": "upload/crop/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/upload/register",
+    "file": "upload/register/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "Registration Upload Allowlist",
+    "requiredRoleOrPermission": "Public (Unregistered applicant KYC docs)",
+    "isPublicIntentional": true,
+    "rateLimiting": "In-process IP bucket rate limiter",
+    "inputValidation": "Magic bytes header signature + Sharp decoding",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/upload/video-sas",
+    "file": "upload/video-sas/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/upload/video-sas/finalize",
+    "file": "upload/video-sas/finalize/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\", \"REPORTER\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/users",
+    "file": "users/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireCan)",
+    "requiredRoleOrPermission": "user.manage",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/users/[id]",
+    "file": "users/[id]/route.ts",
+    "httpMethods": [
+      "PUT",
+      "DELETE"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/users/[id]/data-export",
+    "file": "users/[id]/data-export/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/users/[id]/profile",
+    "file": "users/[id]/profile/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireCan)",
+    "requiredRoleOrPermission": "user.manage",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/users/[id]/right-to-be-forgotten",
+    "file": "users/[id]/right-to-be-forgotten/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq",
+    "file": "video-iq/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]",
+    "file": "video-iq/[id]/route.ts",
+    "httpMethods": [
+      "GET",
+      "PATCH"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/approve",
+    "file": "video-iq/[id]/approve/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/article-link",
+    "file": "video-iq/[id]/article-link/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/create-article",
+    "file": "video-iq/[id]/create-article/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "Scattered/enforced by resource ownership IDs"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/override",
+    "file": "video-iq/[id]/override/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/publish",
+    "file": "video-iq/[id]/publish/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/regenerate",
+    "file": "video-iq/[id]/regenerate/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Payload parsing + type guards",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/reprice",
+    "file": "video-iq/[id]/reprice/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/video-iq/[id]/skip-captions",
+    "file": "video-iq/[id]/skip-captions/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/youtube/catalog",
+    "file": "youtube/catalog/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/youtube/catalog/[videoId]/rank",
+    "file": "youtube/catalog/[videoId]/rank/route.ts",
+    "httpMethods": [
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/youtube/insights",
+    "file": "youtube/insights/route.ts",
+    "httpMethods": [
+      "GET"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "Default Editorial Staff [ADMIN, EDITOR, SUB_EDITOR, REPORTER]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Standard parameter parsing",
+    "ownershipChecks": "N/A"
+  },
+  {
+    "routePath": "/api/youtube/runs",
+    "file": "youtube/runs/route.ts",
+    "httpMethods": [
+      "GET",
+      "POST"
+    ],
+    "authMechanism": "NextAuth Session (requireAuth)",
+    "requiredRoleOrPermission": "[\"ADMIN\", \"EDITOR\", \"SUB_EDITOR\"]",
+    "isPublicIntentional": false,
+    "rateLimiting": "None (Standard perimeter)",
+    "inputValidation": "Zod schema validation",
+    "ownershipChecks": "N/A"
+  }
+]

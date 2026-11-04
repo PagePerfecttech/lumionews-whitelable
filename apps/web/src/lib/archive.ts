@@ -40,22 +40,26 @@ export interface ArchiveMonth {
 
 /** Every publish month that has articles, newest first, with page counts. */
 export async function listArchiveMonths(): Promise<ArchiveMonth[]> {
-  const rows = await prisma.$queryRaw<{ month: string; count: bigint }[]>`
-    SELECT
-      to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month,
-      COUNT(*) AS count
-    FROM "contents"
-    WHERE "type"::text = 'ARTICLE'
-      AND "status"::text = 'PUBLISHED'
-      AND "deletedAt" IS NULL
-    GROUP BY 1
-    ORDER BY 1 DESC
-  `;
-  return rows.map((r) => ({
-    month: r.month,
-    count: Number(r.count),
-    pages: Math.max(1, Math.ceil(Number(r.count) / ARCHIVE_PAGE_SIZE)),
-  }));
+  try {
+    const rows = await prisma.$queryRaw<{ month: string; count: bigint }[]>`
+      SELECT
+        to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month,
+        COUNT(*) AS count
+      FROM "contents"
+      WHERE "type"::text = 'ARTICLE'
+        AND "status"::text = 'PUBLISHED'
+        AND "deletedAt" IS NULL
+      GROUP BY 1
+      ORDER BY 1 DESC
+    `;
+    return rows.map((r) => ({
+      month: r.month,
+      count: Number(r.count),
+      pages: Math.max(1, Math.ceil(Number(r.count) / ARCHIVE_PAGE_SIZE)),
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export interface ArchiveArticle {

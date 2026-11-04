@@ -17,29 +17,34 @@ const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
 export async function GET() {
   const fortyEightHoursAgo = new Date(Date.now() - FORTY_EIGHT_HOURS_MS);
-  const articles = await prisma.content.findMany({
-    where: {
-      type: "ARTICLE",
-      status: "PUBLISHED",
-      publishedAt: { gte: fortyEightHoursAgo },
-      // Only index-competing tiers. BRIEF diary items are noindex and must
-      // not be pitched to Google News.
-      indexTier: { not: "BRIEF" },
-    },
-    select: {
-      id: true, slug: true, title: true, publishedAt: true, featuredImage: true,
-      category: { select: { nameEn: true, slug: true } },
-      constituency: { select: { slug: true, district: { select: { slug: true } } } },
-    },
-    // FLAGSHIP first (enum declaration order), then newest - Google News
-    // reads top-down, so the researched originals get seen even if it
-    // truncates.
-    orderBy: [{ indexTier: "asc" }, { publishedAt: "desc" }],
-    // Google News sitemap spec hard-caps at 1000 entries. At our publish
-    // volume the 48h window is well under that; the take is defence in
-    // depth in case of a publish-burst.
-    take: 1000,
-  });
+  let articles: any[] = [];
+  try {
+    articles = await prisma.content.findMany({
+      where: {
+        type: "ARTICLE",
+        status: "PUBLISHED",
+        publishedAt: { gte: fortyEightHoursAgo },
+        // Only index-competing tiers. BRIEF diary items are noindex and must
+        // not be pitched to Google News.
+        indexTier: { not: "BRIEF" },
+      },
+      select: {
+        id: true, slug: true, title: true, publishedAt: true, featuredImage: true,
+        category: { select: { nameEn: true, slug: true } },
+        constituency: { select: { slug: true, district: { select: { slug: true } } } },
+      },
+      // FLAGSHIP first (enum declaration order), then newest - Google News
+      // reads top-down, so the researched originals get seen even if it
+      // truncates.
+      orderBy: [{ indexTier: "asc" }, { publishedAt: "desc" }],
+      // Google News sitemap spec hard-caps at 1000 entries. At our publish
+      // volume the 48h window is well under that; the take is defence in
+      // depth in case of a publish-burst.
+      take: 1000,
+    });
+  } catch {
+    articles = [];
+  }
 
   const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
 

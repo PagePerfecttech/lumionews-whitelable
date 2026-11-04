@@ -6,22 +6,35 @@ import { BreakoutBanner } from "@/components/dashboard/breakout-banner";
 import { KycGatedLink } from "@/components/kyc-gated-link";
 import { getDashboardStats } from "@/lib/admin-queries";
 import { auth } from "@/lib/auth";
+import { validateActiveSession } from "@/lib/session-guard";
 import { landingFor } from "@/lib/roles";
 import { prisma } from "@rayalaseema/db";
 
 export default async function DashboardPage() {
-  // Reporters get bounced to their own portal (since middleware no longer
-  // does role-based routing). Sub editors land here too but the sidebar
-  // hides items they can't use.
+  // Server-side Defense-in-Depth: Verify authentication before accessing DB
   const session = await auth();
-  const role = (session?.user as any)?.role as string | undefined;
-  const userId = (session?.user as any)?.id as string | undefined;
+  if (!session?.user) {
+    redirect("/login");
+  }
 
-  // Forced password change is enforced in proxy.ts via the JWT flag, so by
-  // the time we get here the user has either cleared it or is already on
-  // /change-password. No DB hit needed in the dashboard render path.
+  const userId = (session.user as any)?.id as string | undefined;
+  if (!userId) {
+    redirect("/login");
+  }
 
-  if (role === "REPORTER") redirect(landingFor("REPORTER"));
+  const state = await validateActiveSession(userId);
+  if (state.status === "gone") {
+    redirect("/logout?reason=revoked");
+  }
+  if (state.mustChangePassword) {
+    redirect("/change-password");
+  }
+
+  const role = ((session.user as any)?.role as string | undefined) ?? state.role;
+  // Reporters get bounced to their own portal
+  if (role === "REPORTER") {
+    redirect(landingFor("REPORTER"));
+  }
 
   // First-time KYC nudge: if the staff member hasn't started their KYC
   // (status === PENDING) AND they haven't already been redirected once

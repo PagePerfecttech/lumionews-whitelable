@@ -17,13 +17,17 @@ import { prisma } from "@rayalaseema/db";
 // (owner-reported 2026-08-10). Fetched here once per request burst; pages
 // can still pass their own rows (or [] to suppress).
 const getBreaking = cache(async () => {
-  const rows = await prisma.content.findMany({
-    where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
-    orderBy: { createdAt: "desc" },
-    take: 6,
-    select: { id: true, title: true },
-  });
-  return rows.map((b) => ({ id: b.id, text: b.title }));
+  try {
+    const rows = await prisma.content.findMany({
+      where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      select: { id: true, title: true },
+    });
+    return rows.map((b) => ({ id: b.id, text: b.title }));
+  } catch {
+    return [];
+  }
 });
 
 type Props = {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
+import { chat } from "@/lib/ai/client";
 
 // POST /api/epaper/ai-assist
 //   { action: "suggest-lead", date }                              → top-3 article ids for front-page lead
@@ -14,20 +15,15 @@ const DEPLOYMENT = process.env.AZURE_OPENAI_DEPLOYMENT || "gpt51";
 const API_VERSION = process.env.AZURE_OPENAI_API_VERSION || "2024-10-21";
 
 async function callLLM(systemPrompt: string, userMsg: string): Promise<string> {
-  if (!ENDPOINT || !KEY) throw new Error("Azure OpenAI not configured");
-  const url = `${ENDPOINT}openai/deployments/${DEPLOYMENT}/chat/completions?api-version=${API_VERSION}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "api-key": KEY },
-    body: JSON.stringify({
-      messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userMsg }],
-      temperature: 0.6,
-      max_tokens: 600,
-    }),
+  const result = await chat({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userMsg },
+    ],
+    temperature: 0.6,
+    maxTokens: 600,
   });
-  if (!res.ok) throw new Error(`LLM ${res.status}: ${await res.text()}`);
-  const data = await res.json();
-  return data?.choices?.[0]?.message?.content || "";
+  return result.content || "";
 }
 
 export async function POST(req: NextRequest) {

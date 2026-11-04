@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
 // POST a new comment. Body accepts either `contentId` (preferred, Spec #1)
 // or `articleId` (legacy alias).
 export async function POST(req: NextRequest) {
-  const limited = rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "comment" });
+  const limited = await rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "comment" });
   if (limited) return limited;
   const body = await req.json();
   const contentId: string | undefined = body.contentId || body.articleId;

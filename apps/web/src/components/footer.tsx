@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { getTenantConfig } from "@rayalaseema/config";
 import { categoryHref, normalizeSectionHref } from "@/lib/category-href";
 
 interface FooterProps {
@@ -63,6 +64,7 @@ function buildFooterColumns(items: any[]): FooterColumn[] {
 }
 
 export function Footer({ config: initialConfig = {}, footerItems, megaColumns }: FooterProps) {
+  const tenant = getTenantConfig();
   const [config, setConfig] = useState(initialConfig);
   // Admin-published FOOTER menu. SSR'd via `footerItems` when provided (no
   // reflow on refresh); otherwise fetched on mount.
@@ -126,7 +128,7 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
                 same facts so the block is never empty. */}
             <p className="text-sm text-gray-400 leading-relaxed mb-4">
               {config.footer_about ||
-                `${config.publisher_brand_name || "Rayalaseema News"} is a Telugu news publication covering the Rayalaseema region of Andhra Pradesh - Kurnool, Nandyal, Anantapur, Sri Sathya Sai, YSR Kadapa, Annamayya, Tirupati and Chittoor districts. We report local politics, crime, agriculture, education, sports, cinema and business in Telugu, with district correspondents on the ground.`}
+                `${config.publisher_brand_name || tenant.name} is a Telugu news publication covering ${tenant.name}. We report local politics, crime, agriculture, education, sports, cinema and business in Telugu, with district correspondents on the ground.`}
             </p>
             {/* Brand-aligned social row. All circles share the brand-red
               surface; the SVG inside is white. Used to be a rainbow of
@@ -319,9 +321,9 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
           </Link>
         </div>
         <div className="container-news pb-5 text-[11px] text-gray-600 leading-relaxed">
-          Content on {config.publisher_brand_name || "Rayalaseema News"} is copyright protected. Copying,
+          Content on {config.publisher_brand_name || tenant.name} is copyright protected. Copying,
           reproduction or re-use of any content, in whole or in part, without the written consent of{" "}
-          {config.publisher_legal_name || "Medha Publications Private Limited"} is prohibited and legally
+          {config.publisher_legal_name || tenant.organization.publisherName} is prohibited and legally
           actionable. This publication follows its published{" "}
           <Link href="/ethics-policy" className="text-gray-500 hover:text-gray-300 underline">Code of Ethics</Link>{" "}
           and{" "}

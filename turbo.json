@@ -22,6 +22,12 @@
     "db:push": {
       "cache": false
     },
+    "db:migrate:deploy": {
+      "cache": false
+    },
+    "db:migrate:status": {
+      "cache": false
+    },
     "db:seed": {
       "cache": false
     }

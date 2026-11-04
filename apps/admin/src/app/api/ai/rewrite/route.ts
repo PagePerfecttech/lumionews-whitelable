@@ -3,7 +3,7 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { getReporterId } from "@/lib/reporter-auth";
 import { isUrlSafeToFetch } from "@/lib/ssrf-guard";
 import { runPipeline } from "@/lib/ai/pipeline";
-import { AITruncationError, AIContentFilterError, detectContentFilter, contentFilterUserMessage } from "@/lib/ai/client";
+import { AITruncationError, AIContentFilterError, detectContentFilter, contentFilterUserMessage, chat, isAIConfigured } from "@/lib/ai/client";
 import { uploadImageFromUrl } from "@/lib/blob";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -229,15 +229,15 @@ export async function POST(req: NextRequest) {
   // credits; 30/min per IP is generous for legitimate editorial use and
   // catches runaway scripts before they burn the budget. Returns 429 with
   // Retry-After when exceeded.
-  const blocked = checkRateLimit(req, {
+  const blocked = await checkRateLimit(req, {
     max: 30,
     windowMs: 60_000,
     prefix: "ai-rewrite",
   });
   if (blocked) return blocked;
 
-  if (!ENDPOINT || !KEY) {
-    return NextResponse.json({ error: "AZURE_OPENAI not configured" }, { status: 503 });
+  if (!isAIConfigured()) {
+    return NextResponse.json({ error: "AI service not configured. Set GEMINI_API_KEY or AZURE_OPENAI_KEY in .env" }, { status: 503 });
   }
   try {
     const { text, action, sourceUrl } = await req.json();
@@ -320,17 +320,13 @@ export async function POST(req: NextRequest) {
         // the client's translate handler (h2 -> title, body, auto-summary) just
         // works.
         if (action === "translate" && (text || "").trim()) {
-          const briefRes = await fetch(
-            `${ENDPOINT}openai/deployments/${DEPLOYMENT}/chat/completions?api-version=${API_VERSION}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "api-key": KEY },
-              body: JSON.stringify({
-                messages: [
-                  { role: "system", content: NEWS_PROMPT },
-                  {
-                    role: "user",
-                    content: `You are writing from a Telugu news editor's short brief / idea. Expand it into a complete, publishable Telugu newspaper article: an <h2> headline, an opening <p class="dek"> standfirst, then well-structured <p> body paragraphs.
+          try {
+            const briefResult = await chat({
+              messages: [
+                { role: "system", content: NEWS_PROMPT },
+                {
+                  role: "user",
+                  content: `You are writing from a Telugu news editor's short brief / idea. Expand it into a complete, publishable Telugu newspaper article: an <h2> headline, an opening <p class="dek"> standfirst, then well-structured <p> body paragraphs.
 
 STRICT RULES:
 - Write ONLY in Telugu script (transliterate proper nouns, do not translate them).
@@ -339,30 +335,26 @@ STRICT RULES:
 
 EDITOR'S BRIEF:
 ${text}`,
-                  },
-                ],
-                max_completion_tokens: 2000,
-                temperature: 0.4,
-              }),
-            },
-          );
-          const briefData = await briefRes.json();
-          const briefFiltered = detectContentFilter(briefData);
-          if (briefFiltered) {
-            return NextResponse.json(
-              { error: contentFilterUserMessage(briefFiltered), code: "content_filter" },
-              { status: 422 },
-            );
+                },
+              ],
+              maxTokens: 2000,
+              temperature: 0.4,
+            });
+            return NextResponse.json({
+              result: briefResult.content,
+              tokens: briefResult.tokens,
+              model: briefResult.model,
+              fromBrief: true,
+            });
+          } catch (err: any) {
+            if (err instanceof AIContentFilterError) {
+              return NextResponse.json(
+                { error: contentFilterUserMessage(err.categories), code: "content_filter" },
+                { status: 422 },
+              );
+            }
+            return NextResponse.json({ error: err?.message || "AI expansion failed" }, { status: 500 });
           }
-          if (briefData.error) {
-            return NextResponse.json({ error: briefData.error.message }, { status: 500 });
-          }
-          return NextResponse.json({
-            result: briefData.choices?.[0]?.message?.content || "",
-            tokens: briefData.usage || {},
-            model: briefData.model,
-            fromBrief: true,
-          });
         }
         // No source URL and not translate's brief-expander. For editorial /
         // dialect / expand / rewrite the editor may be authoring from a short
@@ -420,23 +412,15 @@ ${text}`,
         // Fall back to the lenient single-shot translate so the editor still
         // gets a usable article instead of a hard error.
         try {
-          const fbRes = await fetch(
-            `${ENDPOINT}openai/deployments/${DEPLOYMENT}/chat/completions?api-version=${API_VERSION}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "api-key": KEY },
-              body: JSON.stringify({
-                messages: [
-                  { role: "system", content: NEWS_PROMPT },
-                  { role: "user", content: `Translate this news to standard Telugu. Write a complete newspaper article with a headline and paragraphs. Keep names of people, places and parties exactly as written (in Telugu script). Do not invent facts or quotes.\n\nSOURCE:\n${fullText}` },
-                ],
-                max_completion_tokens: 2000,
-                temperature: 0.3,
-              }),
-            },
-          );
-          const fbData = await fbRes.json();
-          const html: string = fbData.choices?.[0]?.message?.content || "";
+          const fbResult = await chat({
+            messages: [
+              { role: "system", content: NEWS_PROMPT },
+              { role: "user", content: `Translate this news to standard Telugu. Write a complete newspaper article with a headline and paragraphs. Keep names of people, places and parties exactly as written (in Telugu script). Do not invent facts or quotes.\n\nSOURCE:\n${fullText}` },
+            ],
+            maxTokens: 2000,
+            temperature: 0.3,
+          });
+          const html: string = fbResult.content || "";
           if (html) {
             const h2 = html.match(/<h2[^>]*>(.*?)<\/h2>/);
             return NextResponse.json({
@@ -470,17 +454,13 @@ ${text}`,
     // deliberately NOT in ARTICLE_BUILD_ACTIONS - polishing existing short text
     // is intentional, not a fabrication risk.
     if (action === "breaking-rewrite") {
-      const brRes = await fetch(
-        `${ENDPOINT}openai/deployments/${DEPLOYMENT}/chat/completions?api-version=${API_VERSION}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "api-key": KEY },
-          body: JSON.stringify({
-            messages: [
-              { role: "system", content: NEWS_PROMPT },
-              {
-                role: "user",
-                content: `You are a Telugu breaking-news editor for a top TV channel / newspaper (Eenadu, Sakshi, TV9 quality). Rewrite the given headline and summary into crisp, professional, broadcast-grade Telugu. Return STRICT JSON (no markdown, no code fences) with exactly these keys:
+      try {
+        const brResult = await chat({
+          messages: [
+            { role: "system", content: NEWS_PROMPT },
+            {
+              role: "user",
+              content: `You are a Telugu breaking-news editor for a top TV channel / newspaper (Eenadu, Sakshi, TV9 quality). Rewrite the given headline and summary into crisp, professional, broadcast-grade Telugu. Return STRICT JSON (no markdown, no code fences) with exactly these keys:
 {
   "title": "ONE punchy Telugu breaking headline, 6-14 words, flash-news style, plain text, no surrounding quotes",
   "summary": "2 to 3 complete, professional Telugu sentences (~50 words). Always finish the last sentence."
@@ -493,41 +473,39 @@ STRICT RULES:
 
 INPUT:
 ${fullText}`,
-              },
-            ],
-            max_completion_tokens: 700,
-            temperature: 0.4,
-          }),
-        },
-      );
-      const brData = await brRes.json();
-      const brFiltered = detectContentFilter(brData);
-      if (brFiltered) {
-        return NextResponse.json(
-          { error: contentFilterUserMessage(brFiltered), code: "content_filter" },
-          { status: 422 },
-        );
-      }
-      if (brData.error) return NextResponse.json({ error: brData.error.message }, { status: 500 });
+            },
+          ],
+          maxTokens: 700,
+          temperature: 0.4,
+        });
 
-      const raw: string = brData.choices?.[0]?.message?.content || "";
-      let parsed: { title?: string; summary?: string } = {};
-      try {
-        const start = raw.indexOf("{");
-        const end = raw.lastIndexOf("}");
-        if (start >= 0 && end > start) parsed = JSON.parse(raw.slice(start, end + 1));
-      } catch {
-        parsed = {};
+        const raw: string = brResult.content || "";
+        let parsed: { title?: string; summary?: string } = {};
+        try {
+          const start = raw.indexOf("{");
+          const end = raw.lastIndexOf("}");
+          if (start >= 0 && end > start) parsed = JSON.parse(raw.slice(start, end + 1));
+        } catch {
+          parsed = {};
+        }
+        const title = String(parsed.title || "").replace(/<[^>]+>/g, "").trim();
+        const summary = String(parsed.summary || "").replace(/<[^>]+>/g, "").trim();
+        if (!title && !summary) {
+          return NextResponse.json(
+            { error: "Couldn't rewrite that - try adding a bit more text in the Title or Summary first." },
+            { status: 422 },
+          );
+        }
+        return NextResponse.json({ title, summary });
+      } catch (brErr: any) {
+        if (brErr instanceof AIContentFilterError) {
+          return NextResponse.json(
+            { error: contentFilterUserMessage(brErr.categories), code: "content_filter" },
+            { status: 422 },
+          );
+        }
+        return NextResponse.json({ error: brErr?.message || "Breaking rewrite failed" }, { status: 500 });
       }
-      const title = String(parsed.title || "").replace(/<[^>]+>/g, "").trim();
-      const summary = String(parsed.summary || "").replace(/<[^>]+>/g, "").trim();
-      if (!title && !summary) {
-        return NextResponse.json(
-          { error: "Couldn't rewrite that - try adding a bit more text in the Title or Summary first." },
-          { status: 422 },
-        );
-      }
-      return NextResponse.json({ title, summary });
     }
 
     // action="breaking-import" - paste a news URL on the BREAKING_NEWS form and
@@ -539,17 +517,14 @@ ${fullText}`,
       const sourceForModel = scrapedOgTitle
         ? `Original headline: ${scrapedOgTitle}\n\n${fullText}`
         : fullText;
-      const biRes = await fetch(
-        `${ENDPOINT}openai/deployments/${DEPLOYMENT}/chat/completions?api-version=${API_VERSION}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "api-key": KEY },
-          body: JSON.stringify({
-            messages: [
-              { role: "system", content: NEWS_PROMPT },
-              {
-                role: "user",
-                content: `From the SOURCE ARTICLE below, produce a breaking-news entry as STRICT JSON (no markdown, no code fences) with exactly these keys:
+      let raw = "";
+      try {
+        const biResult = await chat({
+          messages: [
+            { role: "system", content: NEWS_PROMPT },
+            {
+              role: "user",
+              content: `From the SOURCE ARTICLE below, produce a breaking-news entry as STRICT JSON (no markdown, no code fences) with exactly these keys:
 {
   "title": "ONE crisp Telugu breaking-news ticker headline, 6-14 words, Eenadu/Sakshi flash style, plain text, no surrounding quotes",
   "summary": "2 to 3 complete Telugu sentences (~50 words) summarising the news. Always finish the last sentence.",
@@ -562,24 +537,21 @@ STRICT RULES:
 
 SOURCE ARTICLE:
 ${sourceForModel}`,
-              },
-            ],
-            max_completion_tokens: 700,
-            temperature: 0.3,
-          }),
-        },
-      );
-      const biData = await biRes.json();
-      const biFiltered = detectContentFilter(biData);
-      if (biFiltered) {
-        return NextResponse.json(
-          { error: contentFilterUserMessage(biFiltered), code: "content_filter" },
-          { status: 422 },
-        );
+            },
+          ],
+          maxTokens: 700,
+          temperature: 0.3,
+        });
+        raw = biResult.content || "";
+      } catch (biErr: any) {
+        if (biErr instanceof AIContentFilterError) {
+          return NextResponse.json(
+            { error: contentFilterUserMessage(biErr.categories), code: "content_filter" },
+            { status: 422 },
+          );
+        }
+        return NextResponse.json({ error: biErr?.message || "Breaking import failed" }, { status: 500 });
       }
-      if (biData.error) return NextResponse.json({ error: biData.error.message }, { status: 500 });
-
-      const raw: string = biData.choices?.[0]?.message?.content || "";
       let parsed: { title?: string; summary?: string; slug?: string } = {};
       try {
         const start = raw.indexOf("{");
@@ -662,42 +634,30 @@ ${fullText}`,
       expand: `Expand this short news into a full 400-word Telugu newspaper article:\n\n${fullText}`,
     };
 
-    const res = await fetch(
-      `${ENDPOINT}openai/deployments/${DEPLOYMENT}/chat/completions?api-version=${API_VERSION}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "api-key": KEY },
-        body: JSON.stringify({
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: prompts[action] || prompts.translate },
-          ],
-          max_completion_tokens: 2000,
-          // Lower temp for translation/news to suppress hallucinated quotes.
-          // Editorial action still uses 0.5 because it's an opinion piece.
-          temperature: isDialect ? 0.5 : 0.3,
-        }),
+    try {
+      const res = await chat({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: prompts[action] || prompts.translate },
+        ],
+        maxTokens: 2000,
+        temperature: isDialect ? 0.5 : 0.3,
+      });
+
+      return NextResponse.json({
+        result: res.content,
+        tokens: res.tokens,
+        model: res.model,
+      });
+    } catch (chatErr: any) {
+      if (chatErr instanceof AIContentFilterError) {
+        return NextResponse.json(
+          { error: contentFilterUserMessage(chatErr.categories), code: "content_filter" },
+          { status: 422 },
+        );
       }
-    );
-
-    const data = await res.json();
-    // Azure Responsible-AI content filter (prompt 400 or response finish_reason).
-    // Crime/violence news legitimately trips it - return a clear, actionable
-    // message instead of the raw Azure boilerplate.
-    const filtered = detectContentFilter(data);
-    if (filtered) {
-      return NextResponse.json(
-        { error: contentFilterUserMessage(filtered), code: "content_filter" },
-        { status: 422 },
-      );
+      return NextResponse.json({ error: chatErr?.message || "AI rewrite failed" }, { status: 500 });
     }
-    if (data.error) return NextResponse.json({ error: data.error.message }, { status: 500 });
-
-    return NextResponse.json({
-      result: data.choices?.[0]?.message?.content || "",
-      tokens: data.usage || {},
-      model: data.model,
-    });
   } catch (error: unknown) {
     return apiError(error);
   }
