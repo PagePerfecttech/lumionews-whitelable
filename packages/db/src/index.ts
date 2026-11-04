@@ -35,7 +35,8 @@ const AUTH_IDENTITY_MODELS = new Set(["User", "AppUser", "ReporterProfile"]);
 function isBuildPrerenderFallback(): boolean {
   return (
     process.env.NEXT_PHASE === "phase-production-build" ||
-    process.env.DATABASE_URL?.includes("build:build@localhost:5432/build") === true
+    !process.env.DATABASE_URL ||
+    process.env.DATABASE_URL.includes("build:build@localhost:5432/build") === true
   );
 }
 

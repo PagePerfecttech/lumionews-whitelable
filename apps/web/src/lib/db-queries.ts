@@ -145,6 +145,9 @@ function projectBreakingNews<T extends { title: string; payload?: unknown }>(row
 
 export async function getSiteConfig(): Promise<Record<string, string>> {
   try {
+    if (!process.env.DATABASE_URL || process.env.DATABASE_URL.includes("build:build@localhost:5432/build")) {
+      return {};
+    }
     const configs = await prisma.siteConfig.findMany();
     const map: Record<string, string> = {};
     configs.forEach((c) => (map[c.key] = c.value));
