@@ -26,6 +26,10 @@ interface ExtendedUser {
 }
 
 const nextAuth = NextAuth({
+  secret:
+    process.env.AUTH_SECRET ||
+    process.env.NEXTAUTH_SECRET ||
+    "lumionews-secure-platform-white-label-secret-key-32chars-min",
   providers: [
     Credentials({
       name: "credentials",
@@ -39,7 +43,8 @@ const nextAuth = NextAuth({
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
 
-        const identifier = String(credentials.email).trim();
+        try {
+          const identifier = String(credentials.email).trim();
         // `normalizeCode` strips the optional dash and uppercases the
         // alphabetic prefix, returning the stored form ("RNA12345") if the
         // input matches the code shape, else null.
@@ -78,6 +83,13 @@ const nextAuth = NextAuth({
           mustChangePassword: user.mustChangePassword,
           kycStatus: user.reporterProfile?.kycStatus ?? null,
         };
+        } catch (error) {
+          if (error instanceof AccountDeactivatedError) {
+            throw error;
+          }
+          console.error("[NextAuth Authorize Error]:", error);
+          return null;
+        }
       },
     }),
   ],
@@ -136,6 +148,7 @@ const nextAuth = NextAuth({
   },
   pages: {
     signIn: "/login",
+    error: "/login",
   },
   session: { strategy: "jwt" },
   trustHost: true,
