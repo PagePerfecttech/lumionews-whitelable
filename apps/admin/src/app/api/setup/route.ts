@@ -5,18 +5,55 @@ import {
   seedInitialMetadata,
   completeSetup,
 } from "@rayalaseema/db";
+import {
+  getR2Config,
+  isR2Configured,
+  isAzureConfigured,
+  isStorageConfigured,
+  uploadBufferToR2,
+} from "@rayalaseema/config";
+import { uploadBuffer } from "@/lib/blob";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/setup
- * Returns the current database connectivity and setup status.
+ * Returns the current database connectivity, storage status, and env variable check.
  */
 export async function GET() {
   try {
     const status = await getSetupStatus();
-    return NextResponse.json({ success: true, status });
+    const r2Config = getR2Config();
+    const isR2 = isR2Configured();
+    const isAzure = isAzureConfigured();
+    const missingR2Vars = [
+      !process.env.R2_ACCOUNT_ID && "R2_ACCOUNT_ID",
+      !process.env.R2_ACCESS_KEY_ID && "R2_ACCESS_KEY_ID",
+      !process.env.R2_SECRET_ACCESS_KEY && "R2_SECRET_ACCESS_KEY",
+      !process.env.R2_BUCKET_NAME && "R2_BUCKET_NAME",
+      !process.env.R2_PUBLIC_URL && "R2_PUBLIC_URL",
+    ].filter(Boolean) as string[];
+
+    const enhancedStatus = {
+      ...status,
+      storage: {
+        configured: isStorageConfigured(),
+        isR2,
+        isAzure,
+        provider: isR2 ? "Cloudflare R2" : isAzure ? "Azure Blob" : "None",
+        bucketName: r2Config?.bucketName || null,
+        publicUrl: r2Config?.publicUrl || null,
+        missingR2Vars,
+      },
+      env: {
+        databaseUrl: !!process.env.DATABASE_URL,
+        nextAuthSecret: !!(process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET),
+        geminiKey: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
+      },
+    };
+
+    return NextResponse.json({ success: true, status: enhancedStatus });
   } catch (error: any) {
     return NextResponse.json(
       {
@@ -43,7 +80,7 @@ const completeSetupSchema = z.object({
 
 /**
  * POST /api/setup
- * Executes database initialization, seed metadata, and administrator account creation.
+ * Executes database initialization, logo upload, seed metadata, and admin creation.
  * Permanently locks (403 Forbidden) once an active administrator account exists.
  */
 export async function POST(req: NextRequest) {
@@ -60,6 +97,45 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const contentType = req.headers.get("content-type") || "";
+
+    // 1. Direct Logo File Upload Handler
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      const file = formData.get("file") as File | null;
+      if (!file) {
+        return NextResponse.json({ success: false, error: "No file was uploaded." }, { status: 400 });
+      }
+
+      const bytes = await file.arrayBuffer();
+      const buffer = Buffer.from(bytes);
+      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+      const mime = file.type || "image/png";
+
+      if (buffer.length > 5 * 1024 * 1024) {
+        return NextResponse.json({ success: false, error: "File exceeds 5MB limit." }, { status: 400 });
+      }
+
+      if (isR2Configured()) {
+        const url = await uploadBufferToR2(buffer, ext, mime, "branding");
+        return NextResponse.json({ success: true, url, provider: "Cloudflare R2" });
+      } else if (isAzureConfigured()) {
+        const url = await uploadBuffer(buffer, ext, mime);
+        return NextResponse.json({ success: true, url, provider: "Azure Blob" });
+      } else {
+        // Fallback: Inline data URL so user can still complete setup with their logo
+        const base64 = buffer.toString("base64");
+        const dataUrl = `data:${mime};base64,${base64}`;
+        return NextResponse.json({
+          success: true,
+          url: dataUrl,
+          provider: "Local/Embedded",
+          notice: "R2 is not configured yet; saved as embedded data URL.",
+        });
+      }
+    }
+
+    // 2. JSON Actions
     const body = await req.json();
     const action = body?.action;
 
@@ -112,4 +188,3 @@ export async function POST(req: NextRequest) {
     );
   }
 }
-

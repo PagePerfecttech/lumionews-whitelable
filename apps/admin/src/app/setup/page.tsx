@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Database,
@@ -15,6 +15,12 @@ import {
   Eye,
   EyeOff,
   Sparkles,
+  UploadCloud,
+  Image as ImageIcon,
+  Trash2,
+  ExternalLink,
+  HardDrive,
+  Key,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,16 +43,33 @@ interface SetupStatus {
   databaseHost?: string;
   adminCount?: number;
   error?: string;
+  storage?: {
+    configured: boolean;
+    isR2: boolean;
+    isAzure: boolean;
+    provider: string;
+    bucketName?: string | null;
+    publicUrl?: string | null;
+    missingR2Vars: string[];
+  };
+  env?: {
+    databaseUrl: boolean;
+    nextAuthSecret: boolean;
+    geminiKey: boolean;
+  };
 }
 
 export default function SetupWizardPage() {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Wizard Step: 1 = DB Check, 2 = Admin Account, 3 = Branding, 4 = Success
+  // Wizard Step: 1 = DB & Storage Check, 2 = Admin Account, 3 = Branding, 4 = Success
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
+  const [showManualUrl, setShowManualUrl] = useState<boolean>(false);
 
   // Admin Account State
   const [adminName, setAdminName] = useState<string>("Super Admin");
@@ -56,10 +79,11 @@ export default function SetupWizardPage() {
   const [showPassword, setShowPassword] = useState<boolean>(false);
 
   // Branding State
-  const [siteTitle, setSiteTitle] = useState<string>("LumioNews");
-  const [siteTitleLocal, setSiteTitleLocal] = useState<string>("");
+  const [siteTitle, setSiteTitle] = useState<string>("LumiNews");
+  const [siteTitleLocal, setSiteTitleLocal] = useState<string>("లూమినీవ్స్");
   const [brandColor, setBrandColor] = useState<string>("#C41E3A");
   const [logoUrl, setLogoUrl] = useState<string>("");
+  const [logoStorageProvider, setLogoStorageProvider] = useState<string>("");
 
   // Completed Details
   const [completedEmail, setCompletedEmail] = useState<string>("");
@@ -99,97 +123,129 @@ export default function SetupWizardPage() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(
-          data.message || "Database tables & seed categories created!"
-        );
-        setStatus((prev) =>
-          prev ? { ...prev, tablesExist: true } : null
-        );
+        toast.success(data.message || "Database tables initialized successfully!");
+        await checkStatus();
         setCurrentStep(2);
       } else {
         toast.error(data.error || "Database initialization failed.");
       }
     } catch (err: any) {
-      toast.error("Failed to run database initialization: " + err.message);
+      toast.error("Error running database setup: " + err.message);
     } finally {
       setActionLoading(false);
     }
   }
 
+  async function handleLogoFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Logo file must be smaller than 5MB.");
+      return;
+    }
+
+    setUploadingLogo(true);
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await fetch("/api/setup", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (data.success && data.url) {
+        setLogoUrl(data.url);
+        setLogoStorageProvider(data.provider || "Storage");
+        toast.success(`Logo uploaded successfully (${data.provider || "Cloud"})`);
+        if (data.notice) {
+          toast.info(data.notice);
+        }
+      } else {
+        toast.error(data.error || "Failed to upload logo.");
+      }
+    } catch (err: any) {
+      toast.error("Upload error: " + err.message);
+    } finally {
+      setUploadingLogo(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }
+
+  function handleRemoveLogo() {
+    setLogoUrl("");
+    setLogoStorageProvider("");
+  }
+
   async function handleCompleteSetup(e: React.FormEvent) {
     e.preventDefault();
-    if (!adminEmail.includes("@")) {
-      toast.error("Please enter a valid email address.");
-      return;
-    }
-    if (adminPassword.length < 8) {
-      toast.error("Password must be at least 8 characters long.");
-      return;
-    }
-    if (adminPassword !== confirmPassword) {
-      toast.error("Passwords do not match.");
-      return;
-    }
+
     if (!siteTitle.trim()) {
-      toast.error("Publication title is required.");
+      toast.error("Please enter a publication title.");
       return;
     }
 
     setActionLoading(true);
     try {
-      const payload = {
-        name: adminName.trim(),
-        email: adminEmail.trim(),
-        password: adminPassword,
-        siteTitle: siteTitle.trim(),
-        siteTitleLocal: siteTitleLocal.trim() || undefined,
-        brandColor: brandColor.trim() || "#C41E3A",
-        logoUrl: logoUrl.trim() || undefined,
-      };
-
       const res = await fetch("/api/setup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "complete", data: payload }),
+        body: JSON.stringify({
+          action: "complete",
+          data: {
+            name: adminName,
+            email: adminEmail,
+            password: adminPassword,
+            siteTitle: siteTitle.trim(),
+            siteTitleLocal: siteTitleLocal.trim() || undefined,
+            brandColor: brandColor.trim() || "#C41E3A",
+            logoUrl: logoUrl.trim() || undefined,
+          },
+        }),
       });
+
       const data = await res.json();
       if (data.success) {
-        toast.success("Setup complete! Your admin account is ready.");
-        setCompletedEmail(adminEmail);
+        setCompletedEmail(data.adminEmail || adminEmail);
+        toast.success("Platform initialized! Setup is now complete.");
         setCurrentStep(4);
       } else {
-        toast.error(data.error || "Setup failed.");
+        toast.error(data.error || "Failed to finalize setup.");
       }
     } catch (err: any) {
-      toast.error("Setup request failed: " + err.message);
+      toast.error("Setup error: " + err.message);
     } finally {
       setActionLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-rose-600 selection:text-white">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-rose-500/30">
       {/* Background Glow */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-rose-950/30 via-slate-950 to-slate-950 pointer-events-none -z-10" />
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-[25%] -left-[10%] w-[500px] h-[500px] rounded-full bg-rose-600/10 blur-[120px]" />
+        <div className="absolute -bottom-[25%] -right-[10%] w-[500px] h-[500px] rounded-full bg-indigo-600/10 blur-[120px]" />
+      </div>
 
-      {/* Main Container */}
-      <div className="w-full max-w-2xl">
+      <div className="relative w-full max-w-2xl">
         {/* Header Branding */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold uppercase tracking-wider mb-3">
+        <div className="text-center mb-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold mb-3">
             <Sparkles className="w-3.5 h-3.5" />
-            1-Click Publication Setup
+            LumiNews White-Label News Platform
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-            LumioNews Admin Setup
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            1-Click Platform Setup
           </h1>
-          <p className="mt-2 text-sm text-slate-400">
-            Initialize database tables, create your master admin account, and
-            customize branding in under 60 seconds.
+          <p className="text-slate-400 text-xs sm:text-sm mt-1">
+            Initialize your database, check Cloudflare R2 storage, and launch your publication.
           </p>
         </div>
 
-        {/* Wizard Step Indicator */}
+        {/* Step Tabs */}
         {currentStep < 4 && (
           <div className="grid grid-cols-3 gap-2 mb-6">
             <div
@@ -202,7 +258,7 @@ export default function SetupWizardPage() {
               }`}
             >
               <Database className="w-4 h-4 shrink-0" />
-              <span>1. Database</span>
+              <span>1. Database & Storage</span>
             </div>
             <div
               className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all ${
@@ -224,7 +280,7 @@ export default function SetupWizardPage() {
               }`}
             >
               <Palette className="w-4 h-4 shrink-0" />
-              <span>3. Branding</span>
+              <span>3. Branding & Logo</span>
             </div>
           </div>
         )}
@@ -235,23 +291,23 @@ export default function SetupWizardPage() {
             <div className="py-20 flex flex-col items-center justify-center text-center">
               <Loader2 className="w-8 h-8 text-rose-500 animate-spin mb-3" />
               <p className="text-sm text-slate-400">
-                Inspecting database and environment configuration...
+                Inspecting database, Cloudflare R2, and environment configuration...
               </p>
             </div>
           ) : currentStep === 1 ? (
-            /* STEP 1: Database Status & Migration */
+            /* STEP 1: Database Status, Schema, & Storage Check */
             <>
               <CardHeader>
                 <CardTitle className="text-xl text-white flex items-center gap-2">
                   <Database className="w-5 h-5 text-rose-500" />
-                  Database Connection & Schema
+                  Database Connection & Media Storage
                 </CardTitle>
                 <CardDescription className="text-slate-400 text-sm">
-                  We check your PostgreSQL connection and prepare the 54 core
-                  publication tables.
+                  Verify PostgreSQL connectivity, Cloudflare R2 media bucket, and initialize all 54 core tables.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
+                {/* Database Connectivity Card */}
                 <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-3">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-slate-400">Database Connection:</span>
@@ -277,14 +333,91 @@ export default function SetupWizardPage() {
                     <span className="text-slate-400">Tables Installed:</span>
                     {status?.tablesExist ? (
                       <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                        <CheckCircle2 className="w-4 h-4" /> Ready (54 Tables)
+                        <CheckCircle2 className="w-4 h-4" /> Ready (54 Tables Active)
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
-                        <AlertCircle className="w-4 h-4" /> Empty / Pending
-                        Initialization
+                        <AlertCircle className="w-4 h-4" /> Empty / Pending Initialization
                       </span>
                     )}
+                  </div>
+                </div>
+
+                {/* Cloudflare R2 Storage Status Card */}
+                <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-3">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-slate-400 flex items-center gap-1.5">
+                      <HardDrive className="w-4 h-4 text-indigo-400" /> Cloudflare R2 Media Storage:
+                    </span>
+                    {status?.storage?.isR2 ? (
+                      <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
+                        <CheckCircle2 className="w-4 h-4" /> Connected
+                      </span>
+                    ) : status?.storage?.isAzure ? (
+                      <span className="inline-flex items-center gap-1.5 text-sky-400 font-medium">
+                        <CheckCircle2 className="w-4 h-4" /> Connected (Azure)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
+                        <AlertCircle className="w-4 h-4" /> Not Configured
+                      </span>
+                    )}
+                  </div>
+
+                  {status?.storage?.isR2 && (
+                    <>
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-slate-400">R2 Bucket:</span>
+                        <span className="font-mono text-xs text-indigo-300">
+                          {status.storage.bucketName}
+                        </span>
+                      </div>
+                      {status.storage.publicUrl && (
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-slate-400">Public Media CDN:</span>
+                          <span className="font-mono text-xs text-indigo-300 truncate max-w-[280px]">
+                            {status.storage.publicUrl}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {!status?.storage?.configured && status?.storage?.missingR2Vars && status.storage.missingR2Vars.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800/60">
+                      <p className="text-xs text-slate-400 mb-2">
+                        Missing Cloudflare R2 environment variables in Vercel:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {status.storage.missingR2Vars.map((v) => (
+                          <span
+                            key={v}
+                            className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[11px] font-mono text-amber-300"
+                          >
+                            {v}
+                          </span>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-2">
+                        Note: You can still complete setup now! Images will use embedded previews until R2 is added.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Core Env Health Check */}
+                <div className="p-3 rounded-lg bg-slate-950/40 border border-slate-800/60 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${status?.env?.databaseUrl ? "bg-emerald-400" : "bg-rose-400"}`} />
+                    <span className="text-slate-300">DATABASE_URL</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${status?.env?.nextAuthSecret ? "bg-emerald-400" : "bg-amber-400"}`} />
+                    <span className="text-slate-300">AUTH_SECRET</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className={`w-2 h-2 rounded-full ${status?.env?.geminiKey ? "bg-emerald-400" : "bg-slate-500"}`} />
+                    <span className="text-slate-300">GEMINI_AI (Opt)</span>
                   </div>
                 </div>
 
@@ -329,7 +462,7 @@ export default function SetupWizardPage() {
               </CardFooter>
             </>
           ) : currentStep === 2 ? (
-            /* STEP 2: Super Admin Account Creation */
+            /* STEP 2: Super Admin Account */
             <>
               <CardHeader>
                 <CardTitle className="text-xl text-white flex items-center gap-2">
@@ -337,15 +470,12 @@ export default function SetupWizardPage() {
                   Create Master Administrator Account
                 </CardTitle>
                 <CardDescription className="text-slate-400 text-sm">
-                  This user will have full access to manage news, reporters,
-                  epaper, ads, and settings.
+                  This user will have full access to publish, manage staff, edit CMS pages, and configure settings.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-slate-300">
-                    Administrator Full Name
-                  </Label>
+                  <Label className="text-xs text-slate-300">Full Name</Label>
                   <Input
                     value={adminName}
                     onChange={(e) => setAdminName(e.target.value)}
@@ -422,9 +552,7 @@ export default function SetupWizardPage() {
                       return;
                     }
                     if (adminPassword.length < 8) {
-                      toast.error(
-                        "Password must be at least 8 characters long."
-                      );
+                      toast.error("Password must be at least 8 characters long.");
                       return;
                     }
                     if (adminPassword !== confirmPassword) {
@@ -441,19 +569,18 @@ export default function SetupWizardPage() {
               </CardFooter>
             </>
           ) : currentStep === 3 ? (
-            /* STEP 3: Publication Branding */
+            /* STEP 3: Publication Branding & Direct Logo Upload */
             <form onSubmit={handleCompleteSetup}>
               <CardHeader>
                 <CardTitle className="text-xl text-white flex items-center gap-2">
                   <Palette className="w-5 h-5 text-rose-500" />
-                  Publication Branding & Identity
+                  Publication Branding & Logo Upload
                 </CardTitle>
                 <CardDescription className="text-slate-400 text-sm">
-                  Customize the name, local language title, and brand colors for
-                  your portal.
+                  Upload your brand logo, set your publication name, and customize your primary theme color.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label className="text-xs text-slate-300">
@@ -462,7 +589,7 @@ export default function SetupWizardPage() {
                     <Input
                       value={siteTitle}
                       onChange={(e) => setSiteTitle(e.target.value)}
-                      placeholder="Rayalaseema News"
+                      placeholder="LumiNews"
                       className="bg-slate-950 border-slate-800 text-white"
                     />
                   </div>
@@ -473,7 +600,7 @@ export default function SetupWizardPage() {
                     <Input
                       value={siteTitleLocal}
                       onChange={(e) => setSiteTitleLocal(e.target.value)}
-                      placeholder="రాయలసీమ న్యూస్"
+                      placeholder="లూమినీవ్స్"
                       className="bg-slate-950 border-slate-800 text-white"
                     />
                   </div>
@@ -502,14 +629,130 @@ export default function SetupWizardPage() {
 
                   <div className="space-y-1.5">
                     <Label className="text-xs text-slate-300">
-                      Logo URL (Optional)
+                      Developer / Agency Credit
                     </Label>
                     <Input
-                      value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
-                      placeholder="https://.../logo.png"
-                      className="bg-slate-950 border-slate-800 text-white"
+                      disabled
+                      value="LumioVex (https://lumiovex.com)"
+                      className="bg-slate-950/60 border-slate-800/60 text-slate-400 text-xs"
                     />
+                  </div>
+                </div>
+
+                {/* Direct Logo Upload Section */}
+                <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                      <ImageIcon className="w-4 h-4 text-rose-500" /> Publication Logo
+                    </Label>
+                    {logoUrl && (
+                      <span className="text-[11px] text-emerald-400 font-medium flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Logo Ready {logoStorageProvider ? `(${logoStorageProvider})` : ""}
+                      </span>
+                    )}
+                  </div>
+
+                  {logoUrl ? (
+                    /* Live Preview Box */
+                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        {/* Dark backdrop preview */}
+                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center min-w-[120px] max-w-[180px]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={logoUrl}
+                            alt="Uploaded Logo"
+                            className="h-10 max-h-12 w-auto object-contain"
+                          />
+                        </div>
+                        {/* Light backdrop preview */}
+                        <div className="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-center min-w-[120px] max-w-[180px]">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={logoUrl}
+                            alt="Uploaded Logo Light"
+                            className="h-10 max-h-12 w-auto object-contain"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={uploadingLogo}
+                          className="border-slate-700 text-slate-200 hover:bg-slate-800 text-xs"
+                        >
+                          Change Logo
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleRemoveLogo}
+                          className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 text-xs"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    /* Upload Drag & Drop Area */
+                    <div
+                      onClick={() => !uploadingLogo && fileInputRef.current?.click()}
+                      className="border-2 border-dashed border-slate-800 hover:border-rose-500/60 rounded-xl p-6 text-center cursor-pointer transition-colors bg-slate-950/40 hover:bg-slate-900/40"
+                    >
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        className="hidden"
+                        onChange={handleLogoFileUpload}
+                      />
+                      {uploadingLogo ? (
+                        <div className="flex flex-col items-center justify-center py-2">
+                          <Loader2 className="w-7 h-7 text-rose-500 animate-spin mb-2" />
+                          <p className="text-sm font-medium text-slate-200">
+                            Uploading logo to storage...
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center">
+                          <div className="w-10 h-10 rounded-full bg-rose-500/10 flex items-center justify-center text-rose-400 mb-2">
+                            <UploadCloud className="w-5 h-5" />
+                          </div>
+                          <p className="text-sm font-semibold text-slate-200">
+                            Click to upload your logo file
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            PNG, SVG, WebP, or JPEG (transparent background recommended, max 5MB)
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Manual URL Link Toggle */}
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowManualUrl(!showManualUrl)}
+                      className="text-[11px] text-slate-400 hover:text-rose-300 underline underline-offset-4"
+                    >
+                      {showManualUrl ? "Hide manual URL input" : "Or enter external logo URL directly"}
+                    </button>
+                    {showManualUrl && (
+                      <div className="mt-2 space-y-1">
+                        <Input
+                          value={logoUrl}
+                          onChange={(e) => setLogoUrl(e.target.value)}
+                          placeholder="https://your-cdn.com/logo.png"
+                          className="bg-slate-950 border-slate-800 text-white text-xs font-mono"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               </CardContent>
@@ -525,7 +768,7 @@ export default function SetupWizardPage() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={actionLoading}
+                  disabled={actionLoading || uploadingLogo}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >
                   {actionLoading ? (
@@ -582,6 +825,12 @@ export default function SetupWizardPage() {
                       54 Tables Active
                     </span>
                   </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Media Storage:</span>
+                    <span className="text-emerald-400 font-medium">
+                      {status?.storage?.provider || "Configured"}
+                    </span>
+                  </div>
                 </div>
               </CardContent>
               <CardFooter className="flex justify-center pt-2">
@@ -600,4 +849,3 @@ export default function SetupWizardPage() {
     </div>
   );
 }
-
