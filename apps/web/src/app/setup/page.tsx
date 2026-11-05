@@ -21,6 +21,10 @@ import {
   ExternalLink,
   HardDrive,
   Key,
+  Building,
+  Share2,
+  Radio,
+  FileCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,14 +60,25 @@ interface SetupStatus {
     databaseUrl: boolean;
     nextAuthSecret: boolean;
     geminiKey: boolean;
+    onesignalConfigured?: boolean;
+    adsenseConfigured?: boolean;
   };
 }
+
+const STEPS = [
+  { id: 1, title: "Cloud Health", icon: Database },
+  { id: 2, title: "Admin Account", icon: ShieldCheck },
+  { id: 3, title: "Branding", icon: Palette },
+  { id: 4, title: "Contact & Legal", icon: Building },
+  { id: 5, title: "Social Media", icon: Share2 },
+  { id: 6, title: "APIs & Ads", icon: Radio },
+  { id: 7, title: "Launch", icon: FileCheck },
+];
 
 export default function SetupWizardPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Wizard Step: 1 = DB & Storage Check, 2 = Admin Account, 3 = Branding, 4 = Success
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState<boolean>(true);
@@ -71,19 +86,43 @@ export default function SetupWizardPage() {
   const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
   const [showManualUrl, setShowManualUrl] = useState<boolean>(false);
 
-  // Admin Account State
+  // Step 2: Admin Account
   const [adminName, setAdminName] = useState<string>("Super Admin");
   const [adminEmail, setAdminEmail] = useState<string>("");
   const [adminPassword, setAdminPassword] = useState<string>("");
   const [confirmPassword, setConfirmPassword] = useState<string>("");
+  const [adminPhone, setAdminPhone] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
 
-  // Branding State
+  // Step 3: Branding
   const [siteTitle, setSiteTitle] = useState<string>("LumiNews");
-  const [siteTitleLocal, setSiteTitleLocal] = useState<string>("లూమినీవ్స్");
+  const [siteTitleLocal, setSiteTitleLocal] = useState<string>("ల్యూమినో న్యూస్");
+  const [siteDescription, setSiteDescription] = useState<string>("Independent Digital News & Media Platform");
   const [brandColor, setBrandColor] = useState<string>("#C41E3A");
   const [logoUrl, setLogoUrl] = useState<string>("");
   const [logoStorageProvider, setLogoStorageProvider] = useState<string>("");
+
+  // Step 4: Contact & Legal Entity
+  const [publisherLegalName, setPublisherLegalName] = useState<string>("LumiNews Media Private Limited");
+  const [contactEmail, setContactEmail] = useState<string>("");
+  const [contactPhone, setContactPhone] = useState<string>("");
+  const [contactAddress, setContactAddress] = useState<string>("");
+  const [editorialEmail, setEditorialEmail] = useState<string>("");
+
+  // Step 5: Social Media
+  const [twitterUrl, setTwitterUrl] = useState<string>("");
+  const [facebookUrl, setFacebookUrl] = useState<string>("");
+  const [youtubeUrl, setYoutubeUrl] = useState<string>("");
+  const [instagramUrl, setInstagramUrl] = useState<string>("");
+  const [whatsappNumber, setWhatsappNumber] = useState<string>("");
+  const [telegramUrl, setTelegramUrl] = useState<string>("");
+
+  // Step 6: APIs & Integrations
+  const [googleAdSenseId, setGoogleAdSenseId] = useState<string>("");
+  const [adsenseEnabled, setAdsenseEnabled] = useState<boolean>(false);
+  const [onesignalAppId, setOnesignalAppId] = useState<string>("");
+  const [clarityProjectId, setClarityProjectId] = useState<string>("");
+  const [googleSiteVerification, setGoogleSiteVerification] = useState<string>("");
 
   // Completed Details
   const [completedEmail, setCompletedEmail] = useState<string>("");
@@ -100,20 +139,26 @@ export default function SetupWizardPage() {
       if (data.success && data.status) {
         setStatus(data.status);
         if (data.status.hasAdmin) {
-          // System already initialized - lock wizard
-          setCurrentStep(4);
+          toast.info("Setup already completed", {
+            description: "Redirecting to admin login...",
+          });
+          setTimeout(() => router.push("/admin/login"), 2500);
         }
       } else {
-        toast.error(data.error || "Failed to inspect database setup.");
+        toast.error("Could not fetch setup status", {
+          description: data.error || "Unknown server response",
+        });
       }
     } catch (err: any) {
-      toast.error("Could not reach setup service: " + err.message);
+      toast.error("Network error while checking setup status", {
+        description: err.message,
+      });
     } finally {
       setLoadingStatus(false);
     }
   }
 
-  async function handleInitDatabase() {
+  async function handleInitDb() {
     setActionLoading(true);
     try {
       const res = await fetch("/api/setup", {
@@ -123,68 +168,85 @@ export default function SetupWizardPage() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(data.message || "Database tables initialized successfully!");
+        toast.success("Database Initialized", {
+          description: "All tables, enums, categories, and locations created successfully.",
+        });
         await checkStatus();
-        setCurrentStep(2);
       } else {
-        toast.error(data.error || "Database initialization failed.");
+        toast.error("Initialization failed", { description: data.error });
       }
     } catch (err: any) {
-      toast.error("Error running database setup: " + err.message);
+      toast.error("Failed to run database initialization", { description: err.message });
     } finally {
       setActionLoading(false);
     }
   }
 
-  async function handleLogoFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!file.type.startsWith("image/")) {
+      toast.error("Invalid file format", { description: "Please upload an image file (PNG, SVG, WEBP, or JPEG)." });
+      return;
+    }
+
     if (file.size > 5 * 1024 * 1024) {
-      toast.error("Logo file must be smaller than 5MB.");
+      toast.error("File too large", { description: "Maximum allowed logo file size is 5MB." });
       return;
     }
 
     setUploadingLogo(true);
-    const formData = new FormData();
-    formData.append("file", file);
-
     try {
+      const formData = new FormData();
+      formData.append("file", file);
+
       const res = await fetch("/api/setup", {
         method: "POST",
         body: formData,
       });
+
       const data = await res.json();
       if (data.success && data.url) {
         setLogoUrl(data.url);
-        setLogoStorageProvider(data.provider || "Storage");
-        toast.success(`Logo uploaded successfully (${data.provider || "Cloud"})`);
-        if (data.notice) {
-          toast.info(data.notice);
-        }
+        setLogoStorageProvider(data.provider || "Cloud Storage");
+        toast.success("Logo uploaded successfully", {
+          description: `Uploaded to ${data.provider || "Storage"}${data.notice ? ` (${data.notice})` : ""}`,
+        });
       } else {
-        toast.error(data.error || "Failed to upload logo.");
+        toast.error("Failed to upload logo", { description: data.error || "Upload failed" });
       }
     } catch (err: any) {
-      toast.error("Upload error: " + err.message);
+      toast.error("Error uploading logo", { description: err.message });
     } finally {
       setUploadingLogo(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
     }
   }
 
-  function handleRemoveLogo() {
-    setLogoUrl("");
-    setLogoStorageProvider("");
-  }
-
-  async function handleCompleteSetup(e: React.FormEvent) {
-    e.preventDefault();
-
+  async function handleCompleteSetup() {
+    if (!adminName.trim()) {
+      toast.error("Admin Name required", { description: "Please enter administrator full name." });
+      setCurrentStep(2);
+      return;
+    }
+    if (!adminEmail.trim()) {
+      toast.error("Email required", { description: "Please provide an email address." });
+      setCurrentStep(2);
+      return;
+    }
+    if (adminPassword.length < 8) {
+      toast.error("Password too short", { description: "Password must be at least 8 characters long." });
+      setCurrentStep(2);
+      return;
+    }
+    if (adminPassword !== confirmPassword) {
+      toast.error("Passwords do not match", { description: "Please re-type the exact same password." });
+      setCurrentStep(2);
+      return;
+    }
     if (!siteTitle.trim()) {
-      toast.error("Please enter a publication title.");
+      toast.error("Publication title required", { description: "Please provide a name for your publication." });
+      setCurrentStep(3);
       return;
     }
 
@@ -196,13 +258,31 @@ export default function SetupWizardPage() {
         body: JSON.stringify({
           action: "complete",
           data: {
-            name: adminName,
-            email: adminEmail,
+            name: adminName.trim(),
+            email: adminEmail.trim(),
             password: adminPassword,
+            phone: adminPhone.trim() || undefined,
             siteTitle: siteTitle.trim(),
             siteTitleLocal: siteTitleLocal.trim() || undefined,
-            brandColor: brandColor.trim() || "#C41E3A",
+            siteDescription: siteDescription.trim() || undefined,
+            brandColor,
             logoUrl: logoUrl.trim() || undefined,
+            publisherLegalName: publisherLegalName.trim() || undefined,
+            contactEmail: contactEmail.trim() || adminEmail.trim(),
+            contactPhone: contactPhone.trim() || adminPhone.trim() || undefined,
+            contactAddress: contactAddress.trim() || undefined,
+            editorialEmail: editorialEmail.trim() || undefined,
+            facebookUrl: facebookUrl.trim() || undefined,
+            twitterUrl: twitterUrl.trim() || undefined,
+            youtubeUrl: youtubeUrl.trim() || undefined,
+            instagramUrl: instagramUrl.trim() || undefined,
+            whatsappNumber: whatsappNumber.trim() || undefined,
+            telegramUrl: telegramUrl.trim() || undefined,
+            googleAdSenseId: googleAdSenseId.trim() || undefined,
+            adsenseEnabled,
+            onesignalAppId: onesignalAppId.trim() || undefined,
+            clarityProjectId: clarityProjectId.trim() || undefined,
+            googleSiteVerification: googleSiteVerification.trim() || undefined,
           },
         }),
       });
@@ -210,323 +290,298 @@ export default function SetupWizardPage() {
       const data = await res.json();
       if (data.success) {
         setCompletedEmail(data.adminEmail || adminEmail);
-        toast.success("Platform initialized! Setup is now complete.");
-        setCurrentStep(4);
+        setCurrentStep(7);
+        toast.success("Setup Completed!", {
+          description: "All branding, contacts, APIs, and administrator created.",
+        });
       } else {
-        toast.error(data.error || "Failed to finalize setup.");
+        toast.error("Setup Completion Failed", { description: data.error });
       }
     } catch (err: any) {
-      toast.error("Setup error: " + err.message);
+      toast.error("Network error during setup completion", { description: err.message });
     } finally {
       setActionLoading(false);
     }
   }
 
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-rose-500/30">
-      {/* Background Glow */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-[25%] -left-[10%] w-[500px] h-[500px] rounded-full bg-rose-600/10 blur-[120px]" />
-        <div className="absolute -bottom-[25%] -right-[10%] w-[500px] h-[500px] rounded-full bg-indigo-600/10 blur-[120px]" />
+  if (loadingStatus) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 text-white">
+        <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 px-6 py-4 rounded-xl shadow-2xl">
+          <Loader2 className="size-6 animate-spin text-emerald-400" />
+          <span className="text-sm font-medium">Checking infrastructure and system status...</span>
+        </div>
       </div>
+    );
+  }
 
-      <div className="relative w-full max-w-2xl">
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 font-sans selection:bg-emerald-500 selection:text-white">
+      {/* Background radial glow */}
+      <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.15),rgba(255,255,255,0))]" />
+
+      <div className="w-full max-w-4xl relative z-10 space-y-6">
         {/* Header Branding */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs font-semibold mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
-            LumiNews White-Label News Platform
+        <div className="text-center space-y-2">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider">
+            <Sparkles className="size-3.5" />
+            Commercial White-Label Onboarding
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            1-Click Platform Setup
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+            LumiNews Platform Setup
           </h1>
-          <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            Initialize your database, check Cloudflare R2 storage, and launch your publication.
+          <p className="text-slate-400 text-sm max-w-xl mx-auto">
+            Configure your publication identity, administrative account, contact details, social channels, and third-party APIs in a single guided wizard.
           </p>
         </div>
 
-        {/* Step Tabs */}
-        {currentStep < 4 && (
-          <div className="grid grid-cols-3 gap-2 mb-6">
-            <div
-              className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all ${
-                currentStep === 1
-                  ? "bg-rose-500/10 border-rose-500/40 text-rose-300"
-                  : currentStep > 1
-                  ? "bg-slate-900 border-emerald-500/30 text-emerald-400"
-                  : "bg-slate-900/50 border-slate-800 text-slate-500"
-              }`}
-            >
-              <Database className="w-4 h-4 shrink-0" />
-              <span>1. Database & Storage</span>
-            </div>
-            <div
-              className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all ${
-                currentStep === 2
-                  ? "bg-rose-500/10 border-rose-500/40 text-rose-300"
-                  : currentStep > 2
-                  ? "bg-slate-900 border-emerald-500/30 text-emerald-400"
-                  : "bg-slate-900/50 border-slate-800 text-slate-500"
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>2. Super Admin</span>
-            </div>
-            <div
-              className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs font-medium transition-all ${
-                currentStep === 3
-                  ? "bg-rose-500/10 border-rose-500/40 text-rose-300"
-                  : "bg-slate-900/50 border-slate-800 text-slate-500"
-              }`}
-            >
-              <Palette className="w-4 h-4 shrink-0" />
-              <span>3. Branding & Logo</span>
-            </div>
-          </div>
-        )}
+        {/* Step Progress Pills */}
+        <div className="flex items-center justify-between overflow-x-auto py-2 px-1 border-b border-slate-800/80 gap-2">
+          {STEPS.map((step) => {
+            const Icon = step.icon;
+            const isDone = currentStep > step.id;
+            const isCurrent = currentStep === step.id;
+            return (
+              <button
+                key={step.id}
+                type="button"
+                onClick={() => {
+                  if (currentStep !== 7 && step.id <= currentStep) setCurrentStep(step.id);
+                }}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 ${
+                  isCurrent
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm"
+                    : isDone
+                    ? "text-slate-300 hover:text-white"
+                    : "text-slate-600 cursor-not-allowed"
+                }`}
+              >
+                <div
+                  className={`size-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                    isDone
+                      ? "bg-emerald-500 text-slate-950"
+                      : isCurrent
+                      ? "bg-emerald-400/20 text-emerald-300 border border-emerald-400/40"
+                      : "bg-slate-800 text-slate-500"
+                  }`}
+                >
+                  {isDone ? "✓" : step.id}
+                </div>
+                <span>{step.title}</span>
+              </button>
+            );
+          })}
+        </div>
 
-        {/* Card Body */}
-        <Card className="bg-slate-900/80 border-slate-800 backdrop-blur-xl shadow-2xl">
-          {loadingStatus ? (
-            <div className="py-20 flex flex-col items-center justify-center text-center">
-              <Loader2 className="w-8 h-8 text-rose-500 animate-spin mb-3" />
-              <p className="text-sm text-slate-400">
-                Inspecting database, Cloudflare R2, and environment configuration...
-              </p>
-            </div>
-          ) : currentStep === 1 ? (
-            /* STEP 1: Database Status, Schema, & Storage Check */
+        {/* Main Wizard Card */}
+        <Card className="bg-slate-900/90 border-slate-800 backdrop-blur-xl shadow-2xl text-slate-100 overflow-hidden">
+          {/* STEP 1: Cloud & Infrastructure Health */}
+          {currentStep === 1 && (
             <>
               <CardHeader>
-                <CardTitle className="text-xl text-white flex items-center gap-2">
-                  <Database className="w-5 h-5 text-rose-500" />
-                  Database Connection & Media Storage
-                </CardTitle>
-                <CardDescription className="text-slate-400 text-sm">
-                  Verify PostgreSQL connectivity, Cloudflare R2 media bucket, and initialize all 54 core tables.
-                </CardDescription>
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <Database className="size-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-white">System & Cloud Storage Health</CardTitle>
+                    <CardDescription className="text-slate-400">
+                      Verify database connectivity, Cloudflare R2 object storage, and environment variables.
+                    </CardDescription>
+                  </div>
+                </div>
               </CardHeader>
+
               <CardContent className="space-y-4">
                 {/* Database Connectivity Card */}
-                <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-3">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400">Database Connection:</span>
-                    {status?.databaseConnected ? (
-                      <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                        <CheckCircle2 className="w-4 h-4" /> Connected
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-rose-400 font-medium">
-                        <AlertCircle className="w-4 h-4" /> Connection Failed
-                      </span>
-                    )}
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-lg ${status?.databaseConnected ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"}`}>
+                      {status?.databaseConnected ? <CheckCircle2 className="size-5" /> : <AlertCircle className="size-5" />}
+                    </div>
+                    <div>
+                      <div className="font-semibold text-sm text-white">
+                        PostgreSQL Database: {status?.databaseConnected ? "Connected" : "Disconnected"}
+                      </div>
+                      <div className="text-xs text-slate-400 font-mono mt-0.5">
+                        Host: {status?.databaseHost || "Connecting to DATABASE_URL..."}
+                      </div>
+                    </div>
                   </div>
-
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400">Host / Target:</span>
-                    <span className="font-mono text-xs text-slate-200">
-                      {status?.databaseHost || "DATABASE_URL"}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400">Tables Installed:</span>
+                  <div className="shrink-0">
                     {status?.tablesExist ? (
-                      <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                        <CheckCircle2 className="w-4 h-4" /> Ready (54 Tables Active)
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <CheckCircle2 className="size-3.5" /> Schema Ready (54 Tables)
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
-                        <AlertCircle className="w-4 h-4" /> Empty / Pending Initialization
-                      </span>
+                      <Button
+                        size="sm"
+                        onClick={handleInitDb}
+                        disabled={actionLoading || !status?.databaseConnected}
+                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                      >
+                        {actionLoading ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : null}
+                        Initialize Database Schema
+                      </Button>
                     )}
                   </div>
                 </div>
 
-                {/* Cloudflare R2 Storage Status Card */}
-                <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800/80 space-y-3">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400 flex items-center gap-1.5">
-                      <HardDrive className="w-4 h-4 text-indigo-400" /> Cloudflare R2 Media Storage:
+                {/* Cloudflare R2 / Storage Health Card */}
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/50 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className={`p-2 rounded-lg ${status?.storage?.configured ? "bg-emerald-500/20 text-emerald-400" : "bg-amber-500/20 text-amber-400"}`}>
+                        <HardDrive className="size-5" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-sm text-white">
+                          Cloudflare R2 Object Storage: {status?.storage?.configured ? "Active" : "Unconfigured"}
+                        </div>
+                        <div className="text-xs text-slate-400 font-mono mt-0.5">
+                          Provider: {status?.storage?.provider || "None"} {status?.storage?.bucketName ? `• Bucket: ${status.storage.bucketName}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                      status?.storage?.configured ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                    }`}>
+                      {status?.storage?.configured ? "R2 Ready" : "Missing Env"}
                     </span>
-                    {status?.storage?.isR2 ? (
-                      <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                        <CheckCircle2 className="w-4 h-4" /> Connected
-                      </span>
-                    ) : status?.storage?.isAzure ? (
-                      <span className="inline-flex items-center gap-1.5 text-sky-400 font-medium">
-                        <CheckCircle2 className="w-4 h-4" /> Connected (Azure)
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 text-amber-400 font-medium">
-                        <AlertCircle className="w-4 h-4" /> Not Configured
-                      </span>
-                    )}
                   </div>
 
-                  {status?.storage?.isR2 && (
-                    <>
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-slate-400">R2 Bucket:</span>
-                        <span className="font-mono text-xs text-indigo-300">
-                          {status.storage.bucketName}
-                        </span>
-                      </div>
-                      {status.storage.publicUrl && (
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="text-slate-400">Public Media CDN:</span>
-                          <span className="font-mono text-xs text-indigo-300 truncate max-w-[280px]">
-                            {status.storage.publicUrl}
-                          </span>
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  {!status?.storage?.configured && status?.storage?.missingR2Vars && status.storage.missingR2Vars.length > 0 && (
-                    <div className="pt-2 border-t border-slate-800/60">
-                      <p className="text-xs text-slate-400 mb-2">
-                        Missing Cloudflare R2 environment variables in Vercel:
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
+                  {status?.storage?.missingR2Vars && status.storage.missingR2Vars.length > 0 && (
+                    <div className="bg-amber-950/30 border border-amber-800/40 rounded-lg p-3 text-xs text-amber-300 space-y-1">
+                      <div className="font-medium">Missing R2 Environment Variables in Vercel:</div>
+                      <div className="flex flex-wrap gap-1.5 pt-1">
                         {status.storage.missingR2Vars.map((v) => (
-                          <span
-                            key={v}
-                            className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[11px] font-mono text-amber-300"
-                          >
+                          <span key={v} className="bg-amber-900/60 font-mono px-2 py-0.5 rounded text-[11px] border border-amber-700/50">
                             {v}
                           </span>
                         ))}
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-2">
-                        Note: You can still complete setup now! Images will use embedded previews until R2 is added.
-                      </p>
                     </div>
                   )}
                 </div>
 
-                {/* Core Env Health Check */}
-                <div className="p-3 rounded-lg bg-slate-950/40 border border-slate-800/60 grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${status?.env?.databaseUrl ? "bg-emerald-400" : "bg-rose-400"}`} />
-                    <span className="text-slate-300">DATABASE_URL</span>
+                {/* Core Environment Status */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="p-3 rounded-lg border border-slate-800 bg-slate-950/30 flex items-center justify-between text-xs">
+                    <span className="text-slate-400">DATABASE_URL</span>
+                    <span className={status?.env?.databaseUrl ? "text-emerald-400 font-medium" : "text-red-400 font-medium"}>
+                      {status?.env?.databaseUrl ? "Set" : "Missing"}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${status?.env?.nextAuthSecret ? "bg-emerald-400" : "bg-amber-400"}`} />
-                    <span className="text-slate-300">AUTH_SECRET</span>
+                  <div className="p-3 rounded-lg border border-slate-800 bg-slate-950/30 flex items-center justify-between text-xs">
+                    <span className="text-slate-400">AUTH_SECRET</span>
+                    <span className={status?.env?.nextAuthSecret ? "text-emerald-400 font-medium" : "text-amber-400 font-medium"}>
+                      {status?.env?.nextAuthSecret ? "Configured" : "Using Built-in"}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${status?.env?.geminiKey ? "bg-emerald-400" : "bg-slate-500"}`} />
-                    <span className="text-slate-300">GEMINI_AI (Opt)</span>
+                  <div className="p-3 rounded-lg border border-slate-800 bg-slate-950/30 flex items-center justify-between text-xs">
+                    <span className="text-slate-400">GEMINI_API_KEY</span>
+                    <span className={status?.env?.geminiKey ? "text-emerald-400 font-medium" : "text-slate-500 font-medium"}>
+                      {status?.env?.geminiKey ? "Connected" : "Optional"}
+                    </span>
                   </div>
                 </div>
-
-                {!status?.databaseConnected && (
-                  <div className="p-3 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
-                    Could not connect to PostgreSQL. Please make sure
-                    <code className="mx-1 px-1 rounded bg-slate-900 text-rose-200">
-                      DATABASE_URL
-                    </code>
-                    is configured in your Vercel Environment Variables.
-                  </div>
-                )}
               </CardContent>
-              <CardFooter className="flex justify-end gap-3 pt-4 border-t border-slate-800">
-                {status?.tablesExist ? (
-                  <Button
-                    onClick={() => setCurrentStep(2)}
-                    className="bg-rose-600 hover:bg-rose-700 text-white"
-                  >
-                    Next: Super Admin Account
-                    <ArrowRight className="w-4 h-4 ml-2" />
-                  </Button>
-                ) : (
-                  <Button
-                    onClick={handleInitDatabase}
-                    disabled={!status?.databaseConnected || actionLoading}
-                    className="bg-rose-600 hover:bg-rose-700 text-white"
-                  >
-                    {actionLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Applying Tables & Seed Metadata...
-                      </>
-                    ) : (
-                      <>
-                        Initialize Database Schema
-                        <ArrowRight className="w-4 h-4 ml-2" />
-                      </>
-                    )}
-                  </Button>
-                )}
+
+              <CardFooter className="flex justify-between border-t border-slate-800 pt-4">
+                <Button variant="ghost" size="sm" onClick={checkStatus} disabled={loadingStatus} className="text-slate-400 hover:text-white">
+                  Refresh Status
+                </Button>
+                <Button
+                  onClick={() => setCurrentStep(2)}
+                  disabled={!status?.databaseConnected || !status?.tablesExist}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                >
+                  Continue to Admin Setup <ArrowRight className="size-4 ml-2" />
+                </Button>
               </CardFooter>
             </>
-          ) : currentStep === 2 ? (
-            /* STEP 2: Super Admin Account */
+          )}
+
+          {/* STEP 2: Administrator Account */}
+          {currentStep === 2 && (
             <>
               <CardHeader>
-                <CardTitle className="text-xl text-white flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-rose-500" />
-                  Create Master Administrator Account
-                </CardTitle>
-                <CardDescription className="text-slate-400 text-sm">
-                  This user will have full access to publish, manage staff, edit CMS pages, and configure settings.
-                </CardDescription>
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <ShieldCheck className="size-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-white">Master Administrator Profile</CardTitle>
+                    <CardDescription className="text-slate-400">
+                      Create the root administrator account to access the CMS and manage staff.
+                    </CardDescription>
+                  </div>
+                </div>
               </CardHeader>
+
               <CardContent className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-slate-300">Full Name</Label>
-                  <Input
-                    value={adminName}
-                    onChange={(e) => setAdminName(e.target.value)}
-                    placeholder="Chief Editor"
-                    className="bg-slate-950 border-slate-800 text-white"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="adminName" className="text-slate-300">Admin Full Name</Label>
+                    <Input
+                      id="adminName"
+                      value={adminName}
+                      onChange={(e) => setAdminName(e.target.value)}
+                      placeholder="e.g. Rajesh Kumar"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="adminPhone" className="text-slate-300">Admin Phone / WhatsApp (Optional)</Label>
+                    <Input
+                      id="adminPhone"
+                      value={adminPhone}
+                      onChange={(e) => setAdminPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-slate-300">
-                    Email Address (Login Username)
-                  </Label>
+                  <Label htmlFor="adminEmail" className="text-slate-300">Admin Login Email</Label>
                   <Input
+                    id="adminEmail"
                     type="email"
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
-                    placeholder="admin@yourpublication.com"
+                    placeholder="admin@yourdomain.com"
                     className="bg-slate-950 border-slate-800 text-white"
                   />
+                  <p className="text-[11px] text-slate-500">You will use this email address (or your auto-generated staff code) to sign in.</p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-slate-300">Password</Label>
+                    <Label htmlFor="adminPassword" className="text-slate-300">Password</Label>
                     <div className="relative">
                       <Input
+                        id="adminPassword"
                         type={showPassword ? "text" : "password"}
                         value={adminPassword}
                         onChange={(e) => setAdminPassword(e.target.value)}
-                        placeholder="At least 8 characters"
-                        className="bg-slate-950 border-slate-800 text-white pr-9"
+                        placeholder="Min. 8 characters"
+                        className="bg-slate-950 border-slate-800 text-white pr-10"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
                       >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                       </button>
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-slate-300">
-                      Confirm Password
-                    </Label>
+                    <Label htmlFor="confirmPassword" className="text-slate-300">Confirm Password</Label>
                     <Input
+                      id="confirmPassword"
                       type={showPassword ? "text" : "password"}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -536,313 +591,548 @@ export default function SetupWizardPage() {
                   </div>
                 </div>
               </CardContent>
-              <CardFooter className="flex justify-between gap-3 pt-4 border-t border-slate-800">
-                <Button
-                  variant="outline"
-                  onClick={() => setCurrentStep(1)}
-                  className="border-slate-800 text-slate-300 hover:bg-slate-800"
-                >
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back
+
+              <CardFooter className="flex justify-between border-t border-slate-800 pt-4">
+                <Button variant="ghost" size="sm" onClick={() => setCurrentStep(1)} className="text-slate-400 hover:text-white">
+                  <ArrowLeft className="size-4 mr-2" /> Back
                 </Button>
                 <Button
                   onClick={() => {
-                    if (!adminEmail.includes("@")) {
-                      toast.error("Please enter a valid email address.");
-                      return;
-                    }
-                    if (adminPassword.length < 8) {
-                      toast.error("Password must be at least 8 characters long.");
+                    if (!adminName.trim() || !adminEmail.trim() || adminPassword.length < 8) {
+                      toast.error("Please fill in all admin fields (password min. 8 chars)");
                       return;
                     }
                     if (adminPassword !== confirmPassword) {
-                      toast.error("Passwords do not match.");
+                      toast.error("Passwords do not match");
                       return;
                     }
                     setCurrentStep(3);
                   }}
-                  className="bg-rose-600 hover:bg-rose-700 text-white"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
                 >
-                  Next: Publication Branding
-                  <ArrowRight className="w-4 h-4 ml-2" />
+                  Continue to Branding <ArrowRight className="size-4 ml-2" />
                 </Button>
               </CardFooter>
             </>
-          ) : currentStep === 3 ? (
-            /* STEP 3: Publication Branding & Direct Logo Upload */
-            <form onSubmit={handleCompleteSetup}>
+          )}
+
+          {/* STEP 3: Brand & Publication */}
+          {currentStep === 3 && (
+            <>
               <CardHeader>
-                <CardTitle className="text-xl text-white flex items-center gap-2">
-                  <Palette className="w-5 h-5 text-rose-500" />
-                  Publication Branding & Logo Upload
-                </CardTitle>
-                <CardDescription className="text-slate-400 text-sm">
-                  Upload your brand logo, set your publication name, and customize your primary theme color.
-                </CardDescription>
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <Palette className="size-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-white">Brand & Publication Identity</CardTitle>
+                    <CardDescription className="text-slate-400">
+                      Customize publication names, brand accent color, and upload your site logo.
+                    </CardDescription>
+                  </div>
+                </div>
               </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-slate-300">
-                      Publication Title (English)
-                    </Label>
+                    <Label htmlFor="siteTitle" className="text-slate-300">Publication Title (English)</Label>
                     <Input
+                      id="siteTitle"
                       value={siteTitle}
                       onChange={(e) => setSiteTitle(e.target.value)}
-                      placeholder="LumiNews"
+                      placeholder="e.g. LumiNews"
                       className="bg-slate-950 border-slate-800 text-white"
                     />
                   </div>
+
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-slate-300">
-                      Native / Local Title (e.g. Telugu)
-                    </Label>
+                    <Label htmlFor="siteTitleLocal" className="text-slate-300">Regional / Native Title</Label>
                     <Input
+                      id="siteTitleLocal"
                       value={siteTitleLocal}
                       onChange={(e) => setSiteTitleLocal(e.target.value)}
-                      placeholder="లూమినీవ్స్"
+                      placeholder="e.g. రాయలసీమ న్యూస్ / ల్యూమినో న్యూస్"
                       className="bg-slate-950 border-slate-800 text-white"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-slate-300">
-                      Brand Accent Color
-                    </Label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={brandColor}
-                        onChange={(e) => setBrandColor(e.target.value)}
-                        className="w-10 h-10 rounded cursor-pointer border border-slate-700 bg-transparent"
-                      />
-                      <Input
-                        value={brandColor}
-                        onChange={(e) => setBrandColor(e.target.value)}
-                        placeholder="#C41E3A"
-                        className="bg-slate-950 border-slate-800 text-white font-mono"
-                      />
-                    </div>
-                  </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="siteDescription" className="text-slate-300">Publication Tagline / Meta Description</Label>
+                  <Input
+                    id="siteDescription"
+                    value={siteDescription}
+                    onChange={(e) => setSiteDescription(e.target.value)}
+                    placeholder="Brief tagline or description of the media portal"
+                    className="bg-slate-950 border-slate-800 text-white"
+                  />
+                </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-slate-300">
-                      Developer / Agency Credit
-                    </Label>
-                    <Input
-                      disabled
-                      value="LumioVex (https://lumiovex.com)"
-                      className="bg-slate-950/60 border-slate-800/60 text-slate-400 text-xs"
+                {/* Brand Color Picker */}
+                <div className="space-y-1.5">
+                  <Label className="text-slate-300">Primary Brand Color</Label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="color"
+                      value={brandColor}
+                      onChange={(e) => setBrandColor(e.target.value)}
+                      className="size-10 rounded-lg cursor-pointer border border-slate-700 bg-transparent"
                     />
+                    <Input
+                      value={brandColor}
+                      onChange={(e) => setBrandColor(e.target.value)}
+                      placeholder="#C41E3A"
+                      className="w-36 font-mono uppercase bg-slate-950 border-slate-800 text-white"
+                    />
+                    <div className="flex items-center gap-2">
+                      {["#DC2626", "#2563EB", "#059669", "#7C3AED", "#EA580C"].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setBrandColor(preset)}
+                          style={{ backgroundColor: preset }}
+                          className="size-6 rounded-full border border-white/20 transition-transform hover:scale-110"
+                        />
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* Direct Logo Upload Section */}
-                <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                {/* Direct Logo Upload Zone */}
+                <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                      <ImageIcon className="w-4 h-4 text-rose-500" /> Publication Logo
-                    </Label>
-                    {logoUrl && (
-                      <span className="text-[11px] text-emerald-400 font-medium flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Logo Ready {logoStorageProvider ? `(${logoStorageProvider})` : ""}
-                      </span>
-                    )}
+                    <Label className="text-slate-300">Publication Logo</Label>
+                    <button
+                      type="button"
+                      onClick={() => setShowManualUrl(!showManualUrl)}
+                      className="text-xs text-emerald-400 hover:text-emerald-300 underline"
+                    >
+                      {showManualUrl ? "Upload File instead" : "Enter Image URL manually"}
+                    </button>
                   </div>
 
-                  {logoUrl ? (
-                    /* Live Preview Box */
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-                      <div className="flex items-center gap-4">
-                        {/* Dark backdrop preview */}
-                        <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex items-center justify-center min-w-[120px] max-w-[180px]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={logoUrl}
-                            alt="Uploaded Logo"
-                            className="h-10 max-h-12 w-auto object-contain"
-                          />
-                        </div>
-                        {/* Light backdrop preview */}
-                        <div className="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-center min-w-[120px] max-w-[180px]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={logoUrl}
-                            alt="Uploaded Logo Light"
-                            className="h-10 max-h-12 w-auto object-contain"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => fileInputRef.current?.click()}
-                          disabled={uploadingLogo}
-                          className="border-slate-700 text-slate-200 hover:bg-slate-800 text-xs"
-                        >
-                          Change Logo
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleRemoveLogo}
-                          className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 text-xs"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    /* Upload Drag & Drop Area */
+                  {!showManualUrl ? (
                     <div
-                      onClick={() => !uploadingLogo && fileInputRef.current?.click()}
-                      className="border-2 border-dashed border-slate-800 hover:border-rose-500/60 rounded-xl p-6 text-center cursor-pointer transition-colors bg-slate-950/40 hover:bg-slate-900/40"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="border-2 border-dashed border-slate-800 hover:border-emerald-500/50 bg-slate-950/40 hover:bg-slate-950/80 rounded-xl p-5 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"
                     >
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        accept="image/png,image/svg+xml,image/webp,image/jpeg"
+                        onChange={handleFileUpload}
                         className="hidden"
-                        onChange={handleLogoFileUpload}
                       />
-                      {uploadingLogo ? (
-                        <div className="flex flex-col items-center justify-center py-2">
-                          <Loader2 className="w-7 h-7 text-rose-500 animate-spin mb-2" />
-                          <p className="text-sm font-medium text-slate-200">
-                            Uploading logo to storage...
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center">
-                          <div className="w-10 h-10 rounded-full bg-rose-500/10 flex items-center justify-center text-rose-400 mb-2">
-                            <UploadCloud className="w-5 h-5" />
-                          </div>
-                          <p className="text-sm font-semibold text-slate-200">
-                            Click to upload your logo file
-                          </p>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            PNG, SVG, WebP, or JPEG (transparent background recommended, max 5MB)
-                          </p>
-                        </div>
-                      )}
+                      <div className="p-3 rounded-full bg-slate-900 group-hover:bg-emerald-500/20 text-slate-400 group-hover:text-emerald-400 transition-colors">
+                        {uploadingLogo ? (
+                          <Loader2 className="size-6 animate-spin" />
+                        ) : (
+                          <UploadCloud className="size-6" />
+                        )}
+                      </div>
+                      <div className="text-sm font-medium text-slate-300">
+                        {uploadingLogo ? "Uploading logo to storage..." : "Click or drag & drop to upload publication logo"}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        PNG, SVG, or WebP recommended. Transparent background supported.
+                      </div>
                     </div>
+                  ) : (
+                    <Input
+                      value={logoUrl}
+                      onChange={(e) => setLogoUrl(e.target.value)}
+                      placeholder="https://your-domain.com/logo.png"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
                   )}
 
-                  {/* Manual URL Link Toggle */}
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowManualUrl(!showManualUrl)}
-                      className="text-[11px] text-slate-400 hover:text-rose-300 underline underline-offset-4"
-                    >
-                      {showManualUrl ? "Hide manual URL input" : "Or enter external logo URL directly"}
-                    </button>
-                    {showManualUrl && (
-                      <div className="mt-2 space-y-1">
-                        <Input
-                          value={logoUrl}
-                          onChange={(e) => setLogoUrl(e.target.value)}
-                          placeholder="https://your-cdn.com/logo.png"
-                          className="bg-slate-950 border-slate-800 text-white text-xs font-mono"
-                        />
+                  {/* Live Logo Preview Card */}
+                  {logoUrl && (
+                    <div className="p-3 rounded-xl border border-slate-800 bg-slate-950/80 flex items-center justify-between gap-4 mt-2">
+                      <div className="flex items-center gap-4">
+                        <div className="p-2 bg-white rounded-lg border border-slate-200">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={logoUrl} alt="Logo Light" className="h-8 max-w-[120px] object-contain" />
+                        </div>
+                        <div className="p-2 bg-slate-900 rounded-lg border border-slate-800">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={logoUrl} alt="Logo Dark" className="h-8 max-w-[120px] object-contain" />
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          <span className="text-white font-medium">Logo Ready</span>
+                          {logoStorageProvider && <div className="text-[11px] text-slate-500">{logoStorageProvider}</div>}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="flex justify-between gap-3 pt-4 border-t border-slate-800">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setCurrentStep(2)}
-                  className="border-slate-800 text-slate-300 hover:bg-slate-800"
-                >
-                  <ArrowLeft className="w-4 h-4 mr-2" />
-                  Back
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={actionLoading || uploadingLogo}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
-                >
-                  {actionLoading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Provisioning Setup...
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 mr-2" />
-                      Complete Setup & Launch
-                    </>
-                  )}
-                </Button>
-              </CardFooter>
-            </form>
-          ) : (
-            /* STEP 4: Success / Setup Locked */
-            <>
-              <CardHeader className="text-center pb-2">
-                <div className="mx-auto w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-3">
-                  <CheckCircle2 className="w-7 h-7" />
-                </div>
-                <CardTitle className="text-2xl text-white">
-                  {status?.hasAdmin
-                    ? "Setup Is Complete & Secured"
-                    : "Setup Completed Successfully!"}
-                </CardTitle>
-                <CardDescription className="text-slate-400 text-sm max-w-md mx-auto">
-                  {status?.hasAdmin
-                    ? "Your publication is already configured with an administrator account. The setup wizard is permanently locked for security."
-                    : "Your database tables, seed taxonomy, branding, and master administrator account have been created."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 pt-4">
-                <div className="p-4 rounded-lg bg-slate-950/60 border border-slate-800/80 text-sm space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Security Status:</span>
-                    <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-                      <Lock className="w-3.5 h-3.5" /> Wizard Locked
-                    </span>
-                  </div>
-                  {completedEmail && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-400">Admin Username:</span>
-                      <span className="font-mono text-white text-xs">
-                        {completedEmail}
-                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setLogoUrl("");
+                          setLogoStorageProvider("");
+                        }}
+                        className="text-red-400 hover:text-red-300"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
                     </div>
                   )}
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Database Tables:</span>
-                    <span className="text-emerald-400 font-medium">
-                      54 Tables Active
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Media Storage:</span>
-                    <span className="text-emerald-400 font-medium">
-                      {status?.storage?.provider || "Configured"}
-                    </span>
-                  </div>
                 </div>
               </CardContent>
-              <CardFooter className="flex justify-center pt-2">
+
+              <CardFooter className="flex justify-between border-t border-slate-800 pt-4">
+                <Button variant="ghost" size="sm" onClick={() => setCurrentStep(2)} className="text-slate-400 hover:text-white">
+                  <ArrowLeft className="size-4 mr-2" /> Back
+                </Button>
                 <Button
-                  onClick={() => router.push("/login")}
-                  className="w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white px-8"
+                  onClick={() => setCurrentStep(4)}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
                 >
-                  Proceed to Admin Login
-                  <ArrowRight className="w-4 h-4 ml-2" />
+                  Continue to Contact Info <ArrowRight className="size-4 ml-2" />
                 </Button>
               </CardFooter>
             </>
+          )}
+
+          {/* STEP 4: Contact & Legal Entity */}
+          {currentStep === 4 && (
+            <>
+              <CardHeader>
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <Building className="size-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-white">Contact & Publisher Details (E-E-A-T)</CardTitle>
+                    <CardDescription className="text-slate-400">
+                      Required by Google News, AdSense reviewers, and footer copyright compliance.
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="publisherLegalName" className="text-slate-300">Publisher Legal Entity Name</Label>
+                  <Input
+                    id="publisherLegalName"
+                    value={publisherLegalName}
+                    onChange={(e) => setPublisherLegalName(e.target.value)}
+                    placeholder="e.g. Medha Publications Pvt Ltd / LumiNews Media"
+                    className="bg-slate-950 border-slate-800 text-white"
+                  />
+                  <p className="text-[11px] text-slate-500">Renders in the footer copyright notice and legal impressum.</p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="contactEmail" className="text-slate-300">Public Contact / Desk Email</Label>
+                    <Input
+                      id="contactEmail"
+                      type="email"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                      placeholder="contact@yourdomain.com"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="contactPhone" className="text-slate-300">Contact / Helpline Phone</Label>
+                    <Input
+                      id="contactPhone"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="contactAddress" className="text-slate-300">Office Physical Address</Label>
+                  <Input
+                    id="contactAddress"
+                    value={contactAddress}
+                    onChange={(e) => setContactAddress(e.target.value)}
+                    placeholder="e.g. 1st Floor, Media Complex, Kurnool, Andhra Pradesh - 518001"
+                    className="bg-slate-950 border-slate-800 text-white"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="editorialEmail" className="text-slate-300">Editorial & Corrections Email</Label>
+                  <Input
+                    id="editorialEmail"
+                    type="email"
+                    value={editorialEmail}
+                    onChange={(e) => setEditorialEmail(e.target.value)}
+                    placeholder="editorial@yourdomain.com"
+                    className="bg-slate-950 border-slate-800 text-white"
+                  />
+                  <p className="text-[11px] text-slate-500">Renders on the public Corrections Policy and Contact pages.</p>
+                </div>
+              </CardContent>
+
+              <CardFooter className="flex justify-between border-t border-slate-800 pt-4">
+                <Button variant="ghost" size="sm" onClick={() => setCurrentStep(3)} className="text-slate-400 hover:text-white">
+                  <ArrowLeft className="size-4 mr-2" /> Back
+                </Button>
+                <Button
+                  onClick={() => setCurrentStep(5)}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                >
+                  Continue to Social Channels <ArrowRight className="size-4 ml-2" />
+                </Button>
+              </CardFooter>
+            </>
+          )}
+
+          {/* STEP 5: Social Media Channels */}
+          {currentStep === 5 && (
+            <>
+              <CardHeader>
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <Share2 className="size-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-white">Social Media Channels</CardTitle>
+                    <CardDescription className="text-slate-400">
+                      Links displayed in the site header, mobile navigation, footer, and Organization schema.
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="twitterUrl" className="text-slate-300">Twitter / X URL</Label>
+                    <Input
+                      id="twitterUrl"
+                      value={twitterUrl}
+                      onChange={(e) => setTwitterUrl(e.target.value)}
+                      placeholder="https://x.com/yourhandle"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="facebookUrl" className="text-slate-300">Facebook Page URL</Label>
+                    <Input
+                      id="facebookUrl"
+                      value={facebookUrl}
+                      onChange={(e) => setFacebookUrl(e.target.value)}
+                      placeholder="https://facebook.com/yourpage"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="youtubeUrl" className="text-slate-300">YouTube Channel URL</Label>
+                    <Input
+                      id="youtubeUrl"
+                      value={youtubeUrl}
+                      onChange={(e) => setYoutubeUrl(e.target.value)}
+                      placeholder="https://youtube.com/@yourchannel"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="instagramUrl" className="text-slate-300">Instagram Profile URL</Label>
+                    <Input
+                      id="instagramUrl"
+                      value={instagramUrl}
+                      onChange={(e) => setInstagramUrl(e.target.value)}
+                      placeholder="https://instagram.com/yourprofile"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="whatsappNumber" className="text-slate-300">WhatsApp Channel / Group Link</Label>
+                    <Input
+                      id="whatsappNumber"
+                      value={whatsappNumber}
+                      onChange={(e) => setWhatsappNumber(e.target.value)}
+                      placeholder="https://whatsapp.com/channel/... or phone"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="telegramUrl" className="text-slate-300">Telegram Channel URL</Label>
+                    <Input
+                      id="telegramUrl"
+                      value={telegramUrl}
+                      onChange={(e) => setTelegramUrl(e.target.value)}
+                      placeholder="https://t.me/yourchannel"
+                      className="bg-slate-950 border-slate-800 text-white"
+                    />
+                  </div>
+                </div>
+              </CardContent>
+
+              <CardFooter className="flex justify-between border-t border-slate-800 pt-4">
+                <Button variant="ghost" size="sm" onClick={() => setCurrentStep(4)} className="text-slate-400 hover:text-white">
+                  <ArrowLeft className="size-4 mr-2" /> Back
+                </Button>
+                <Button
+                  onClick={() => setCurrentStep(6)}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                >
+                  Continue to APIs & Monetization <ArrowRight className="size-4 ml-2" />
+                </Button>
+              </CardFooter>
+            </>
+          )}
+
+          {/* STEP 6: APIs & Monetization */}
+          {currentStep === 6 && (
+            <>
+              <CardHeader>
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <Radio className="size-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-xl text-white">Third-Party APIs & Monetization</CardTitle>
+                    <CardDescription className="text-slate-400">
+                      Configure Google AdSense, web push notifications, and analytics integration keys.
+                    </CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                {/* Google AdSense Section */}
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/50 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="font-semibold text-sm text-white">Google AdSense Integration</div>
+                      <div className="text-xs text-slate-400">Generates ads.txt and injects leaderboard/sidebar slot tags</div>
+                    </div>
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={adsenseEnabled}
+                        onChange={(e) => setAdsenseEnabled(e.target.checked)}
+                        className="rounded border-slate-700 bg-slate-900 size-4 text-emerald-500 focus:ring-emerald-500"
+                      />
+                      Enable Script
+                    </label>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="googleAdSenseId" className="text-slate-300 text-xs">AdSense Publisher ID</Label>
+                    <Input
+                      id="googleAdSenseId"
+                      value={googleAdSenseId}
+                      onChange={(e) => setGoogleAdSenseId(e.target.value)}
+                      placeholder="ca-pub-1234567890123456"
+                      className="bg-slate-900 border-slate-800 text-white font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* OneSignal Web Push */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="onesignalAppId" className="text-slate-300">OneSignal App ID (Web Push Notifications)</Label>
+                  <Input
+                    id="onesignalAppId"
+                    value={onesignalAppId}
+                    onChange={(e) => setOnesignalAppId(e.target.value)}
+                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                    className="bg-slate-950 border-slate-800 text-white font-mono text-xs"
+                  />
+                  <p className="text-[11px] text-slate-500">Allows visitors to subscribe to breaking news alerts on desktop and mobile.</p>
+                </div>
+
+                {/* Microsoft Clarity & Search Console */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="clarityProjectId" className="text-slate-300">Microsoft Clarity Project ID</Label>
+                    <Input
+                      id="clarityProjectId"
+                      value={clarityProjectId}
+                      onChange={(e) => setClarityProjectId(e.target.value)}
+                      placeholder="e.g. k7j4mn9x"
+                      className="bg-slate-950 border-slate-800 text-white font-mono text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="googleSiteVerification" className="text-slate-300">Google Search Console Verification</Label>
+                    <Input
+                      id="googleSiteVerification"
+                      value={googleSiteVerification}
+                      onChange={(e) => setGoogleSiteVerification(e.target.value)}
+                      placeholder="Verification token string"
+                      className="bg-slate-950 border-slate-800 text-white font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              </CardContent>
+
+              <CardFooter className="flex justify-between border-t border-slate-800 pt-4">
+                <Button variant="ghost" size="sm" onClick={() => setCurrentStep(5)} className="text-slate-400 hover:text-white">
+                  <ArrowLeft className="size-4 mr-2" /> Back
+                </Button>
+                <Button
+                  onClick={handleCompleteSetup}
+                  disabled={actionLoading}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow-lg shadow-emerald-500/20"
+                >
+                  {actionLoading ? <Loader2 className="size-4 animate-spin mr-2" /> : <Sparkles className="size-4 mr-2" />}
+                  Complete Setup & Launch Platform
+                </Button>
+              </CardFooter>
+            </>
+          )}
+
+          {/* STEP 7: Success & Launch Confirmation */}
+          {currentStep === 7 && (
+            <div className="p-8 text-center space-y-6">
+              <div className="size-16 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto shadow-xl shadow-emerald-500/10">
+                <CheckCircle2 className="size-8" />
+              </div>
+
+              <div className="space-y-2">
+                <h2 className="text-2xl font-extrabold text-white">Platform Ready & Provisioned!</h2>
+                <p className="text-slate-400 text-sm max-w-md mx-auto">
+                  Your white-label news platform has been initialized. Branding, contact details, social links, APIs, and the administrator account are live.
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 max-w-sm mx-auto text-left space-y-1.5 text-xs">
+                <div className="text-slate-400">Admin Account:</div>
+                <div className="text-white font-mono font-medium">{completedEmail || adminEmail}</div>
+                <div className="text-slate-500 pt-1">Setup route is permanently locked for security.</div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <Button
+                  onClick={() => router.push("/admin/login")}
+                  className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-500 text-white font-medium px-6"
+                >
+                  Go to Admin Login <ArrowRight className="size-4 ml-2" />
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => router.push("/")}
+                  className="w-full sm:w-auto border-slate-700 text-slate-300 hover:text-white"
+                >
+                  View Public Website <ExternalLink className="size-4 ml-2" />
+                </Button>
+              </div>
+            </div>
           )}
         </Card>
       </div>

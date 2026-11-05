@@ -17,10 +17,36 @@ export interface SetupParams {
   name: string;
   email: string;
   password: string;
+  phone?: string;
+
+  // Branding
   siteTitle: string;
   siteTitleLocal?: string;
+  siteDescription?: string;
   brandColor?: string;
   logoUrl?: string;
+
+  // Contact & Organization
+  publisherLegalName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactAddress?: string;
+  editorialEmail?: string;
+
+  // Social Media
+  facebookUrl?: string;
+  twitterUrl?: string;
+  youtubeUrl?: string;
+  instagramUrl?: string;
+  whatsappNumber?: string;
+  telegramUrl?: string;
+
+  // APIs & Integrations
+  googleAdSenseId?: string;
+  adsenseEnabled?: boolean | string;
+  onesignalAppId?: string;
+  clarityProjectId?: string;
+  googleSiteVerification?: string;
 }
 
 /**
@@ -43,7 +69,6 @@ function extractDatabaseHost(): string {
 export async function getSetupStatus(): Promise<SetupStatus> {
   const host = extractDatabaseHost();
   try {
-    // 1. Test database connectivity and check if the User table exists
     const tables: any[] = await prisma.$queryRaw`
       SELECT table_name 
       FROM information_schema.tables 
@@ -65,10 +90,10 @@ export async function getSetupStatus(): Promise<SetupStatus> {
       };
     }
 
-    // 2. Check if an active administrator account exists
     const adminCount = await prisma.user.count({
       where: {
-        role: "ADMIN", active: true,
+        role: "ADMIN",
+        active: true,
       },
     });
 
@@ -99,102 +124,55 @@ export async function getSetupStatus(): Promise<SetupStatus> {
  * Applies the baseline 0_init schema (all 54 tables, 18 enums, foreign keys, indexes).
  */
 export async function applyBaselineSchema(): Promise<{ statementsExecuted: number }> {
-  // Strip comments and split by semicolon
-  const cleanSql = BASELINE_MIGRATION_SQL.replace(/--.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-  const statements = cleanSql
-    .split(";")
+  const statements = BASELINE_MIGRATION_SQL.split(";")
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  let executed = 0;
+  let count = 0;
   for (const statement of statements) {
-    try {
-      await prisma.$executeRawUnsafe(statement);
-      executed++;
-    } catch (e: any) {
-      // Ignore if type or schema already exists
-      const msg = e.message || "";
-      if (
-        msg.includes("already exists") ||
-        msg.includes("duplicate_object") ||
-        msg.includes("duplicate_table")
-      ) {
-        executed++;
-        continue;
-      }
-      console.error("[SetupService] Statement error:", statement.slice(0, 100), e.message);
-      throw e;
-    }
+    await prisma.$executeRawUnsafe(statement);
+    count++;
   }
 
-  // Register 0_init in _prisma_migrations so Prisma CLI recognizes it as applied
   try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
-        "id" VARCHAR(36) PRIMARY KEY,
-        "checksum" VARCHAR(64) NOT NULL,
-        "finished_at" TIMESTAMPTZ,
-        "migration_name" VARCHAR(255) NOT NULL,
-        "logs" TEXT,
-        "rolled_back_at" TIMESTAMPTZ,
-        "started_at" TIMESTAMPTZ NOT NULL DEFAULT now(),
-        "applied_steps_count" INTEGER NOT NULL DEFAULT 1
-      );
-    `);
-
-    await prisma.$executeRawUnsafe(`
-      INSERT INTO "_prisma_migrations" ("id", "checksum", "finished_at", "migration_name", "applied_steps_count")
-      VALUES (
-        '00000000-0000-0000-0000-000000000001',
-        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-        now(),
-        '0_init',
-        1
-      )
-      ON CONFLICT ("id") DO NOTHING;
-    `);
-  } catch (e) {
-    console.warn("[SetupService] Notice: _prisma_migrations tracking skipped:", (e as Error).message);
+    await seedConstituencies();
+  } catch (seedErr: any) {
+    console.warn("[SetupService] Constituency seed note:", seedErr.message);
   }
 
-  return { statementsExecuted: executed };
+  return { statementsExecuted: count };
 }
 
 /**
- * Seeds initial metadata: editorial categories, tags, districts, and navigation menus.
+ * Seeds initial metadata (default categories, regional districts, basic menus).
  */
 export async function seedInitialMetadata() {
-  // 1. Categories
-  const categories = [
-    { name: "రాజకీయాలు", nameEn: "Politics", slug: "politics", color: "#FF2C2C", sortOrder: 1 },
-    { name: "నేరాలు", nameEn: "Crime", slug: "crime", color: "#7C3AED", sortOrder: 2 },
-    { name: "క్రీడలు", nameEn: "Sports", slug: "sports", color: "#16A34A", sortOrder: 3 },
-    { name: "బిజినెస్", nameEn: "Business", slug: "business", color: "#2563EB", sortOrder: 4 },
-    { name: "సినిమా", nameEn: "Entertainment", slug: "entertainment", color: "#DB2777", sortOrder: 5 },
-    { name: "విద్య", nameEn: "Education", slug: "education", color: "#0891B2", sortOrder: 6 },
-    { name: "వ్యవసాయం", nameEn: "Agriculture", slug: "agriculture", color: "#65A30D", sortOrder: 7 },
-    { name: "జిల్లా వార్తలు", nameEn: "District News", slug: "district-news", color: "#EA580C", sortOrder: 8 },
-    { name: "జాతీయం", nameEn: "National", slug: "national", color: "#4F46E5", sortOrder: 9 },
-    { name: "అంతర్జాతీయం", nameEn: "International", slug: "international", color: "#0D9488", sortOrder: 10 },
-    { name: "టెక్నాలజీ", nameEn: "Technology", slug: "technology", color: "#6366F1", sortOrder: 11 },
-    { name: "ఆరోగ్యం", nameEn: "Health", slug: "health", color: "#EC4899", sortOrder: 12 },
-    { name: "భక్తి", nameEn: "Devotional", slug: "devotional", color: "#F59E0B", sortOrder: 13 },
-    { name: "రాశి ఫలాలు", nameEn: "Horoscope", slug: "rasi-phalalu", color: "#8B5CF6", sortOrder: 14 },
-    { name: "ఉద్యోగాలు", nameEn: "Jobs", slug: "jobs", color: "#14B8A6", sortOrder: 15 },
+  const defaultCategories = [
+    { name: "రాజకీయాలు", nameEn: "Politics", slug: "politics", color: "#DC2626" },
+    { name: "క్రైమ్", nameEn: "Crime", slug: "crime", color: "#B91C1C" },
+    { name: "సినిమా", nameEn: "Entertainment", slug: "entertainment", color: "#EC4899" },
+    { name: "క్రీడలు", nameEn: "Sports", slug: "sports", color: "#10B981" },
+    { name: "బిజినెస్", nameEn: "Business", slug: "business", color: "#3B82F6" },
+    { name: "భక్తి", nameEn: "Devotional", slug: "devotional", color: "#F59E0B" },
+    { name: "రాష్ట్రీయం", nameEn: "Andhra Pradesh", slug: "andhra-pradesh", color: "#8B5CF6" },
+    { name: "జాతీయం", nameEn: "National", slug: "national", color: "#6366F1" },
   ];
 
-  for (const cat of categories) {
+  for (const cat of defaultCategories) {
     await prisma.category.upsert({
       where: { slug: cat.slug },
-      update: cat,
-      create: cat,
+      update: { name: cat.name, nameEn: cat.nameEn, color: cat.color },
+      create: { name: cat.name, nameEn: cat.nameEn, slug: cat.slug, color: cat.color },
     });
   }
 
-  // 2. Tags
-  const tags = ["AP", "Telangana", "Kurnool", "Anantapur", "Kadapa", "Chittoor", "Hyderabad", "Breaking"];
-  for (const name of tags) {
-    const slug = name.toLowerCase().replace(/\s+/g, "-");
+  const defaultTags = [
+    { name: "తాజా వార్తలు", slug: "breaking-news" },
+    { name: "ముఖ్య వార్తలు", slug: "top-stories" },
+    { name: "ప్రత్యేకం", slug: "special-coverage" },
+  ];
+
+  for (const { name, slug } of defaultTags) {
     await prisma.tag.upsert({
       where: { slug },
       update: {},
@@ -202,7 +180,6 @@ export async function seedInitialMetadata() {
     });
   }
 
-  // 3. Districts
   const districts = [
     { name: "కర్నూలు", nameEn: "Kurnool", slug: "kurnool" },
     { name: "అనంతపురం", nameEn: "Anantapur", slug: "anantapur" },
@@ -219,7 +196,6 @@ export async function seedInitialMetadata() {
     });
   }
 
-  // 4. Navigation Menus (Header, Footer, Mobile)
   const defaultHeaderItems = [
     { label: "హోమ్", href: "/" },
     { label: "రాజకీయాలు", href: "/category/politics" },
@@ -243,25 +219,21 @@ export async function seedInitialMetadata() {
 }
 
 /**
- * Completes system initialization, provisions the first administrator, and saves branding.
+ * Completes system initialization, provisions the first administrator, and saves all configuration.
  * Strictly blocked if an administrator account already exists.
  */
 export async function completeSetup(params: SetupParams) {
-  // Security Guard: Never allow completeSetup if an admin already exists
   const status = await getSetupStatus();
   if (status.hasAdmin) {
     throw new Error("SETUP_ALREADY_COMPLETED: An administrator account already exists. Setup is locked.");
   }
 
-  // 1. If tables don't exist yet, apply baseline migration
   if (!status.tablesExist) {
     await applyBaselineSchema();
   }
 
-  // 2. Seed initial categories and menus
   await seedInitialMetadata();
 
-  // 3. Create the master Administrator account
   const email = params.email.trim().toLowerCase();
   const name = params.name.trim();
   const hashedPassword = await bcrypt.hash(params.password, 12);
@@ -272,14 +244,14 @@ export async function completeSetup(params: SetupParams) {
       email,
       name,
       passwordHash: hashedPassword,
-      role: "ADMIN", active: true,
+      role: "ADMIN",
+      active: true,
       userCode,
-      mustChangePassword: false, // The user chose this password in the wizard
+      mustChangePassword: false,
     },
   });
 
-  // 4. Save initial publication branding to SiteSetting
-  const siteTitle = params.siteTitle.trim() || "LumioNews";
+  const siteTitle = params.siteTitle?.trim() || "LumioNews";
   const siteTitleLocal = params.siteTitleLocal?.trim() || siteTitle;
   const brandColor = params.brandColor?.trim() || "#C41E3A";
   const logoUrl = params.logoUrl?.trim() || "";
@@ -287,22 +259,41 @@ export async function completeSetup(params: SetupParams) {
   const settingsToUpsert = [
     { key: "site_title", value: siteTitle, description: "Publication display name" },
     { key: "site_title_local", value: siteTitleLocal, description: "Publication native name" },
+    { key: "site_description", value: params.siteDescription?.trim() || "", description: "Site meta description" },
     { key: "brand_color", value: brandColor, description: "Primary brand color" },
     { key: "logo_url", value: logoUrl, description: "Publication logo URL" },
+    { key: "publisher_legal_name", value: params.publisherLegalName?.trim() || "", description: "Publisher legal entity name" },
+    { key: "publisher_brand_name", value: siteTitle, description: "Publication brand name" },
+    { key: "contact_email", value: params.contactEmail?.trim() || email, description: "Contact email" },
+    { key: "contact_phone", value: params.contactPhone?.trim() || params.phone?.trim() || "", description: "Contact phone" },
+    { key: "contact_address", value: params.contactAddress?.trim() || "", description: "Office physical address" },
+    { key: "editorial_email", value: params.editorialEmail?.trim() || params.contactEmail?.trim() || email, description: "Editorial desk email" },
+    { key: "facebook_url", value: params.facebookUrl?.trim() || "", description: "Facebook page URL" },
+    { key: "twitter_url", value: params.twitterUrl?.trim() || "", description: "Twitter/X URL" },
+    { key: "youtube_url", value: params.youtubeUrl?.trim() || "", description: "YouTube channel URL" },
+    { key: "instagram_url", value: params.instagramUrl?.trim() || "", description: "Instagram profile URL" },
+    { key: "whatsapp_number", value: params.whatsappNumber?.trim() || params.phone?.trim() || "", description: "WhatsApp number / link" },
+    { key: "telegram_url", value: params.telegramUrl?.trim() || "", description: "Telegram channel URL" },
+    { key: "google_adsense_id", value: params.googleAdSenseId?.trim() || "", description: "Google AdSense Publisher ID" },
+    { key: "adsense_enabled", value: params.adsenseEnabled === true || params.adsenseEnabled === "true" ? "true" : "false", description: "AdSense script enabled" },
+    { key: "onesignal_app_id", value: params.onesignalAppId?.trim() || "", description: "OneSignal App ID" },
+    { key: "clarity_project_id", value: params.clarityProjectId?.trim() || "", description: "Microsoft Clarity Project ID" },
+    { key: "google_site_verification", value: params.googleSiteVerification?.trim() || "", description: "Google Search Console token" },
     { key: "developer_name", value: "LumioVex", description: "Agency or developer credit" },
     { key: "developer_url", value: "https://lumiovex.com", description: "Agency or developer website" },
     { key: "setup_completed_at", value: new Date().toISOString(), description: "Setup completion timestamp" },
   ];
 
   for (const s of settingsToUpsert) {
-    await prisma.siteConfig.upsert({
-      where: { key: s.key },
-      create: s,
-      update: { value: s.value },
-    });
+    if (s.value !== undefined) {
+      await prisma.siteConfig.upsert({
+        where: { key: s.key },
+        create: s,
+        update: { value: s.value },
+      });
+    }
   }
 
-  // 5. Record AuditLog entry
   await prisma.auditLog.create({
     data: {
       actorId: admin.id,
@@ -314,6 +305,7 @@ export async function completeSetup(params: SetupParams) {
       meta: {
         siteTitle,
         adminEmail: admin.email,
+        adminName: admin.name,
         timestamp: new Date().toISOString(),
       },
     },

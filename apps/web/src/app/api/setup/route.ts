@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/setup
- * Returns the current database connectivity, storage status, and env variable check.
+ * Returns current database connectivity, storage status, and env variable check.
  */
 export async function GET() {
   try {
@@ -50,6 +50,8 @@ export async function GET() {
         databaseUrl: !!process.env.DATABASE_URL,
         nextAuthSecret: !!(process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET),
         geminiKey: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
+        onesignalConfigured: !!(process.env.ONESIGNAL_APP_ID || process.env.ONESIGNAL_REST_KEY),
+        adsenseConfigured: !!process.env.GOOGLE_ADSENSE_ID,
       },
     };
 
@@ -69,23 +71,47 @@ const completeSetupSchema = z.object({
   name: z.string().trim().min(2, "Administrator name must be at least 2 characters"),
   email: z.string().trim().email("Please provide a valid email address"),
   password: z.string().min(8, "Password must be at least 8 characters"),
+  phone: z.string().optional(),
+
+  // Branding
   siteTitle: z.string().trim().min(2, "Publication title must be at least 2 characters"),
   siteTitleLocal: z.string().optional(),
+  siteDescription: z.string().optional(),
   brandColor: z
     .string()
     .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid hex color code")
     .optional(),
   logoUrl: z.string().optional(),
+
+  // Contact & Organization
+  publisherLegalName: z.string().optional(),
+  contactEmail: z.string().optional(),
+  contactPhone: z.string().optional(),
+  contactAddress: z.string().optional(),
+  editorialEmail: z.string().optional(),
+
+  // Social Media
+  facebookUrl: z.string().optional(),
+  twitterUrl: z.string().optional(),
+  youtubeUrl: z.string().optional(),
+  instagramUrl: z.string().optional(),
+  whatsappNumber: z.string().optional(),
+  telegramUrl: z.string().optional(),
+
+  // APIs & Integrations
+  googleAdSenseId: z.string().optional(),
+  adsenseEnabled: z.union([z.boolean(), z.string()]).optional(),
+  onesignalAppId: z.string().optional(),
+  clarityProjectId: z.string().optional(),
+  googleSiteVerification: z.string().optional(),
 });
 
 /**
  * POST /api/setup
- * Executes database initialization, logo upload, seed metadata, and admin creation.
- * Permanently locks (403 Forbidden) once an active administrator account exists.
+ * Executes database initialization, logo upload, seed metadata, and complete system setup.
  */
 export async function POST(req: NextRequest) {
   try {
-    // Security Guard: Check if setup is already complete and locked
     const currentStatus = await getSetupStatus();
     if (currentStatus.hasAdmin) {
       return NextResponse.json(
@@ -123,7 +149,6 @@ export async function POST(req: NextRequest) {
         const url = await uploadBuffer(buffer, ext, mime);
         return NextResponse.json({ success: true, url, provider: "Azure Blob" });
       } else {
-        // Fallback: Inline data URL so user can still complete setup with their logo
         const base64 = buffer.toString("base64");
         const dataUrl = `data:${mime};base64,${base64}`;
         return NextResponse.json({
