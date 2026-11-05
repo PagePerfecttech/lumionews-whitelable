@@ -43,7 +43,7 @@ const nextConfig = {
   // (Next.js 16+ removed the inline `eslint` config key - `next lint`
   // is no longer the supported way to run ESLint. Configure via
   // .eslintrc.json + `bun run lint` instead.)
-  transpilePackages: ["@rayalaseema/ui", "@rayalaseema/db", "@rayalaseema/seo-schema", "@rayalaseema/nlp"],
+  transpilePackages: ["@rayalaseema/ui", "@rayalaseema/db", "@rayalaseema/seo-schema", "@rayalaseema/nlp", "@rayalaseema/config"],
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },

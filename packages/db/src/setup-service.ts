@@ -66,48 +66,65 @@ function extractDatabaseHost(): string {
 
 /**
  * Checks the database connection and determines whether the system has been initialized.
+ * Guaranteed to return within 3000ms so cloud/Vercel serverless functions never time out.
  */
 export async function getSetupStatus(): Promise<SetupStatus> {
   const host = extractDatabaseHost();
   try {
-    const tables: any[] = await prisma.$queryRaw`
-      SELECT table_name 
-      FROM information_schema.tables 
-      WHERE table_schema = 'public' 
-        AND table_name = 'User'
-      LIMIT 1;
-    `;
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(
+        () =>
+          reject(
+            new Error(
+              "Database connection timed out after 3000ms. If running on Vercel, localhost is unreachable; please configure a cloud database (Neon, Supabase, Railway)."
+            )
+          ),
+        3000
+      )
+    );
 
-    const tablesExist = tables.length > 0;
+    const checkPromise = (async (): Promise<SetupStatus> => {
+      const tables: any[] = await prisma.$queryRaw`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = 'public' 
+          AND table_name = 'User'
+        LIMIT 1;
+      `;
 
-    if (!tablesExist) {
+      const tablesExist = tables.length > 0;
+
+      if (!tablesExist) {
+        return {
+          databaseConnected: true,
+          tablesExist: false,
+          hasAdmin: false,
+          setupComplete: false,
+          databaseHost: host,
+          adminCount: 0,
+        };
+      }
+
+      const adminCount = await prisma.user.count({
+        where: {
+          role: "ADMIN",
+          active: true,
+        },
+      });
+
+      const hasAdmin = adminCount > 0;
+
       return {
         databaseConnected: true,
-        tablesExist: false,
-        hasAdmin: false,
-        setupComplete: false,
+        tablesExist: true,
+        hasAdmin,
+        setupComplete: hasAdmin,
         databaseHost: host,
-        adminCount: 0,
+        adminCount,
       };
-    }
+    })();
 
-    const adminCount = await prisma.user.count({
-      where: {
-        role: "ADMIN",
-        active: true,
-      },
-    });
-
-    const hasAdmin = adminCount > 0;
-
-    return {
-      databaseConnected: true,
-      tablesExist: true,
-      hasAdmin,
-      setupComplete: hasAdmin,
-      databaseHost: host,
-      adminCount,
-    };
+    return await Promise.race([checkPromise, timeoutPromise]);
   } catch (err: any) {
     console.error("[SetupService] Connection check failed:", err.message);
     return {

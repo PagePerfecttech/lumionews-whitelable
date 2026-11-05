@@ -38,7 +38,13 @@ export async function middleware(req: NextRequest) {
   const perma = process.env.NODE_ENV === "production";
 
   // ---- admin route perimeter security ------------------------------------
-  if (pathname === "/admin/login" || pathname === "/admin/logout" || pathname === "/admin/setup" || pathname === "/setup") {
+  if (
+    pathname === "/admin/login" ||
+    pathname === "/admin/logout" ||
+    pathname === "/admin/setup" ||
+    pathname === "/setup" ||
+    pathname === "/install"
+  ) {
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-pathname", pathname);
     return NextResponse.next({ request: { headers: requestHeaders } });

@@ -80,6 +80,17 @@ const STEPS = [
   { id: 7, title: "Launch", icon: FileCheck },
 ];
 
+async function parseJsonResponse(res: Response): Promise<any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      `Server returned HTTP ${res.status} ${res.statusText || ""}: ${text.slice(0, 140)}`
+    );
+  }
+}
+
 export default function SetupWizardPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -107,7 +118,7 @@ export default function SetupWizardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "test-connection", databaseUrl: testDbUrl.trim() }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (res.ok && data.success) {
         toast.success("Database Connected!", { description: data.message });
       } else {
@@ -197,7 +208,7 @@ export default function SetupWizardPage() {
     setLoadingStatus(true);
     try {
       const res = await fetch("/api/setup");
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success && data.status) {
         setStatus(data.status);
         if (data.status.hasAdmin) {
@@ -212,9 +223,18 @@ export default function SetupWizardPage() {
         });
       }
     } catch (err: any) {
-      toast.error("Network error while checking setup status", {
+      toast.error("Database connection note", {
         description: err.message,
       });
+      setStatus({
+        databaseConnected: false,
+        tablesExist: false,
+        hasAdmin: false,
+        setupComplete: false,
+        databaseHost: "Connection Pending",
+        error: err.message,
+      });
+      setShowDbHelper(true);
     } finally {
       setLoadingStatus(false);
     }
@@ -228,7 +248,7 @@ export default function SetupWizardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "init-db" }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         toast.success("Database Initialized", {
           description: "All tables, enums, categories, and locations created successfully.",
@@ -268,7 +288,7 @@ export default function SetupWizardPage() {
         body: formData,
       });
 
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success && data.url) {
         setLogoUrl(data.url);
         setLogoStorageProvider(data.provider || "Cloud Storage");
@@ -349,7 +369,7 @@ export default function SetupWizardPage() {
         }),
       });
 
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (data.success) {
         setCompletedEmail(data.adminEmail || adminEmail);
         setCurrentStep(7);
