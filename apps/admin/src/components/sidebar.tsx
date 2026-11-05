@@ -120,7 +120,16 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} style={{ height: 26 }} />
+        {tenant.assets.logoHorizontalRed && tenant.assets.logoHorizontalRed !== "/logo-horizontal-red.webp" ? (
+          <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} style={{ height: 26 }} />
+        ) : (
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ background: "#dc2626", color: "#fff", fontWeight: 900, fontSize: 13, padding: "2px 6px", borderRadius: 4 }}>
+              {tenant.shortName || "LN"}
+            </div>
+            <span style={{ fontWeight: 800, fontSize: 16, color: "#111" }}>{tenant.name}</span>
+          </div>
+        )}
       </header>
 
       {/* Drawer backdrop (mobile only, when open) */}

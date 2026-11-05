@@ -9,6 +9,7 @@ import { SearchBar } from "./search-bar";
 import { categoryHref, normalizeSectionHref } from "@/lib/category-href";
 import { EPAPER_URL } from "@/lib/epaper-url";
 import { Button } from "@/components/ui/button";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // Nav items are admin-managed via the Menu Builder (HEADER location) - there is
 // NO hardcoded menu here. The only constant is Home, which always leads the bar;
@@ -157,6 +158,7 @@ interface HeaderProps {
 }
 
 export function Header({ config: initialConfig = {}, breakingNews: initialBreaking = [], mastheadAdSlot, headerItems, mobileItems, secondaryItems, secondaryParentTarget, secondarySticky }: HeaderProps) {
+  const tenant = getTenantConfig();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -353,35 +355,26 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={config.logo_url}
-                  alt={config.site_title_local || config.site_title || "Logo"}
+                  alt={config.site_title_local || config.site_title || tenant.name}
                   className="h-12 md:h-20 w-auto object-contain my-auto"
                   style={{ maxHeight: 80, width: "auto" }}
                 />
               ) : (
-                <>
-                  <Image
-                    src="/logo-icon.png"
-                    alt={config.site_title_local || "Logo"}
-                    width={64}
-                    height={64}
-                    sizes="48px"
-                    quality={75}
-                    priority
-                    className="h-12 w-auto md:hidden"
-                    style={{ height: 48, width: "auto" }}
-                  />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/_next/image?url=%2Flogo-horizontal-red.webp&w=640&q=80"
-                    alt={config.site_title_local || "Logo"}
-                    width={348}
-                    height={96}
-                    loading="lazy"
-                    decoding="async"
-                    className="hidden md:block h-24 w-auto"
-                    style={{ height: 96, width: "auto" }}
-                  />
-                </>
+                <div className="flex items-center gap-2.5 py-1">
+                  <div className="flex items-center justify-center bg-red-600 text-white font-black text-xl md:text-2xl px-3 py-1.5 rounded-xl shadow-sm">
+                    {tenant.shortName || "LN"}
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="font-extrabold text-2xl md:text-3xl text-gray-900 tracking-tight leading-none">
+                      {config.site_title || tenant.name}
+                    </span>
+                    {(config.site_title_local || tenant.nameLocal) && (
+                      <span className="text-xs md:text-sm font-semibold text-red-600 tracking-wide mt-1">
+                        {config.site_title_local || tenant.nameLocal}
+                      </span>
+                    )}
+                  </div>
+                </div>
               )}
             </Link>
             {/* Day + date on ONE line, aligned under the wordmark's first

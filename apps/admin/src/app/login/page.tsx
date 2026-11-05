@@ -146,8 +146,16 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-muted/40 p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center items-center gap-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} className="h-12 mx-auto" />
+          {tenant.assets.logoHorizontalRed && tenant.assets.logoHorizontalRed !== "/logo-horizontal-red.webp" ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} className="h-12 mx-auto object-contain" />
+          ) : (
+            <div className="flex items-center justify-center gap-2 mb-1">
+              <div className="flex items-center justify-center bg-red-600 text-white font-black text-xl px-3.5 py-1.5 rounded-xl shadow-sm">
+                {tenant.shortName || "LN"}
+              </div>
+            </div>
+          )}
           <CardTitle className="text-xl">{tenant.shortName} Admin CMS</CardTitle>
           <CardDescription>Sign in to manage {tenant.name} content</CardDescription>
         </CardHeader>

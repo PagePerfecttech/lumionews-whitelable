@@ -99,7 +99,16 @@ export default function ChangePasswordPage() {
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 32, display: "block" }} />
+          {tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? (
+            <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 32, display: "block" }} />
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ background: "rgba(255,255,255,0.2)", color: "#fff", fontWeight: 800, fontSize: 13, padding: "2px 6px", borderRadius: 4 }}>
+                {tenant.shortName || "LN"}
+              </span>
+              <span style={{ color: "#fff", fontWeight: 700, fontSize: 16 }}>{tenant.name}</span>
+            </div>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -114,7 +123,16 @@ export default function ChangePasswordPage() {
         <header className="flex items-center justify-between border-b border-border bg-white px-6 py-3">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} style={{ height: 32, width: "auto" }} />
+            {tenant.assets.logoHorizontalRed && tenant.assets.logoHorizontalRed !== "/logo-horizontal-red.webp" ? (
+              <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} style={{ height: 32, width: "auto" }} />
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ background: "#dc2626", color: "#fff", fontWeight: 800, fontSize: 13, padding: "2px 6px", borderRadius: 4 }}>
+                  {tenant.shortName || "LN"}
+                </span>
+                <span style={{ color: "#111", fontWeight: 700, fontSize: 16 }}>{tenant.name}</span>
+              </div>
+            )}
           </div>
           <Button
             type="button"

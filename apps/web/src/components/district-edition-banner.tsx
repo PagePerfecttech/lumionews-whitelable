@@ -99,11 +99,13 @@ export async function DistrictEditionBanner({ districtSlug }: { districtSlug: st
           </Link>
           {/* Brand center - links to the main homepage (the only route back
               to the full site chrome, exactly like Eenadu's center brand). */}
-          <Link href="/" style={{ textDecoration: "none", flexShrink: 0 }}>
-            {/* New horizontal lockup (owner SVGs 2026-08-10, rasterized from
-                LOGOS/SVG with the C2PA metadata stripped): white variant for
-                the red banner; red-on-white twin at /logo-horizontal-red.webp. */}
-            <Image src="/logo-horizontal-white.webp" alt="రాయలసీమ న్యూస్ - మన గళం మన కలం" width={230} height={46} style={{ height: 46, width: "auto", filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.4))" }} />
+          <Link href="/" style={{ textDecoration: "none", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ background: "#fff", color: "#c41e3a", fontWeight: 900, fontSize: 13, padding: "2px 7px", borderRadius: 4, letterSpacing: "-0.02em" }}>
+              LN
+            </span>
+            <span style={{ color: "#fff", fontSize: 22, fontWeight: 900, textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
+              LumiNews
+            </span>
           </Link>
           {/* Neighbour district top-right. */}
           <Link
