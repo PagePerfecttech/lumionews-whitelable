@@ -33,7 +33,7 @@ const securityHeaders = [
 
 const nextConfig = {
   typescript: { ignoreBuildErrors: true },
-  transpilePackages: ["@rayalaseema/ui", "@rayalaseema/db", "@rayalaseema/seo-schema"],
+  transpilePackages: ["@rayalaseema/ui", "@rayalaseema/db", "@rayalaseema/seo-schema", "@rayalaseema/nlp"],
   // inlineCss is ON, and it only works because the CSS is route-split.
   //
   // History, because the two changes look contradictory: this was turned OFF

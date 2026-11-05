@@ -37,6 +37,30 @@ export async function middleware(req: NextRequest) {
   // hard-cache the redirect while you're wiring the subdomain up locally.
   const perma = process.env.NODE_ENV === "production";
 
+  // ---- admin route perimeter security ------------------------------------
+  if (pathname === "/admin/login" || pathname === "/admin/logout" || pathname === "/admin/setup" || pathname === "/setup") {
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-pathname", pathname);
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    const hasSession =
+      req.cookies.has("authjs.session-token") ||
+      req.cookies.has("__Secure-authjs.session-token") ||
+      req.cookies.has("next-auth.session-token") ||
+      req.cookies.has("__Secure-next-auth.session-token");
+
+    if (!hasSession) {
+      const loginUrl = new URL("/admin/login", origin);
+      return NextResponse.redirect(loginUrl);
+    }
+
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-pathname", pathname);
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
   // ---- www -> apex: one canonical host -------------------------------------
   // GSC showed www.rayalaseemanews.com indexed alongside the apex (nginx serves
   // both without redirecting), splitting ranking signals across two hosts.
