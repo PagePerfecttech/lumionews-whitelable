@@ -11,6 +11,12 @@ import { auth } from "@/lib/auth";
 function getReporterSecret(): string {
   const secret = process.env.REPORTER_TOKEN_SECRET || process.env.NEXTAUTH_SECRET;
   if (secret && secret.trim()) return secret.trim();
+
+  // Allow Next.js static build phase / page data collection to complete
+  if (process.env.NEXT_PHASE === "phase-production-build" || process.env.npm_lifecycle_event === "build") {
+    return "build-time-static-analysis-dummy-secret-key-32ch";
+  }
+
   if (process.env.NODE_ENV === "production") {
     throw new Error(
       "FATAL: REPORTER_TOKEN_SECRET or NEXTAUTH_SECRET is required in production. Refusing to sign or verify tokens with insecure fallback credentials.",

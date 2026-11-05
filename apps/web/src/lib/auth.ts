@@ -28,6 +28,12 @@ interface ExtendedUser {
 function resolveAuthSecret(): string {
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (secret && secret.trim()) return secret.trim();
+
+  // Allow Next.js static build phase / page data collection to complete
+  if (process.env.NEXT_PHASE === "phase-production-build" || process.env.npm_lifecycle_event === "build") {
+    return "build-time-static-analysis-dummy-secret-key-32ch";
+  }
+
   if (process.env.NODE_ENV === "production") {
     throw new Error(
       "FATAL: AUTH_SECRET or NEXTAUTH_SECRET is required in production. Refusing to start with insecure fallback credentials.",
