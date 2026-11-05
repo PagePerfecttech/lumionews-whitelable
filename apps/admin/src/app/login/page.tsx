@@ -35,7 +35,7 @@ const DEMO_ROLES = [
 // code (`RN<RoleLetter><5 digits>`, with or without the display dash -
 // e.g. "RNA-12345" or "rna12345"). The server auto-detects on submit;
 // here we just need a loose shape check.
-const IDENTIFIER_RE = /^(?:RN[AESRU]-?\d{5}|[^\s@]+@[^\s@]+\.[^\s@]+)$/i;
+const IDENTIFIER_RE = /^(?:[A-Z]{2,4}[AESRU]-?\d{5}|[^\s@]+@[^\s@]+\.[^\s@]+)$/i;
 
 const loginSchema = z.object({
   identifier: z
@@ -44,7 +44,7 @@ const loginSchema = z.object({
     .min(1, "Email or code is required")
     .max(254, "Identifier is too long")
     .refine((v) => IDENTIFIER_RE.test(v), {
-      message: "Enter a valid email address or login code (e.g. RNA-12345)",
+      message: "Enter a valid email address or staff login code (e.g. LNA-12345)",
     }),
   password: z
     .string()
@@ -143,8 +143,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-md">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-muted/40 p-4">
+      <div className="w-full max-w-md space-y-4">
+        <Card className="w-full">
         <CardHeader className="text-center items-center gap-2">
           {tenant.assets.logoHorizontalRed && tenant.assets.logoHorizontalRed !== "/logo-horizontal-red.webp" ? (
             /* eslint-disable-next-line @next/next/no-img-element */
@@ -177,7 +178,7 @@ export default function LoginPage() {
                 inputMode="text"
                 value={identifier}
                 onChange={(e) => { setIdentifier(e.target.value); clearFieldError("identifier"); }}
-                placeholder="you@example.com  or  RNA-12345"
+                placeholder="you@example.com  or  LNA-12345"
                 autoComplete="username"
                 aria-invalid={!!fieldErrors.identifier}
                 aria-describedby={fieldErrors.identifier ? "identifier-error" : undefined}
@@ -267,8 +268,8 @@ export default function LoginPage() {
             )}
           </form>
         </CardContent>
-      </Card>
-        <div className="mt-4 text-center">
+        </Card>
+        <div className="text-center">
           <Link
             href="/setup"
             className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
@@ -276,6 +277,7 @@ export default function LoginPage() {
             First time deploying? Run 1-Click Setup Wizard &rarr;
           </Link>
         </div>
+      </div>
     </div>
   );
 }
