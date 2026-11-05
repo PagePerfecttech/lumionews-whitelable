@@ -10,6 +10,7 @@ import { SmartImg } from "@/components/smart-img";
 import { SidebarShorts } from "@/components/sidebar-shorts";
 import { SiteFooter } from "@/components/site-footer";
 import { TTSButton } from "@/components/tts-button";
+import { ReaderControls } from "@/components/reader-controls";
 import { CommentsSection } from "@/components/comments-section";
 import { ShareBar } from "@/components/share-bar";
 import { ArticleFooterStack } from "@/components/article-footer-stack";
@@ -302,8 +303,9 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
               </p>
             )}
 
-            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, padding: "8px 0" }}>
               <TTSButton text={article.body || ""} />
+              <ReaderControls title={article.title} articleUrl={canonical} />
             </div>
             <ShareBar
               title={article.title}

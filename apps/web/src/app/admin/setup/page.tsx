@@ -348,22 +348,20 @@ export default function SetupWizardPage() {
                 onClick={() => {
                   if (currentStep !== 7 && step.id <= currentStep) setCurrentStep(step.id);
                 }}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 ${
-                  isCurrent
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 ${isCurrent
                     ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm"
                     : isDone
-                    ? "text-slate-300 hover:text-white"
-                    : "text-slate-600 cursor-not-allowed"
-                }`}
+                      ? "text-slate-300 hover:text-white"
+                      : "text-slate-600 cursor-not-allowed"
+                  }`}
               >
                 <div
-                  className={`size-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                    isDone
+                  className={`size-5 rounded-full flex items-center justify-center text-[10px] font-bold ${isDone
                       ? "bg-emerald-500 text-slate-950"
                       : isCurrent
-                      ? "bg-emerald-400/20 text-emerald-300 border border-emerald-400/40"
-                      : "bg-slate-800 text-slate-500"
-                  }`}
+                        ? "bg-emerald-400/20 text-emerald-300 border border-emerald-400/40"
+                        : "bg-slate-800 text-slate-500"
+                    }`}
                 >
                   {isDone ? "✓" : step.id}
                 </div>
@@ -443,9 +441,8 @@ export default function SetupWizardPage() {
                         </div>
                       </div>
                     </div>
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                      status?.storage?.configured ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                    }`}>
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${status?.storage?.configured ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                      }`}>
                       {status?.storage?.configured ? "R2 Ready" : "Missing Env"}
                     </span>
                   </div>

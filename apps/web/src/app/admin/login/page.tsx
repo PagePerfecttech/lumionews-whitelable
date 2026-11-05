@@ -15,6 +15,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardFooter,
 } from "@/components/ui/card";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Eye, EyeOff, ShieldCheck, Pencil, ClipboardCheck, Newspaper } from "lucide-react";
@@ -268,15 +269,15 @@ export default function LoginPage() {
             )}
           </form>
         </CardContent>
+          <CardFooter className="flex justify-center border-t py-3.5 bg-muted/20 rounded-b-xl">
+            <Link
+              href="/admin/setup"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
+            >
+              First time deploying? Run 1-Click Setup Wizard &rarr;
+            </Link>
+          </CardFooter>
         </Card>
-        <div className="text-center">
-          <Link
-            href="/admin/setup"
-            className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
-          >
-            First time deploying? Run 1-Click Setup Wizard &rarr;
-          </Link>
-        </div>
       </div>
     </div>
   );

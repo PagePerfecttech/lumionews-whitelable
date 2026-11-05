@@ -39,6 +39,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { toast } from "sonner";
 
 import { AutoFetchModal } from "@/components/auto-fetch-modal";
+import { YoutubeImportModal } from "@/components/youtube/youtube-import-modal";
 import { KycGatedLink, useKycGate } from "@/components/kyc-gated-link";
 import { cn } from "@/lib/utils";
 import {
@@ -225,6 +226,7 @@ export default function ContentListPage() {
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [bulkLoading, setBulkLoading] = useState(false);
   const [autoFetchOpen, setAutoFetchOpen] = useState(false);
+  const [youtubeImportOpen, setYoutubeImportOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ContentRow[] | null>(null);
 
   // Reset to page 0 whenever a filter changes - otherwise we'd keep page=3

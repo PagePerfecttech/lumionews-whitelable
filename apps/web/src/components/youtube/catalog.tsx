@@ -28,6 +28,7 @@ export function Catalog() {
   const [runs, setRuns] = useState<RunCard[]>([]);
   const [insights, setInsights] = useState<Insights | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const load = useCallback(async () => {
     const p = new URLSearchParams({ tab: tab === "shorts" ? "shorts" : "videos", privacy, sort, ...(q ? { q } : {}) });
@@ -66,6 +67,7 @@ export function Catalog() {
         <input style={{ ...input, maxWidth: 360 }} placeholder="Search videos…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span style={{ flex: 1 }} />
         <Link href="/trending" style={btn()}>Trending desk</Link>
+        <button type="button" onClick={() => setImportModalOpen(true)} style={{ ...btn(false), background: "#fee2e2", color: "#dc2626", fontWeight: 700, cursor: "pointer" }}>+ Import Video / Shorts</button>
         <Link href="/youtube/new" style={btn(true)} data-testid="yt-upload">⬆ Upload</Link>
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
@@ -169,6 +171,7 @@ function InsightsPanel({ data }: { data: Insights | null }) {
           ))}</tbody>
         </table>
       </div>
+      <YoutubeImportModal open={importModalOpen} onOpenChange={setImportModalOpen} onSuccess={load} />
     </div>
   );
 }
