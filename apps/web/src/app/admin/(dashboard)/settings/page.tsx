@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { TemplateSelector } from "@/components/template-selector";
 
 type SettingField = {
   key: string;
@@ -26,7 +27,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "Homepage Layout",
     icon: "🏠",
     fields: [
-      { key: "homepage_layout", label: "Layout Style", type: "select", options: ["eenadu", "classic", "magazine"] },
+      { key: "homepage_layout", label: "Active Layout Preset ID", type: "select", options: ["broadsheet", "digital_first", "video_hub", "magazine", "hyperlocal"] },
       { key: "slider_count", label: "Slider Articles Count", type: "number", placeholder: "6" },
       { key: "ticker_speed", label: "Ticker Speed (seconds)", type: "number", placeholder: "30" },
     ],
@@ -186,6 +187,21 @@ export default function SettingsPage() {
               </div>
               {/* Fields */}
               <div className="admin-form-grid" style={{ padding: 20, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                {section.title === "Homepage Layout" && (
+                  <div style={{ gridColumn: "1 / -1", marginBottom: 12 }}>
+                    <label style={{ display: "block", fontSize: 13, fontWeight: 700, color: "#111", marginBottom: 8 }}>
+                      Newsroom Layout & Template Preset (Click to activate)
+                    </label>
+                    <TemplateSelector
+                      selectedId={settings.theme_template || settings.homepage_layout || "broadsheet"}
+                      onSelect={(id) => {
+                        update("theme_template", id);
+                        update("homepage_layout", id);
+                      }}
+                      dark={false}
+                    />
+                  </div>
+                )}
                 {section.fields.map((f) => (
                   <div key={f.key} style={f.type === "textarea" || (f.type === "text" && f.key.includes("description")) ? { gridColumn: "1 / -1" } : {}}>
                     <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#555", marginBottom: 4 }}>{f.label}</label>

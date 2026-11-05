@@ -101,6 +101,7 @@ export default function SetupWizardPage() {
   const [brandColor, setBrandColor] = useState<string>("#C41E3A");
   const [logoUrl, setLogoUrl] = useState<string>("");
   const [logoStorageProvider, setLogoStorageProvider] = useState<string>("");
+  const [themeTemplate, setThemeTemplate] = useState<string>("broadsheet");
 
   // Step 4: Contact & Legal Entity
   const [publisherLegalName, setPublisherLegalName] = useState<string>("LumiNews Media Private Limited");
@@ -776,6 +777,19 @@ export default function SetupWizardPage() {
                     </div>
                   )}
                 </div>
+
+                {/* Newsroom Template & Layout Preset */}
+                <div className="space-y-3 pt-4 border-t border-slate-800">
+                  <div>
+                    <Label className="text-slate-200 font-semibold text-sm">Choose Newsroom Template & Layout</Label>
+                    <p className="text-xs text-slate-400 mt-0.5">Select a pre-built publication design. You can switch this at any time in Admin Settings.</p>
+                  </div>
+                  <TemplateSelector
+                    selectedId={themeTemplate}
+                    onSelect={setThemeTemplate}
+                    dark={true}
+                  />
+                </div>
               </CardContent>
 
               <CardFooter className="flex justify-between border-t border-slate-800 pt-4">
@@ -1111,6 +1125,7 @@ export default function SetupWizardPage() {
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 max-w-sm mx-auto text-left space-y-1.5 text-xs">
                 <div className="text-slate-400">Admin Account:</div>
                 <div className="text-white font-mono font-medium">{completedEmail || adminEmail}</div>
+                <div className="text-slate-400 pt-1">Template: <span className="text-emerald-400 font-semibold">{TEMPLATE_PRESETS.find(p => p.id === themeTemplate)?.name || "Broadsheet"}</span></div>
                 <div className="text-slate-500 pt-1">Setup route is permanently locked for security.</div>
               </div>
 

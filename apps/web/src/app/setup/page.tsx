@@ -101,6 +101,7 @@ export default function SetupWizardPage() {
   const [brandColor, setBrandColor] = useState<string>("#C41E3A");
   const [logoUrl, setLogoUrl] = useState<string>("");
   const [logoStorageProvider, setLogoStorageProvider] = useState<string>("");
+  const [themeTemplate, setThemeTemplate] = useState<string>("broadsheet");
 
   // Step 4: Contact & Legal Entity
   const [publisherLegalName, setPublisherLegalName] = useState<string>("LumiNews Media Private Limited");
@@ -348,22 +349,20 @@ export default function SetupWizardPage() {
                 onClick={() => {
                   if (currentStep !== 7 && step.id <= currentStep) setCurrentStep(step.id);
                 }}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 ${
-                  isCurrent
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 ${isCurrent
                     ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm"
                     : isDone
-                    ? "text-slate-300 hover:text-white"
-                    : "text-slate-600 cursor-not-allowed"
-                }`}
+                      ? "text-slate-300 hover:text-white"
+                      : "text-slate-600 cursor-not-allowed"
+                  }`}
               >
                 <div
-                  className={`size-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                    isDone
+                  className={`size-5 rounded-full flex items-center justify-center text-[10px] font-bold ${isDone
                       ? "bg-emerald-500 text-slate-950"
                       : isCurrent
-                      ? "bg-emerald-400/20 text-emerald-300 border border-emerald-400/40"
-                      : "bg-slate-800 text-slate-500"
-                  }`}
+                        ? "bg-emerald-400/20 text-emerald-300 border border-emerald-400/40"
+                        : "bg-slate-800 text-slate-500"
+                    }`}
                 >
                   {isDone ? "✓" : step.id}
                 </div>
@@ -443,9 +442,8 @@ export default function SetupWizardPage() {
                         </div>
                       </div>
                     </div>
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                      status?.storage?.configured ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                    }`}>
+                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${status?.storage?.configured ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                      }`}>
                       {status?.storage?.configured ? "R2 Ready" : "Missing Env"}
                     </span>
                   </div>
@@ -778,6 +776,19 @@ export default function SetupWizardPage() {
                       </Button>
                     </div>
                   )}
+                </div>
+
+                {/* Newsroom Template & Layout Preset */}
+                <div className="space-y-3 pt-4 border-t border-slate-800">
+                  <div>
+                    <Label className="text-slate-200 font-semibold text-sm">Choose Newsroom Template & Layout</Label>
+                    <p className="text-xs text-slate-400 mt-0.5">Select a pre-built publication design. You can switch this at any time in Admin Settings.</p>
+                  </div>
+                  <TemplateSelector
+                    selectedId={themeTemplate}
+                    onSelect={setThemeTemplate}
+                    dark={true}
+                  />
                 </div>
               </CardContent>
 
@@ -1114,6 +1125,7 @@ export default function SetupWizardPage() {
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 max-w-sm mx-auto text-left space-y-1.5 text-xs">
                 <div className="text-slate-400">Admin Account:</div>
                 <div className="text-white font-mono font-medium">{completedEmail || adminEmail}</div>
+                <div className="text-slate-400 pt-1">Template: <span className="text-emerald-400 font-semibold">{TEMPLATE_PRESETS.find(p => p.id === themeTemplate)?.name || "Broadsheet"}</span></div>
                 <div className="text-slate-500 pt-1">Setup route is permanently locked for security.</div>
               </div>
 

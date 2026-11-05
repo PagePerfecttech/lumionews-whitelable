@@ -225,7 +225,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: stringifyJsonLd(orgLd) }}
         />
       </head>
-      <body className="font-telugu antialiased" suppressHydrationWarning>
+      <body className="font-telugu antialiased" data-template={(config as any).theme_template || (config as any).homepage_layout || "broadsheet"} suppressHydrationWarning>
         {/* Google Tag Manager (noscript) - must be immediately after <body> */}
         {gtmId && (
           <noscript>

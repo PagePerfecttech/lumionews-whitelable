@@ -25,6 +25,7 @@ export interface SetupParams {
   siteDescription?: string;
   brandColor?: string;
   logoUrl?: string;
+  themeTemplate?: string;
 
   // Contact & Organization
   publisherLegalName?: string;
@@ -255,6 +256,7 @@ export async function completeSetup(params: SetupParams) {
   const siteTitleLocal = params.siteTitleLocal?.trim() || siteTitle;
   const brandColor = params.brandColor?.trim() || "#C41E3A";
   const logoUrl = params.logoUrl?.trim() || "";
+  const themeTemplate = params.themeTemplate?.trim() || "broadsheet";
 
   const settingsToUpsert = [
     { key: "site_title", value: siteTitle, description: "Publication display name" },
@@ -262,6 +264,7 @@ export async function completeSetup(params: SetupParams) {
     { key: "site_description", value: params.siteDescription?.trim() || "", description: "Site meta description" },
     { key: "brand_color", value: brandColor, description: "Primary brand color" },
     { key: "logo_url", value: logoUrl, description: "Publication logo URL" },
+    { key: "theme_template", value: themeTemplate, description: "Active newsroom template preset" },
     { key: "publisher_legal_name", value: params.publisherLegalName?.trim() || "", description: "Publisher legal entity name" },
     { key: "publisher_brand_name", value: siteTitle, description: "Publication brand name" },
     { key: "contact_email", value: params.contactEmail?.trim() || email, description: "Contact email" },

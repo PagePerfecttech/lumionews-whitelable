@@ -1739,3 +1739,48 @@ button:disabled {
   color: #fff;
   text-decoration: underline;
 }
+
+/* ==========================================================================
+   White-Label Newsroom Template Presets
+   ========================================================================== */
+
+/* 1. Regional Broadsheet (Traditional) */
+body[data-template="broadsheet"] {
+  --font-density: compact;
+}
+
+/* 2. Digital-First / Viral Media */
+body[data-template="digital_first"] {
+  --radius: 0.85rem;
+}
+body[data-template="digital_first"] .news-card,
+body[data-template="digital_first"] article {
+  border-radius: 12px;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+body[data-template="digital_first"] .news-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+}
+
+/* 3. Broadcast & Live Video TV Hub */
+body[data-template="video_hub"] {
+  --radius: 0.5rem;
+}
+body[data-template="video_hub"] .nav-gradient {
+  background: linear-gradient(135deg, #18181b 0%, #27272a 100%) !important;
+}
+
+/* 4. Editorial & Magazine Longform */
+body[data-template="magazine"] h1,
+body[data-template="magazine"] h2,
+body[data-template="magazine"] .editorial-title {
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+  letter-spacing: -0.015em;
+}
+
+/* 5. Hyperlocal & District Community Portal */
+body[data-template="hyperlocal"] {
+  --color-local-tag: #059669;
+}
