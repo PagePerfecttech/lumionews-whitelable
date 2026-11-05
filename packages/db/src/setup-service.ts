@@ -1,4 +1,5 @@
 import { prisma } from "./index";
+import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { BASELINE_MIGRATION_SQL } from "./baseline-sql";
 import { seedConstituencies } from "./constituency-data";
@@ -53,9 +54,9 @@ export interface SetupParams {
 /**
  * Parses DATABASE_URL safely to extract host for UI status display without leaking credentials.
  */
-function extractDatabaseHost(): string {
+function extractDatabaseHost(customUrl?: string): string {
   try {
-    const raw = process.env.DATABASE_URL || "";
+    const raw = customUrl?.trim() || process.env.DATABASE_URL || "";
     if (!raw) return "Not configured";
     const url = new URL(raw);
     return `${url.hostname}${url.pathname}`;
@@ -64,12 +65,25 @@ function extractDatabaseHost(): string {
   }
 }
 
+function resolveClient(explicitDbUrl?: string): { client: any; isTemp: boolean } {
+  if (explicitDbUrl && explicitDbUrl.trim() && explicitDbUrl.trim() !== process.env.DATABASE_URL) {
+    return {
+      client: new PrismaClient({
+        datasources: { db: { url: explicitDbUrl.trim() } },
+      }),
+      isTemp: true,
+    };
+  }
+  return { client: prisma, isTemp: false };
+}
+
 /**
  * Checks the database connection and determines whether the system has been initialized.
  * Guaranteed to return within 3000ms so cloud/Vercel serverless functions never time out.
  */
-export async function getSetupStatus(): Promise<SetupStatus> {
-  const host = extractDatabaseHost();
+export async function getSetupStatus(explicitDbUrl?: string): Promise<SetupStatus> {
+  const host = extractDatabaseHost(explicitDbUrl);
+  const { client, isTemp } = resolveClient(explicitDbUrl);
   try {
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(
@@ -84,7 +98,7 @@ export async function getSetupStatus(): Promise<SetupStatus> {
     );
 
     const checkPromise = (async (): Promise<SetupStatus> => {
-      const tables: any[] = await prisma.$queryRaw`
+      const tables: any[] = await client.$queryRaw`
         SELECT table_name 
         FROM information_schema.tables 
         WHERE table_schema = 'public' 
@@ -105,7 +119,7 @@ export async function getSetupStatus(): Promise<SetupStatus> {
         };
       }
 
-      const adminCount = await prisma.user.count({
+      const adminCount = await client.user.count({
         where: {
           role: "ADMIN",
           active: true,
@@ -124,8 +138,15 @@ export async function getSetupStatus(): Promise<SetupStatus> {
       };
     })();
 
-    return await Promise.race([checkPromise, timeoutPromise]);
+    const result = await Promise.race([checkPromise, timeoutPromise]);
+    if (isTemp) {
+      await client.$disconnect().catch(() => {});
+    }
+    return result;
   } catch (err: any) {
+    if (isTemp) {
+      await client.$disconnect().catch(() => {});
+    }
     console.error("[SetupService] Connection check failed:", err.message);
     return {
       databaseConnected: false,
@@ -141,200 +162,219 @@ export async function getSetupStatus(): Promise<SetupStatus> {
 /**
  * Applies the baseline 0_init schema (all 54 tables, 18 enums, foreign keys, indexes).
  */
-export async function applyBaselineSchema(): Promise<{ statementsExecuted: number }> {
-  const statements = BASELINE_MIGRATION_SQL.split(";")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-
-  let count = 0;
-  for (const statement of statements) {
-    await prisma.$executeRawUnsafe(statement);
-    count++;
-  }
-
+export async function applyBaselineSchema(explicitDbUrl?: string): Promise<{ statementsExecuted: number }> {
+  const { client, isTemp } = resolveClient(explicitDbUrl);
   try {
-    await seedConstituencies();
-  } catch (seedErr: any) {
-    console.warn("[SetupService] Constituency seed note:", seedErr.message);
-  }
+    const statements = BASELINE_MIGRATION_SQL.split(";")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
 
-  return { statementsExecuted: count };
+    let count = 0;
+    for (const statement of statements) {
+      await client.$executeRawUnsafe(statement);
+      count++;
+    }
+
+    try {
+      await seedConstituencies(client as any);
+    } catch (seedErr: any) {
+      console.warn("[SetupService] Constituency seed note:", seedErr.message);
+    }
+
+    return { statementsExecuted: count };
+  } finally {
+    if (isTemp) {
+      await client.$disconnect().catch(() => {});
+    }
+  }
 }
 
 /**
  * Seeds initial metadata (default categories, regional districts, basic menus).
  */
-export async function seedInitialMetadata() {
-  const defaultCategories = [
-    { name: "రాజకీయాలు", nameEn: "Politics", slug: "politics", color: "#DC2626" },
-    { name: "క్రైమ్", nameEn: "Crime", slug: "crime", color: "#B91C1C" },
-    { name: "సినిమా", nameEn: "Entertainment", slug: "entertainment", color: "#EC4899" },
-    { name: "క్రీడలు", nameEn: "Sports", slug: "sports", color: "#10B981" },
-    { name: "బిజినెస్", nameEn: "Business", slug: "business", color: "#3B82F6" },
-    { name: "భక్తి", nameEn: "Devotional", slug: "devotional", color: "#F59E0B" },
-    { name: "రాష్ట్రీయం", nameEn: "Andhra Pradesh", slug: "andhra-pradesh", color: "#8B5CF6" },
-    { name: "జాతీయం", nameEn: "National", slug: "national", color: "#6366F1" },
-  ];
+export async function seedInitialMetadata(explicitDbUrl?: string) {
+  const { client, isTemp } = resolveClient(explicitDbUrl);
+  try {
+    const defaultCategories = [
+      { name: "రాజకీయాలు", nameEn: "Politics", slug: "politics", color: "#DC2626" },
+      { name: "క్రైమ్", nameEn: "Crime", slug: "crime", color: "#B91C1C" },
+      { name: "సినిమా", nameEn: "Entertainment", slug: "entertainment", color: "#EC4899" },
+      { name: "క్రీడలు", nameEn: "Sports", slug: "sports", color: "#10B981" },
+      { name: "బిజినెస్", nameEn: "Business", slug: "business", color: "#3B82F6" },
+      { name: "భక్తి", nameEn: "Devotional", slug: "devotional", color: "#F59E0B" },
+      { name: "రాష్ట్రీయం", nameEn: "Andhra Pradesh", slug: "andhra-pradesh", color: "#8B5CF6" },
+      { name: "జాతీయం", nameEn: "National", slug: "national", color: "#6366F1" },
+    ];
 
-  for (const cat of defaultCategories) {
-    await prisma.category.upsert({
-      where: { slug: cat.slug },
-      update: { name: cat.name, nameEn: cat.nameEn, color: cat.color },
-      create: { name: cat.name, nameEn: cat.nameEn, slug: cat.slug, color: cat.color },
+    for (const cat of defaultCategories) {
+      await client.category.upsert({
+        where: { slug: cat.slug },
+        update: { name: cat.name, nameEn: cat.nameEn, color: cat.color },
+        create: { name: cat.name, nameEn: cat.nameEn, slug: cat.slug, color: cat.color },
+      });
+    }
+
+    const defaultTags = [
+      { name: "తాజా వార్తలు", slug: "breaking-news" },
+      { name: "ముఖ్య వార్తలు", slug: "top-stories" },
+      { name: "ప్రత్యేకం", slug: "special-coverage" },
+    ];
+
+    for (const { name, slug } of defaultTags) {
+      await client.tag.upsert({
+        where: { slug },
+        update: {},
+        create: { name, slug },
+      });
+    }
+
+    const districts = [
+      { name: "కర్నూలు", nameEn: "Kurnool", slug: "kurnool" },
+      { name: "అనంతపురం", nameEn: "Anantapur", slug: "anantapur" },
+      { name: "వైఎస్సార్ కడప", nameEn: "YSR Kadapa", slug: "kadapa" },
+      { name: "చిత్తూరు", nameEn: "Chittoor", slug: "chittoor" },
+      { name: "హైదరాబాద్", nameEn: "Hyderabad", slug: "hyderabad" },
+    ];
+
+    for (const d of districts) {
+      await client.district.upsert({
+        where: { slug: d.slug },
+        update: { name: d.name, nameEn: d.nameEn },
+        create: { name: d.name, nameEn: d.nameEn, slug: d.slug },
+      });
+    }
+
+    const defaultHeaderItems = [
+      { label: "హోమ్", href: "/" },
+      { label: "రాజకీయాలు", href: "/category/politics" },
+      { label: "సినిమా", href: "/category/entertainment" },
+      { label: "క్రీడలు", href: "/category/sports" },
+      { label: "బిజినెస్", href: "/category/business" },
+      { label: "ఈ-పేపర్", href: "/epaper" },
+    ];
+
+    await client.menu.upsert({
+      where: { location: "HEADER" },
+      update: { items: defaultHeaderItems as any, isPublished: true },
+      create: { location: "HEADER", name: "Header Menu", items: defaultHeaderItems as any, isPublished: true },
     });
-  }
 
-  const defaultTags = [
-    { name: "తాజా వార్తలు", slug: "breaking-news" },
-    { name: "ముఖ్య వార్తలు", slug: "top-stories" },
-    { name: "ప్రత్యేకం", slug: "special-coverage" },
-  ];
-
-  for (const { name, slug } of defaultTags) {
-    await prisma.tag.upsert({
-      where: { slug },
-      update: {},
-      create: { name, slug },
+    await client.menu.upsert({
+      where: { location: "FOOTER" },
+      update: { isPublished: true },
+      create: { location: "FOOTER", name: "Footer Menu", items: [] as any, isPublished: true },
     });
+  } finally {
+    if (isTemp) {
+      await client.$disconnect().catch(() => {});
+    }
   }
-
-  const districts = [
-    { name: "కర్నూలు", nameEn: "Kurnool", slug: "kurnool" },
-    { name: "అనంతపురం", nameEn: "Anantapur", slug: "anantapur" },
-    { name: "వైఎస్సార్ కడప", nameEn: "YSR Kadapa", slug: "kadapa" },
-    { name: "చిత్తూరు", nameEn: "Chittoor", slug: "chittoor" },
-    { name: "హైదరాబాద్", nameEn: "Hyderabad", slug: "hyderabad" },
-  ];
-
-  for (const d of districts) {
-    await prisma.district.upsert({
-      where: { slug: d.slug },
-      update: { name: d.name, nameEn: d.nameEn },
-      create: { name: d.name, nameEn: d.nameEn, slug: d.slug },
-    });
-  }
-
-  const defaultHeaderItems = [
-    { label: "హోమ్", href: "/" },
-    { label: "రాజకీయాలు", href: "/category/politics" },
-    { label: "సినిమా", href: "/category/entertainment" },
-    { label: "క్రీడలు", href: "/category/sports" },
-    { label: "బిజినెస్", href: "/category/business" },
-    { label: "ఈ-పేపర్", href: "/epaper" },
-  ];
-
-  await prisma.menu.upsert({
-    where: { location: "HEADER" },
-    update: { items: defaultHeaderItems as any, isPublished: true },
-    create: { location: "HEADER", name: "Header Menu", items: defaultHeaderItems as any, isPublished: true },
-  });
-
-  await prisma.menu.upsert({
-    where: { location: "FOOTER" },
-    update: { isPublished: true },
-    create: { location: "FOOTER", name: "Footer Menu", items: [] as any, isPublished: true },
-  });
 }
 
 /**
  * Completes system initialization, provisions the first administrator, and saves all configuration.
  * Strictly blocked if an administrator account already exists.
  */
-export async function completeSetup(params: SetupParams) {
-  const status = await getSetupStatus();
+export async function completeSetup(params: SetupParams, explicitDbUrl?: string) {
+  const status = await getSetupStatus(explicitDbUrl);
   if (status.hasAdmin) {
     throw new Error("SETUP_ALREADY_COMPLETED: An administrator account already exists. Setup is locked.");
   }
 
   if (!status.tablesExist) {
-    await applyBaselineSchema();
+    await applyBaselineSchema(explicitDbUrl);
   }
 
-  await seedInitialMetadata();
+  await seedInitialMetadata(explicitDbUrl);
 
-  const email = params.email.trim().toLowerCase();
-  const name = params.name.trim();
-  const hashedPassword = await bcrypt.hash(params.password, 12);
-  const userCode = Math.floor(100000 + Math.random() * 900000).toString();
+  const { client, isTemp } = resolveClient(explicitDbUrl);
+  try {
+    const email = params.email.trim().toLowerCase();
+    const name = params.name.trim();
+    const hashedPassword = await bcrypt.hash(params.password, 12);
+    const userCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-  const admin = await prisma.user.create({
-    data: {
-      email,
-      name,
-      passwordHash: hashedPassword,
-      role: "ADMIN",
-      active: true,
-      userCode,
-      mustChangePassword: false,
-    },
-  });
+    const admin = await client.user.create({
+      data: {
+        email,
+        name,
+        passwordHash: hashedPassword,
+        role: "ADMIN",
+        active: true,
+        userCode,
+        mustChangePassword: false,
+      },
+    });
 
-  const siteTitle = params.siteTitle?.trim() || "LumioNews";
-  const siteTitleLocal = params.siteTitleLocal?.trim() || siteTitle;
-  const brandColor = params.brandColor?.trim() || "#C41E3A";
-  const logoUrl = params.logoUrl?.trim() || "";
-  const themeTemplate = params.themeTemplate?.trim() || "broadsheet";
+    const siteTitle = params.siteTitle?.trim() || "LumioNews";
+    const siteTitleLocal = params.siteTitleLocal?.trim() || siteTitle;
+    const brandColor = params.brandColor?.trim() || "#C41E3A";
+    const logoUrl = params.logoUrl?.trim() || "";
+    const themeTemplate = params.themeTemplate?.trim() || "broadsheet";
 
-  const settingsToUpsert = [
-    { key: "site_title", value: siteTitle, description: "Publication display name" },
-    { key: "site_title_local", value: siteTitleLocal, description: "Publication native name" },
-    { key: "site_description", value: params.siteDescription?.trim() || "", description: "Site meta description" },
-    { key: "brand_color", value: brandColor, description: "Primary brand color" },
-    { key: "logo_url", value: logoUrl, description: "Publication logo URL" },
-    { key: "theme_template", value: themeTemplate, description: "Active newsroom template preset" },
-    { key: "publisher_legal_name", value: params.publisherLegalName?.trim() || "", description: "Publisher legal entity name" },
-    { key: "publisher_brand_name", value: siteTitle, description: "Publication brand name" },
-    { key: "contact_email", value: params.contactEmail?.trim() || email, description: "Contact email" },
-    { key: "contact_phone", value: params.contactPhone?.trim() || params.phone?.trim() || "", description: "Contact phone" },
-    { key: "contact_address", value: params.contactAddress?.trim() || "", description: "Office physical address" },
-    { key: "editorial_email", value: params.editorialEmail?.trim() || params.contactEmail?.trim() || email, description: "Editorial desk email" },
-    { key: "facebook_url", value: params.facebookUrl?.trim() || "", description: "Facebook page URL" },
-    { key: "twitter_url", value: params.twitterUrl?.trim() || "", description: "Twitter/X URL" },
-    { key: "youtube_url", value: params.youtubeUrl?.trim() || "", description: "YouTube channel URL" },
-    { key: "instagram_url", value: params.instagramUrl?.trim() || "", description: "Instagram profile URL" },
-    { key: "whatsapp_number", value: params.whatsappNumber?.trim() || params.phone?.trim() || "", description: "WhatsApp number / link" },
-    { key: "telegram_url", value: params.telegramUrl?.trim() || "", description: "Telegram channel URL" },
-    { key: "google_adsense_id", value: params.googleAdSenseId?.trim() || "", description: "Google AdSense Publisher ID" },
-    { key: "adsense_enabled", value: params.adsenseEnabled === true || params.adsenseEnabled === "true" ? "true" : "false", description: "AdSense script enabled" },
-    { key: "onesignal_app_id", value: params.onesignalAppId?.trim() || "", description: "OneSignal App ID" },
-    { key: "clarity_project_id", value: params.clarityProjectId?.trim() || "", description: "Microsoft Clarity Project ID" },
-    { key: "google_site_verification", value: params.googleSiteVerification?.trim() || "", description: "Google Search Console token" },
-    { key: "developer_name", value: "LumioVex", description: "Agency or developer credit" },
-    { key: "developer_url", value: "https://lumiovex.com", description: "Agency or developer website" },
-    { key: "setup_completed_at", value: new Date().toISOString(), description: "Setup completion timestamp" },
-  ];
+    const settingsToUpsert = [
+      { key: "site_title", value: siteTitle, description: "Publication display name" },
+      { key: "site_title_local", value: siteTitleLocal, description: "Publication native name" },
+      { key: "site_description", value: params.siteDescription?.trim() || "", description: "Site meta description" },
+      { key: "brand_color", value: brandColor, description: "Primary brand color" },
+      { key: "logo_url", value: logoUrl, description: "Publication logo URL" },
+      { key: "theme_template", value: themeTemplate, description: "Active newsroom template preset" },
+      { key: "publisher_legal_name", value: params.publisherLegalName?.trim() || "", description: "Publisher legal entity name" },
+      { key: "publisher_brand_name", value: siteTitle, description: "Publication brand name" },
+      { key: "contact_email", value: params.contactEmail?.trim() || email, description: "Contact email" },
+      { key: "contact_phone", value: params.contactPhone?.trim() || params.phone?.trim() || "", description: "Contact phone" },
+      { key: "contact_address", value: params.contactAddress?.trim() || "", description: "Office physical address" },
+      { key: "editorial_email", value: params.editorialEmail?.trim() || params.contactEmail?.trim() || email, description: "Editorial desk email" },
+      { key: "facebook_url", value: params.facebookUrl?.trim() || "", description: "Facebook page URL" },
+      { key: "twitter_url", value: params.twitterUrl?.trim() || "", description: "Twitter/X URL" },
+      { key: "youtube_url", value: params.youtubeUrl?.trim() || "", description: "YouTube channel URL" },
+      { key: "instagram_url", value: params.instagramUrl?.trim() || "", description: "Instagram profile URL" },
+      { key: "whatsapp_number", value: params.whatsappNumber?.trim() || params.phone?.trim() || "", description: "WhatsApp number / link" },
+      { key: "telegram_url", value: params.telegramUrl?.trim() || "", description: "Telegram channel URL" },
+      { key: "google_adsense_id", value: params.googleAdSenseId?.trim() || "", description: "Google AdSense Publisher ID" },
+      { key: "adsense_enabled", value: params.adsenseEnabled === true || params.adsenseEnabled === "true" ? "true" : "false", description: "AdSense script enabled" },
+      { key: "onesignal_app_id", value: params.onesignalAppId?.trim() || "", description: "OneSignal App ID" },
+      { key: "clarity_project_id", value: params.clarityProjectId?.trim() || "", description: "Microsoft Clarity Project ID" },
+      { key: "google_site_verification", value: params.googleSiteVerification?.trim() || "", description: "Google Search Console token" },
+      { key: "developer_name", value: "LumioVex", description: "Agency or developer credit" },
+      { key: "developer_url", value: "https://lumiovex.com", description: "Agency or developer website" },
+      { key: "setup_completed_at", value: new Date().toISOString(), description: "Setup completion timestamp" },
+    ];
 
-  for (const s of settingsToUpsert) {
-    if (s.value !== undefined) {
-      await prisma.siteConfig.upsert({
-        where: { key: s.key },
-        create: s,
-        update: { value: s.value },
-      });
+    for (const s of settingsToUpsert) {
+      if (s.value !== undefined) {
+        await client.siteConfig.upsert({
+          where: { key: s.key },
+          create: s,
+          update: { value: s.value },
+        });
+      }
+    }
+
+    await client.auditLog.create({
+      data: {
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorRole: "ADMIN",
+        action: "SETUP_COMPLETED",
+        entityType: "SYSTEM",
+        details: {
+          siteTitle,
+          themeTemplate,
+          adminCreated: admin.email,
+        },
+      },
+    });
+
+    return {
+      adminId: admin.id,
+      adminEmail: admin.email,
+      adminName: admin.name,
+      adminCode: userCode,
+    };
+  } finally {
+    if (isTemp) {
+      await client.$disconnect().catch(() => {});
     }
   }
-
-  await prisma.auditLog.create({
-    data: {
-      actorId: admin.id,
-      actorEmail: admin.email,
-      actorRole: "ADMIN",
-      action: "system.setup",
-      resource: "system",
-      resourceId: "setup",
-      meta: {
-        siteTitle,
-        adminEmail: admin.email,
-        adminName: admin.name,
-        timestamp: new Date().toISOString(),
-      },
-    },
-  });
-
-  return {
-    success: true,
-    adminEmail: admin.email,
-    adminName: admin.name,
-    siteTitle,
-  };
 }

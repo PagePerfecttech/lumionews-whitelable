@@ -20,10 +20,13 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/setup
  * Returns current database connectivity, storage status, and env variable check.
+ * Supports optional ?dbUrl=... query parameter to test custom cloud database.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const status = await getSetupStatus();
+    const { searchParams } = new URL(req.url);
+    const dbUrlParam = searchParams.get("dbUrl") || undefined;
+    const status = await getSetupStatus(dbUrlParam);
     const r2Config = getR2Config();
     const isR2 = isR2Configured();
     const isAzure = isAzureConfigured();
@@ -48,6 +51,9 @@ export async function GET() {
       },
       env: {
         databaseUrl: !!process.env.DATABASE_URL,
+        databaseUrlMasked: process.env.DATABASE_URL
+          ? `${process.env.DATABASE_URL.slice(0, 16)}...`
+          : null,
         nextAuthSecret: !!(process.env.NEXTAUTH_SECRET || process.env.AUTH_SECRET),
         geminiKey: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY),
         onesignalConfigured: !!(process.env.ONESIGNAL_APP_ID || process.env.ONESIGNAL_REST_KEY),
@@ -113,17 +119,6 @@ const completeSetupSchema = z.object({
  */
 export async function POST(req: NextRequest) {
   try {
-    const currentStatus = await getSetupStatus();
-    if (currentStatus.hasAdmin) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Setup is permanently locked. An administrator account already exists.",
-        },
-        { status: 403 }
-      );
-    }
-
     const contentType = req.headers.get("content-type") || "";
 
     // 1. Direct Logo File Upload Handler
@@ -164,9 +159,21 @@ export async function POST(req: NextRequest) {
     // 2. JSON Actions
     const body = await req.json();
     const action = body?.action;
+    const dbUrl = body?.databaseUrl?.trim() || undefined;
 
-        if (action === "test-connection") {
-      const testUrl = body?.databaseUrl?.trim();
+    const currentStatus = await getSetupStatus(dbUrl);
+    if (currentStatus.hasAdmin) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Setup is permanently locked. An administrator account already exists.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (action === "test-connection") {
+      const testUrl = dbUrl;
       if (!testUrl) {
         return NextResponse.json({ success: false, error: "Database URL is required." }, { status: 400 });
       }
@@ -182,16 +189,19 @@ export async function POST(req: NextRequest) {
           message: "Database connection successful! Credentials are valid.",
         });
       } catch (err: any) {
-        return NextResponse.json({
-          success: false,
-          error: "Connection failed: " + (err?.message || "Could not connect to database."),
-        }, { status: 400 });
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Connection failed: " + (err?.message || "Could not connect to database."),
+          },
+          { status: 400 }
+        );
       }
     }
 
     if (action === "init-db") {
-      const result = await applyBaselineSchema();
-      await seedInitialMetadata();
+      const result = await applyBaselineSchema(dbUrl);
+      await seedInitialMetadata(dbUrl);
       return NextResponse.json({
         success: true,
         message: "Database schema and metadata initialized successfully.",
@@ -214,7 +224,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const result = await completeSetup(parsed.data);
+      const result = await completeSetup(parsed.data, dbUrl);
       return NextResponse.json({
         success: true,
         message: "Setup completed successfully! You can now log in.",

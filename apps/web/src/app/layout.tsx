@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import Script from "next/script";
 import { UtilityTicker } from "@/components/utility-ticker";
 import { getSiteConfig } from "@/lib/db-queries";
@@ -149,6 +150,13 @@ export default async function RootLayout({
   // Spec #4 H5 (#238) - Microsoft Clarity heatmap + session replay.
   const clarityId = config.clarity_project_id;
 
+  const headerList = await headers();
+  const currentPath = headerList.get("x-pathname") || "";
+  const isBackstageRoute =
+    currentPath.startsWith("/admin") ||
+    currentPath.startsWith("/setup") ||
+    currentPath.startsWith("/install");
+
   // NewsMediaOrganization JSON-LD (Spec #4 B2 #198). Fields source from
   // SiteConfig - empty values fall through to undefined and get stripped by
   // stringifyJsonLd. Editorial-policy URLs point at C-phase trust pages;
@@ -281,15 +289,19 @@ export default async function RootLayout({
 
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
-          <LiveTVPlayer initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"} />
-          {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,
-              push-notifications, SW register). DeferredFooterClients
-              holds them until requestIdleCallback fires so their script
-              evaluation stays off the LCP critical path. */}
-          <DeferredFooterClients />
-          {/* Sticky bottom anchor ad - md:hidden inside the component so it
-              only shows on phones. Highest-revenue mobile slot per IAB data. */}
-          <MobileAnchorSlot config={config as Record<string, string>} />
+          {!isBackstageRoute && (
+            <>
+              <LiveTVPlayer initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"} />
+              {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,
+                  push-notifications, SW register). DeferredFooterClients
+                  holds them until requestIdleCallback fires so their script
+                  evaluation stays off the LCP critical path. */}
+              <DeferredFooterClients />
+              {/* Sticky bottom anchor ad - md:hidden inside the component so it
+                  only shows on phones. Highest-revenue mobile slot per IAB data. */}
+              <MobileAnchorSlot config={config as Record<string, string>} />
+            </>
+          )}
         </ThemeProvider>
       </body>
     </html>
