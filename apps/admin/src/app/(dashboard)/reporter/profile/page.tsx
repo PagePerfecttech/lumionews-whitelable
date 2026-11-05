@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 import { ReporterShell } from "@/components/reporter/reporter-shell";
 import { KycBanner } from "@/components/reporter/kyc-banner";
 import { SignOutButton } from "@/components/reporter/sign-out-button";
@@ -28,6 +29,7 @@ const KYC_PILL: Record<string, { label: string; bg: string; text: string }> = {
 };
 
 export default async function ReporterProfilePage() {
+  const tenant = getTenantConfig();
   const session = await auth();
   if (!session?.user) redirect("/login");
   const userId = (session.user as any).id as string | undefined;

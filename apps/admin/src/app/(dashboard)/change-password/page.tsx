@@ -15,8 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export default function ChangePasswordPage() {
+  const tenant = getTenantConfig();
   const { data: session } = useSession();
   const mustChange = !!(session?.user as any)?.mustChangePassword;
   const role = (session?.user as any)?.role as string | undefined;
@@ -97,7 +99,7 @@ export default function ChangePasswordPage() {
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo-horizontal-white.webp" alt="Rayalaseema News" style={{ height: 32, display: "block" }} />
+          <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 32, display: "block" }} />
           <Button
             type="button"
             variant="ghost"
@@ -112,7 +114,7 @@ export default function ChangePasswordPage() {
         <header className="flex items-center justify-between border-b border-border bg-white px-6 py-3">
           <div className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo-horizontal-red.webp" alt="Rayalaseema News" style={{ height: 32, width: "auto" }} />
+            <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} style={{ height: 32, width: "auto" }} />
           </div>
           <Button
             type="button"

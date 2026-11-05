@@ -12,13 +12,13 @@ export const RAYALASEEMA_DISTRICTS = [
 ];
 
 export const DEFAULT_TENANT_CONFIG: TenantConfig = {
-  id: "rayalaseema",
-  slug: "rayalaseema-news",
-  name: "Rayalaseema News",
-  nameLocal: "రాయలసీమ న్యూస్",
-  shortName: "RN",
-  tagline: "Telugu News Today - Rayalaseema News",
-  taglineLocal: "రాయలసీమ తాజా వార్తలు",
+  id: "luminews",
+  slug: "luminews",
+  name: "LumiNews",
+  nameLocal: "లూమినీవ్స్",
+  shortName: "LN",
+  tagline: "Digital News Today - LumiNews",
+  taglineLocal: "తాజా వార్తలు",
   description:
     "Latest Telugu news from Rayalaseema - Kurnool, Anantapur, Kadapa, Tirupati, Chittoor.",
   descriptionLocal:
@@ -49,8 +49,8 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
     "తిరుపతి వార్తలు",
     "కడప వార్తలు",
   ],
-  domain: "rayalaseemanews.com",
-  siteUrl: "https://rayalaseemanews.com",
+  domain: "luminews.in",
+  siteUrl: "https://luminews.in",
   adminUrl: "http://localhost:3001",
   theme: {
     primaryColor: "#E01B1B",
@@ -72,10 +72,11 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
   },
   districts: RAYALASEEMA_DISTRICTS,
   organization: {
-    publisherName: "Rayalaseema News",
-    publisherNameLocal: "రాయలసీమ న్యూస్ - వార్తలు",
+    publisherName: "LumiNews",
+    legalName: "LumioVex Media Private Limited",
+    publisherNameLocal: "లూమినీవ్స్ డిజిటల్ మీడియా",
     foundingDate: "2026-01-15",
-    contactEmail: "contact@rayalaseemanews.com",
+    contactEmail: "contact@luminews.in",
     contactPhone: "+91 8518 220000",
     address: {
       streetAddress: "Main Road",

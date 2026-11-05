@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 import { decryptProfileFields } from "@/lib/crypto/kyc";
 import { formatUserCode } from "@/lib/user-code";
 import { UserCodeChip } from "@/components/user-code-chip";
@@ -68,6 +69,7 @@ function listSummary(items: string[], head = 2): string | undefined {
 }
 
 export default async function ProfilePage() {
+  const tenant = getTenantConfig();
   const session = await auth();
   if (!session?.user) redirect("/login");
   const userId = (session.user as any).id as string | undefined;

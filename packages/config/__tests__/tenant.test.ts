@@ -18,16 +18,16 @@ describe("Tenant Configuration Engine", () => {
     process.env = originalEnv;
   });
 
-  it("should return Rayalaseema News defaults when no overrides or env vars are set", () => {
+  it("should return LumiNews defaults when no overrides or env vars are set", () => {
     delete process.env.TENANT_NAME;
     delete process.env.NEXT_PUBLIC_TENANT_NAME;
     delete process.env.SITE_URL;
     delete process.env.NEXT_PUBLIC_SITE_URL;
 
     const config = getTenantConfig();
-    expect(config.id).toBe("rayalaseema");
-    expect(config.name).toBe("Rayalaseema News");
-    expect(config.shortName).toBe("RN");
+    expect(config.id).toBe("luminews");
+    expect(config.name).toBe("LumiNews");
+    expect(config.shortName).toBe("LN");
     expect(config.theme.primaryColor).toBe("#E01B1B");
     expect(config.districts.length).toBe(8);
     expect(config.districts[0].slug).toBe("kurnool");

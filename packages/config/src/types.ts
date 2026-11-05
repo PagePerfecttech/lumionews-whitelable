@@ -47,6 +47,7 @@ export interface TenantSocialLinks {
 }
 
 export interface TenantOrganization {
+  legalName?: string;
   publisherName: string;
   publisherNameLocal: string;
   foundingDate?: string;
