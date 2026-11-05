@@ -9,8 +9,10 @@ import { auth } from "@/lib/auth";
 import { validateActiveSession } from "@/lib/session-guard";
 import { landingFor } from "@/lib/roles";
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export default async function DashboardPage() {
+  const tenant = getTenantConfig();
   // Server-side Defense-in-Depth: Verify authentication before accessing DB
   const session = await auth();
   if (!session?.user) {
@@ -89,7 +91,7 @@ export default async function DashboardPage() {
         <div className="dashboard-header">
           <div>
             <h1 style={{ fontSize: 24, fontWeight: 800, color: "#111" }}>Dashboard</h1>
-            <p style={{ fontSize: 13, color: "#888", marginTop: 4 }}>Welcome to Rayalaseema News CMS</p>
+            <p style={{ fontSize: 13, color: "#888", marginTop: 4 }}>Welcome to {tenant.name} CMS</p>
           </div>
           <KycGatedLink
             href="/content/new"

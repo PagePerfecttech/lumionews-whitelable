@@ -289,6 +289,8 @@ export async function completeSetup(params: SetupParams) {
     { key: "site_title_local", value: siteTitleLocal, description: "Publication native name" },
     { key: "brand_color", value: brandColor, description: "Primary brand color" },
     { key: "logo_url", value: logoUrl, description: "Publication logo URL" },
+    { key: "developer_name", value: "LumioVex", description: "Agency or developer credit" },
+    { key: "developer_url", value: "https://lumiovex.com", description: "Agency or developer website" },
     { key: "setup_completed_at", value: new Date().toISOString(), description: "Setup completion timestamp" },
   ];
 

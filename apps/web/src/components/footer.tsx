@@ -298,16 +298,16 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
         <div className="container-news py-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-gray-500">
           <p>
             &copy; {new Date().getFullYear()}{" "}
-            {config.publisher_legal_name || "Medha Publications Private Limited"}. All rights reserved.
+            {config.publisher_legal_name || tenant.organization.legalName || "LumioVex Media"}. All rights reserved.
           </p>
           <p>
             Developed by{" "}
             {config.developer_url ? (
               <a href={config.developer_url} target="_blank" rel="noopener noreferrer" style={{ color: "#ccc" }}>
-                {config.developer_name || "Medha Cloud"}
+                {config.developer_name || "LumioVex"}
               </a>
             ) : (
-              <span style={{ color: "#ccc" }}>{config.developer_name || "Medha Cloud"}</span>
+              <span style={{ color: "#ccc" }}>{config.developer_name || "LumioVex"}</span>
             )}
           </p>
         </div>

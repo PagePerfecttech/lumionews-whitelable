@@ -56,6 +56,8 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
       { key: "footer_about", label: "Footer 'About' paragraph (English)", type: "text", placeholder: "Overrides the built-in description" },
       { key: "android_app_url", label: "Android App URL", type: "text", placeholder: "Play Store link (footer hides this until set)" },
       { key: "ios_app_url", label: "iPhone App URL", type: "text", placeholder: "App Store link (footer hides this until set)" },
+      { key: "developer_name", label: "Agency / Developer Credit", type: "text", placeholder: "LumioVex" },
+      { key: "developer_url", label: "Developer Website URL", type: "text", placeholder: "https://lumiovex.com" },
     ],
   },
   {
