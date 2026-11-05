@@ -237,6 +237,10 @@ export function getTenantConfig(overrides?: TenantOverrides): TenantConfig {
         overrides?.organization?.disambiguatingDescription ||
         DEFAULT_TENANT_CONFIG.organization.disambiguatingDescription,
     },
+    features: {
+      ...DEFAULT_TENANT_CONFIG.features,
+      ...overrides?.features,
+    },
   };
 }
 

@@ -8,15 +8,21 @@ import { auth } from "@/lib/auth";
 // Issued at login, sent by the app as `Authorization: Bearer <token>`, and
 // verified here so reporter endpoints derive identity from the token rather
 // than trusting an id passed in the URL.
-const SECRET =
-  process.env.REPORTER_TOKEN_SECRET ||
-  process.env.NEXTAUTH_SECRET ||
-  "dev-insecure-reporter-secret";
+function getReporterSecret(): string {
+  const secret = process.env.REPORTER_TOKEN_SECRET || process.env.NEXTAUTH_SECRET;
+  if (secret && secret.trim()) return secret.trim();
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "FATAL: REPORTER_TOKEN_SECRET or NEXTAUTH_SECRET is required in production. Refusing to sign or verify tokens with insecure fallback credentials.",
+    );
+  }
+  return "dev-local-only-insecure-reporter-secret-change-in-env";
+}
 
 const TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 const sign = (body: string) =>
-  crypto.createHmac("sha256", SECRET).update(body).digest("base64url");
+  crypto.createHmac("sha256", getReporterSecret()).update(body).digest("base64url");
 
 // Issues a signed token carrying the reporter's user id.
 export function createReporterToken(userId: string): string {
@@ -49,7 +55,7 @@ export function verifyReporterToken(token?: string | null): string | null {
 // OR null if (a) the token is missing/invalid/expired, OR (b) the user has
 // been deactivated in the admin portal since the token was issued.
 //
-// The DB check on (b) is what makes "admin toggles reporter inactive →
+// The DB check on (b) is what makes "admin toggles reporter inactive â†’
 // reporter's Expo app force-logs-out" work: the next API call returns 401,
 // and the app's `api()` clears the stored token and bounces to /login.
 export async function getReporterId(req: Request): Promise<string | null> {

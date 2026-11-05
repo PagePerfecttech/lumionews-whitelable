@@ -51,6 +51,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       },
     });
 
+    // Scrub sensitive PII in ReporterProfile under DPDP Act 2023 Sec 12
+    await prisma.reporterProfile.updateMany({
+      where: { userId: id },
+      data: {
+        fullName: anonHandle,
+        fatherName: null,
+        dateOfBirth: null,
+        gender: null,
+        address: null,
+        city: null,
+        pincode: null,
+        aadhaarNumber: null,
+        aadhaarFrontUrl: null,
+        aadhaarBackUrl: null,
+        panNumber: null,
+        panCardUrl: null,
+        idCardUrl: null,
+        photoUrl: null,
+        upiId: null,
+        bankName: null,
+        bankAccount: null,
+        bankIfsc: null,
+        bankBranch: null,
+      },
+    }).catch((err) => {
+      console.warn("[right-to-be-forgotten] failed to scrub reporter profile:", err);
+    });
+
     // Best-effort anonymize related rows. Each wrapped in catch so a missing
     // model doesn't block erasure.
     // Comments are anonymous (name + email only, no userId). Erasure of

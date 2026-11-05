@@ -25,11 +25,19 @@ interface ExtendedUser {
   kycStatus: string | null;
 }
 
+function resolveAuthSecret(): string {
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  if (secret && secret.trim()) return secret.trim();
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "FATAL: AUTH_SECRET or NEXTAUTH_SECRET is required in production. Refusing to start with insecure fallback credentials.",
+    );
+  }
+  return "dev-local-only-insecure-auth-secret-change-in-env-32ch";
+}
+
 const nextAuth = NextAuth({
-  secret:
-    process.env.AUTH_SECRET ||
-    process.env.NEXTAUTH_SECRET ||
-    "lumionews-secure-platform-white-label-secret-key-32chars-min",
+  secret: resolveAuthSecret(),
   providers: [
     Credentials({
       name: "credentials",
@@ -45,44 +53,44 @@ const nextAuth = NextAuth({
 
         try {
           const identifier = String(credentials.email).trim();
-        // `normalizeCode` strips the optional dash and uppercases the
-        // alphabetic prefix, returning the stored form ("RNA12345") if the
-        // input matches the code shape, else null.
-        const code = normalizeCode(identifier);
+          // `normalizeCode` strips the optional dash and uppercases the
+          // alphabetic prefix, returning the stored form ("RNA12345") if the
+          // input matches the code shape, else null.
+          const code = normalizeCode(identifier);
 
-        // Single Prisma call per branch. We do NOT chain "try email, then
-        // try code" - the input either matches the code shape or it
-        // doesn't, and email lookups never produce ambiguity with the
-        // RN-prefix code.
-        const user = await prisma.user.findUnique({
-          where: code ? { userCode: code } : { email: normalizeEmail(identifier) },
-          include: { reporterProfile: { select: { kycStatus: true } } },
-        });
+          // Single Prisma call per branch. We do NOT chain "try email, then
+          // try code" - the input either matches the code shape or it
+          // doesn't, and email lookups never produce ambiguity with the
+          // RN-prefix code.
+          const user = await prisma.user.findUnique({
+            where: code ? { userCode: code } : { email: normalizeEmail(identifier) },
+            include: { reporterProfile: { select: { kycStatus: true } } },
+          });
 
-        // Unknown user → fall through to the generic "invalid credentials"
-        // path (returning null). We don't leak whether the email/code exists.
-        if (!user) return null;
+          // Unknown user â†’ fall through to the generic "invalid credentials"
+          // path (returning null). We don't leak whether the email/code exists.
+          if (!user) return null;
 
-        // Password verified BEFORE the deactivated-account check so we
-        // don't tell a random attacker whether a deactivated account
-        // exists. Only after they prove they're the legitimate owner
-        // (correct password) do we surface the helpful "account is
-        // deactivated, contact admin" message.
-        const isValid = await compare(credentials.password as string, user.passwordHash);
-        if (!isValid) return null;
+          // Password verified BEFORE the deactivated-account check so we
+          // don't tell a random attacker whether a deactivated account
+          // exists. Only after they prove they're the legitimate owner
+          // (correct password) do we surface the helpful "account is
+          // deactivated, contact admin" message.
+          const isValid = await compare(credentials.password as string, user.passwordHash);
+          if (!isValid) return null;
 
-        if (!user.active) {
-          throw new AccountDeactivatedError();
-        }
+          if (!user.active) {
+            throw new AccountDeactivatedError();
+          }
 
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          mustChangePassword: user.mustChangePassword,
-          kycStatus: user.reporterProfile?.kycStatus ?? null,
-        };
+          return {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            role: user.role,
+            mustChangePassword: user.mustChangePassword,
+            kycStatus: user.reporterProfile?.kycStatus ?? null,
+          };
         } catch (error) {
           if (error instanceof AccountDeactivatedError) {
             throw error;

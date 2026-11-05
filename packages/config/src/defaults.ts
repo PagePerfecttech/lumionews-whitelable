@@ -97,5 +97,14 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
     disambiguatingDescription:
       "Telugu digital news portal for the Rayalaseema region of Andhra Pradesh. Covers the 8 districts of Rayalaseema. Not affiliated with the Visakhapatnam–Tirupati Express train (Indian Railways train numbers 12793/12794).",
   },
+  features: {
+    enableEpaper: true,
+    enableLiveTv: true,
+    enableMandiRates: true,
+    enablePreciousMetals: true,
+    enablePolls: true,
+    enableYouTubeSync: true,
+    enableStringers: true,
+  },
 };
 

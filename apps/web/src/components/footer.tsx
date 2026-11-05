@@ -110,8 +110,8 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
               {/* Footer sits on bg-gray-900; the inverse masthead (white wordmark
                   on transparent) reads cleanly without a white card around it. */}
               <Image
-                src="/logo-horizontal-white.webp"
-                alt="రాయలసీమ న్యూస్"
+                src={tenant.assets.logoHorizontalWhite || "/logo-horizontal-white.webp"}
+                alt={tenant.nameLocal || tenant.name}
                 width={240}
                 height={48}
                 sizes="240px"
@@ -121,14 +121,12 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
               />
             </div>
             {/* English "who we are" paragraph. Carries the head terms Google
-                reads (Telugu news / district names / publisher) - the Telugu
-                version of this text said the same thing in a script that
-                contributes nothing to English-query relevance. Admin-editable
+                reads (news / district names / publisher) - admin-editable
                 via SiteConfig `footer_about`; the fallback below ships the
                 same facts so the block is never empty. */}
             <p className="text-sm text-gray-400 leading-relaxed mb-4">
               {config.footer_about ||
-                `${config.publisher_brand_name || tenant.name} is a Telugu news publication covering ${tenant.name}. We report local politics, crime, agriculture, education, sports, cinema and business in Telugu, with district correspondents on the ground.`}
+                `${config.publisher_brand_name || tenant.name} is a regional news publication covering ${tenant.name}. We report local politics, crime, agriculture, education, sports, cinema and business with correspondents on the ground.`}
             </p>
             {/* Brand-aligned social row. All circles share the brand-red
               surface; the SVG inside is white. Used to be a rainbow of
@@ -269,6 +267,8 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
             )}
             <p className="mt-1">
               <Link href="/corrections-policy" className="text-gray-300 hover:text-white">Report a correction</Link>
+              {" · "}
+              <Link href="/grievance" className="text-gray-300 hover:text-white">Grievance Redressal</Link>
             </p>
           </div>
 

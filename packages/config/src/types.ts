@@ -58,6 +58,16 @@ export interface TenantOrganization {
   disambiguatingDescription?: string;
 }
 
+export interface TenantFeatureFlags {
+  enableEpaper: boolean;
+  enableLiveTv: boolean;
+  enableMandiRates: boolean;
+  enablePreciousMetals: boolean;
+  enablePolls: boolean;
+  enableYouTubeSync: boolean;
+  enableStringers: boolean;
+}
+
 export interface TenantConfig {
   id: string;
   slug: string;
@@ -77,6 +87,7 @@ export interface TenantConfig {
   locale: TenantLocale;
   districts: TenantDistrict[];
   organization: TenantOrganization;
+  features: TenantFeatureFlags;
 }
 
 export interface TenantOverrides {
@@ -98,5 +109,6 @@ export interface TenantOverrides {
   locale?: Partial<TenantLocale>;
   districts?: TenantDistrict[];
   organization?: Partial<TenantOrganization>;
+  features?: Partial<TenantFeatureFlags>;
 }
 

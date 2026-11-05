@@ -15,6 +15,9 @@ export const revalidate = 30;
 
 import type { Metadata } from "next";
 import { FEED_ALTERNATE_TYPES } from "@/lib/feed-alternates";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const tenant = getTenantConfig();
 
 // Self-referencing canonical on the homepage - dedupes any query-string /
 // tracking-parameter variants (?utm_*, ?fbclid) Google may crawl.
@@ -22,7 +25,7 @@ import { FEED_ALTERNATE_TYPES } from "@/lib/feed-alternates";
 // layout's (shallow merge) - see lib/feed-alternates.ts.
 export const metadata: Metadata = {
   alternates: {
-    canonical: process.env.SITE_URL || "https://rayalaseemanews.com",
+    canonical: tenant.siteUrl,
     types: FEED_ALTERNATE_TYPES,
   },
 };
@@ -78,7 +81,7 @@ export default async function HomePage() {
             border: 0,
           }}
         >
-          రాయలసీమ న్యూస్ - Rayalaseema News: తాజా తెలుగు వార్తలు
+          {tenant.nameLocal ? `${tenant.nameLocal} - ${tenant.name}: ${tenant.taglineLocal}` : tenant.name}
         </h1>
         <TemplateRenderer urlPath="/" />
         {/* నేటి సమాచారం daily band (owner plan 2026-08-10): రాశిఫలం grid +

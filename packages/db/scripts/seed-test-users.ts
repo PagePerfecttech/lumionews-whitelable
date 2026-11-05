@@ -12,6 +12,11 @@
 import { hash } from "bcryptjs";
 import { prisma } from "../src/index";
 
+if (process.env.NODE_ENV === "production") {
+  console.error("FATAL: seed-test-users.ts contains known test credentials and must never be executed against a production database.");
+  process.exit(1);
+}
+
 interface Seed {
   email: string;
   password: string;

@@ -25,11 +25,21 @@ const SIDEBAR_NAV_ID = "admin-sidebar-nav";
 //                 ePaper Templates
 //   SUB_EDITOR  - review-focused only: Dashboard, Content, Review Queue
 //   REPORTER    - never sees this sidebar (uses /reporter portal)
+import type { TenantFeatureFlags } from "@rayalaseema/config";
+
 const ALL: Role[] = ["ADMIN", "EDITOR", "SUB_EDITOR"];
 const EDITORIAL: Role[] = ["ADMIN", "EDITOR"];
 const ADMIN_ONLY: Role[] = ["ADMIN"];
 
-const navItems: { name: string; href: string; icon: string; roles: Role[] }[] = [
+interface NavItem {
+  name: string;
+  href: string;
+  icon: string;
+  roles: Role[];
+  feature?: keyof TenantFeatureFlags;
+}
+
+const navItems: NavItem[] = [
   { name: "Dashboard", href: "/admin", roles: ALL, icon: "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" },
   // Unified Content (Spec #1 #113) - single menu replaces Articles, Breaking News,
   // Videos, Photo Gallery, Web Stories, Reels, Cartoons, News Feed. Type filter
@@ -40,27 +50,27 @@ const navItems: { name: string; href: string; icon: string; roles: Role[] }[] = 
   { name: "News Feed", href: "/admin/news-feed", roles: EDITORIAL, icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2zM9 8h6M9 12h6M9 16h4" },
   // YouTube studio (spec 2026-10-22): our channel catalog with scores,
   // upload → Video IQ → publish, article created afterwards on demand.
-  { name: "YouTube", href: "/admin/youtube", roles: ALL, icon: "M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" },
+  { name: "YouTube", href: "/admin/youtube", roles: ALL, feature: "enableYouTubeSync", icon: "M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" },
   // Trending desk (Video IQ spec 12.11): what the big Telugu channels are
   // publishing, with one-click story leads. Own footage only.
-  { name: "Trending", href: "/admin/trending", roles: ALL, icon: "M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" },
+  { name: "Trending", href: "/admin/trending", roles: ALL, feature: "enableYouTubeSync", icon: "M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" },
   { name: "Review Queue", href: "/admin/review", roles: ALL, icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" },
   { name: "Categories", href: "/admin/categories", roles: ADMIN_ONLY, icon: "M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" },
   { name: "Desks", href: "/admin/desks", roles: ADMIN_ONLY, icon: "M4 6h16M4 10h16M4 14h10M4 18h7" },
-  { name: "Mandi Prices", href: "/admin/mandi", roles: EDITORIAL, icon: "M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z" },
+  { name: "Mandi Prices", href: "/admin/mandi", roles: EDITORIAL, feature: "enableMandiRates", icon: "M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z" },
   // Gold + silver rates per Rayalaseema city. Editor enters daily; homepage
   // ticker and the public /gold-rate page both read the latest active row.
-  { name: "Gold & Silver", href: "/admin/precious-metals", roles: EDITORIAL, icon: "M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 14c-5.52 0-10-4.48-10-10S6.48 2 12 2s10 4.48 10 10-4.48 10-10 10z" },
-  { name: "Polls", href: "/admin/polls", roles: EDITORIAL, icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
+  { name: "Gold & Silver", href: "/admin/precious-metals", roles: EDITORIAL, feature: "enablePreciousMetals", icon: "M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 14c-5.52 0-10-4.48-10-10S6.48 2 12 2s10 4.48 10 10-4.48 10-10 10z" },
+  { name: "Polls", href: "/admin/polls", roles: EDITORIAL, feature: "enablePolls", icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
   { name: "Comments", href: "/admin/comments", roles: EDITORIAL, icon: "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" },
   // App Comments (Reader Phase 2 Task 6) - moderation for the mobile app's
   // AppComment threads (separate model from the web article Comment above).
   { name: "App Comments", href: "/admin/app-comments", roles: EDITORIAL, icon: "M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" },
-  { name: "ePaper", href: "/admin/epaper", roles: EDITORIAL, icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
-  { name: "ePaper Templates", href: "/admin/epaper-templates", roles: ADMIN_ONLY, icon: "M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zM7 8h10M7 12h10M7 16h6" },
-  { name: "ePaper Ads", href: "/admin/epaper-ads", roles: EDITORIAL, icon: "M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" },
-  { name: "ePaper Images", href: "/admin/epaper-images", roles: EDITORIAL, icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" },
-  { name: "ePaper Analytics", href: "/admin/epaper-analytics", roles: EDITORIAL, icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
+  { name: "ePaper", href: "/admin/epaper", roles: EDITORIAL, feature: "enableEpaper", icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
+  { name: "ePaper Templates", href: "/admin/epaper-templates", roles: ADMIN_ONLY, feature: "enableEpaper", icon: "M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zM7 8h10M7 12h10M7 16h6" },
+  { name: "ePaper Ads", href: "/admin/epaper-ads", roles: EDITORIAL, feature: "enableEpaper", icon: "M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" },
+  { name: "ePaper Images", href: "/admin/epaper-images", roles: EDITORIAL, feature: "enableEpaper", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" },
+  { name: "ePaper Analytics", href: "/admin/epaper-analytics", roles: EDITORIAL, feature: "enableEpaper", icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
   // Page Builder (Spec #2) - admin-editable templates for the public homepage
   // + every /category/<slug> page. Sub-pages live under /page-builder/.
   { name: "Page Builder", href: "/admin/page-builder", roles: EDITORIAL, icon: "M4 5a2 2 0 012-2h12a2 2 0 012 2v3H4V5zM4 10h16v9a2 2 0 01-2 2H6a2 2 0 01-2-2v-9zm4 3h2v2H8v-2zm4 0h6v2h-6v-2z" },
@@ -178,6 +188,8 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             // refinement, so SSR already filters the items by role and
             // the nav doesn't flash an empty state on first paint.
             if (!role) return false;
+            // Feature flag gate - if the tenant disables a module, hide it cleanly
+            if (item.feature && tenant.features && tenant.features[item.feature] === false) return false;
             // KYC gate is enforced by the proxy + dashboard banner - the
             // sidebar always shows every item the role normally sees so an
             // unverified editor knows what's coming once they're approved.

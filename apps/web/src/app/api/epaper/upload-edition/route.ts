@@ -47,10 +47,33 @@ export async function POST(req: NextRequest) {
       // Check if page files were attached
       const pageFiles = formData.getAll("pageFiles") as File[];
       if (pageFiles.length > 0 && blobConfigured()) {
+        const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+        const ALLOWED_EXT = new Set(["jpg", "jpeg", "png", "webp", "pdf"]);
+        const MAX_PAGE_SIZE = 25 * 1024 * 1024; // 25MB per page
+
         for (let i = 0; i < pageFiles.length; i++) {
           const file = pageFiles[i];
-          const buf = Buffer.from(await file.arrayBuffer());
+          if (file.size > MAX_PAGE_SIZE) {
+            return NextResponse.json(
+              { error: `Page file ${file.name} exceeds max allowed size of 25MB` },
+              { status: 400 }
+            );
+          }
           const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+          if (!ALLOWED_EXT.has(ext)) {
+            return NextResponse.json(
+              { error: `File type .${ext} is not allowed. Only JPEG, PNG, WebP, and PDF are supported.` },
+              { status: 400 }
+            );
+          }
+          if (file.type && !ALLOWED_MIME.has(file.type)) {
+            return NextResponse.json(
+              { error: `Invalid MIME type ${file.type} for file ${file.name}.` },
+              { status: 400 }
+            );
+          }
+
+          const buf = Buffer.from(await file.arrayBuffer());
           const uploadedUrl = await uploadBuffer(buf, ext, file.type || "image/jpeg");
           pages.push({
             pageNumber: i + 1,
