@@ -53,48 +53,48 @@ export function getTenantConfig(overrides?: TenantOverrides): TenantConfig {
   );
 
   const rawSiteUrl =
+    overrides?.siteUrl ||
     envVal("SITE_URL", "NEXT_PUBLIC_SITE_URL") ||
     envVal("NEXT_PUBLIC_APP_URL") ||
-    overrides?.siteUrl ||
     DEFAULT_TENANT_CONFIG.siteUrl;
   const siteUrl = cleanUrl(rawSiteUrl) || DEFAULT_TENANT_CONFIG.siteUrl;
 
   const rawAdminUrl =
+    overrides?.adminUrl ||
     envVal("ADMIN_URL", "NEXT_PUBLIC_ADMIN_URL") ||
     envVal("NEXTAUTH_URL") ||
-    overrides?.adminUrl ||
     DEFAULT_TENANT_CONFIG.adminUrl;
   const adminUrl = cleanUrl(rawAdminUrl) || DEFAULT_TENANT_CONFIG.adminUrl;
 
   const rawDomain =
-    envVal("TENANT_DOMAIN", "NEXT_PUBLIC_TENANT_DOMAIN") ||
     overrides?.domain ||
+    envVal("TENANT_DOMAIN", "NEXT_PUBLIC_TENANT_DOMAIN") ||
     siteUrl;
   const domain = cleanDomain(rawDomain) || DEFAULT_TENANT_CONFIG.domain;
 
   const name =
-    envVal("TENANT_NAME", "NEXT_PUBLIC_TENANT_NAME") ||
     overrides?.name ||
+    envVal("TENANT_NAME", "NEXT_PUBLIC_TENANT_NAME") ||
     DEFAULT_TENANT_CONFIG.name;
 
   const nameLocal =
-    envVal("TENANT_NAME_LOCAL", "NEXT_PUBLIC_TENANT_NAME_LOCAL") ||
     overrides?.nameLocal ||
+    envVal("TENANT_NAME_LOCAL", "NEXT_PUBLIC_TENANT_NAME_LOCAL") ||
     DEFAULT_TENANT_CONFIG.nameLocal;
 
   const shortName =
-    envVal("TENANT_SHORT_NAME", "NEXT_PUBLIC_TENANT_SHORT_NAME") ||
     overrides?.shortName ||
+    envVal("TENANT_SHORT_NAME", "NEXT_PUBLIC_TENANT_SHORT_NAME") ||
     DEFAULT_TENANT_CONFIG.shortName;
 
   const slug =
-    envVal("TENANT_SLUG", "NEXT_PUBLIC_TENANT_SLUG") ||
     overrides?.slug ||
+    envVal("TENANT_SLUG", "NEXT_PUBLIC_TENANT_SLUG") ||
     DEFAULT_TENANT_CONFIG.slug;
 
   const id =
-    envVal("TENANT_ID", "NEXT_PUBLIC_TENANT_ID") ||
     overrides?.id ||
+    envVal("TENANT_ID", "NEXT_PUBLIC_TENANT_ID") ||
     DEFAULT_TENANT_CONFIG.id;
 
   const tagline =
@@ -118,63 +118,63 @@ export function getTenantConfig(overrides?: TenantOverrides): TenantConfig {
     DEFAULT_TENANT_CONFIG.descriptionLocal;
 
   const themeColor =
-    envVal("TENANT_THEME_COLOR", "NEXT_PUBLIC_THEME_COLOR") ||
     overrides?.theme?.themeColor ||
+    envVal("TENANT_THEME_COLOR", "NEXT_PUBLIC_THEME_COLOR") ||
     DEFAULT_TENANT_CONFIG.theme.themeColor;
 
   const primaryColor =
-    envVal("TENANT_PRIMARY_COLOR", "NEXT_PUBLIC_PRIMARY_COLOR") ||
     overrides?.theme?.primaryColor ||
+    envVal("TENANT_PRIMARY_COLOR", "NEXT_PUBLIC_PRIMARY_COLOR") ||
     DEFAULT_TENANT_CONFIG.theme.primaryColor;
 
   const accentColor =
-    envVal("TENANT_ACCENT_COLOR", "NEXT_PUBLIC_ACCENT_COLOR") ||
     overrides?.theme?.accentColor ||
+    envVal("TENANT_ACCENT_COLOR", "NEXT_PUBLIC_ACCENT_COLOR") ||
     DEFAULT_TENANT_CONFIG.theme.accentColor;
 
   const logoLightUrl =
-    envVal("TENANT_LOGO_LIGHT_URL", "NEXT_PUBLIC_LOGO_LIGHT_URL") ||
     overrides?.assets?.logoLightUrl ||
+    envVal("TENANT_LOGO_LIGHT_URL", "NEXT_PUBLIC_LOGO_LIGHT_URL") ||
     DEFAULT_TENANT_CONFIG.assets.logoLightUrl;
 
   const logoDarkUrl =
-    envVal("TENANT_LOGO_DARK_URL", "NEXT_PUBLIC_LOGO_DARK_URL") ||
     overrides?.assets?.logoDarkUrl ||
+    envVal("TENANT_LOGO_DARK_URL", "NEXT_PUBLIC_LOGO_DARK_URL") ||
     DEFAULT_TENANT_CONFIG.assets.logoDarkUrl;
 
   const faviconUrl =
-    envVal("TENANT_FAVICON_URL", "NEXT_PUBLIC_FAVICON_URL") ||
     overrides?.assets?.faviconUrl ||
+    envVal("TENANT_FAVICON_URL", "NEXT_PUBLIC_FAVICON_URL") ||
     DEFAULT_TENANT_CONFIG.assets.faviconUrl;
 
   const ogImageUrl =
-    envVal("TENANT_OG_IMAGE_URL", "NEXT_PUBLIC_OG_IMAGE_URL") ||
     overrides?.assets?.ogImageUrl ||
+    envVal("TENANT_OG_IMAGE_URL", "NEXT_PUBLIC_OG_IMAGE_URL") ||
     DEFAULT_TENANT_CONFIG.assets.ogImageUrl;
 
   const defaultLocale =
-    envVal("TENANT_DEFAULT_LOCALE", "NEXT_PUBLIC_DEFAULT_LOCALE") ||
     overrides?.locale?.defaultLocale ||
+    envVal("TENANT_DEFAULT_LOCALE", "NEXT_PUBLIC_DEFAULT_LOCALE") ||
     DEFAULT_TENANT_CONFIG.locale.defaultLocale;
 
   const localeRegion =
-    envVal("TENANT_LOCALE_REGION", "NEXT_PUBLIC_LOCALE_REGION") ||
     overrides?.locale?.localeRegion ||
+    envVal("TENANT_LOCALE_REGION", "NEXT_PUBLIC_LOCALE_REGION") ||
     DEFAULT_TENANT_CONFIG.locale.localeRegion;
 
   const publisherName =
-    envVal("TENANT_PUBLISHER_NAME", "NEXT_PUBLIC_PUBLISHER_NAME") ||
     overrides?.organization?.publisherName ||
+    envVal("TENANT_PUBLISHER_NAME", "NEXT_PUBLIC_PUBLISHER_NAME") ||
     name;
 
   const publisherNameLocal =
-    envVal("TENANT_PUBLISHER_NAME_LOCAL", "NEXT_PUBLIC_PUBLISHER_NAME_LOCAL") ||
     overrides?.organization?.publisherNameLocal ||
+    envVal("TENANT_PUBLISHER_NAME_LOCAL", "NEXT_PUBLIC_PUBLISHER_NAME_LOCAL") ||
     nameLocal;
 
   const contactEmail =
-    envVal("TENANT_CONTACT_EMAIL", "NEXT_PUBLIC_CONTACT_EMAIL") ||
     overrides?.organization?.contactEmail ||
+    envVal("TENANT_CONTACT_EMAIL", "NEXT_PUBLIC_CONTACT_EMAIL") ||
     DEFAULT_TENANT_CONFIG.organization.contactEmail;
 
   const contactPhone =
