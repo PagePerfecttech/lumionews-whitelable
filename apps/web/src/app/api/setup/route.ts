@@ -165,6 +165,30 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const action = body?.action;
 
+        if (action === "test-connection") {
+      const testUrl = body?.databaseUrl?.trim();
+      if (!testUrl) {
+        return NextResponse.json({ success: false, error: "Database URL is required." }, { status: 400 });
+      }
+      try {
+        const { PrismaClient } = await import("@prisma/client");
+        const tempPrisma = new PrismaClient({
+          datasources: { db: { url: testUrl } },
+        });
+        await tempPrisma.$queryRaw`SELECT 1`;
+        await tempPrisma.$disconnect();
+        return NextResponse.json({
+          success: true,
+          message: "Database connection successful! Credentials are valid.",
+        });
+      } catch (err: any) {
+        return NextResponse.json({
+          success: false,
+          error: "Connection failed: " + (err?.message || "Could not connect to database."),
+        }, { status: 400 });
+      }
+    }
+
     if (action === "init-db") {
       const result = await applyBaselineSchema();
       await seedInitialMetadata();

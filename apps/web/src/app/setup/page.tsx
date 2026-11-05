@@ -86,6 +86,62 @@ export default function SetupWizardPage() {
   const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
   const [showManualUrl, setShowManualUrl] = useState<boolean>(false);
 
+  const [testDbUrl, setTestDbUrl] = useState<string>("");
+  const [testingDb, setTestingDb] = useState<boolean>(false);
+  const [showDbHelper, setShowDbHelper] = useState<boolean>(false);
+
+  async function handleTestDbConnection() {
+    if (!testDbUrl.trim()) {
+      toast.error("Please enter a PostgreSQL Database URL to test.");
+      return;
+    }
+    setTestingDb(true);
+    try {
+      const res = await fetch("/api/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test-connection", databaseUrl: testDbUrl.trim() }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success("Database Connected!", { description: data.message });
+      } else {
+        toast.error("Connection Failed", { description: data.error || "Could not reach database." });
+      }
+    } catch (err: any) {
+      toast.error("Connection Error", { description: err.message });
+    } finally {
+      setTestingDb(false);
+    }
+  }
+
+  function handleCopyVercelEnv() {
+    const randomSecret = Array.from(crypto.getRandomValues(new Uint8Array(32)))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://your-domain.vercel.app";
+    const dbVal = testDbUrl.trim() || "postgresql://USER:PASSWORD@HOST:5432/DB_NAME?sslmode=require";
+
+    const envBlock = [
+      "# LumiNews - Required Vercel Environment Variables",
+      `DATABASE_URL="${dbVal}"`,
+      `NEXTAUTH_SECRET="${randomSecret}"`,
+      `NEXTAUTH_URL="${origin}"`,
+      "",
+      "# Optional Cloudflare R2 Object Storage",
+      'R2_ACCOUNT_ID=""',
+      'R2_ACCESS_KEY_ID=""',
+      'R2_SECRET_ACCESS_KEY=""',
+      'R2_BUCKET_NAME=""',
+      'R2_PUBLIC_URL=""',
+    ].join("\n");
+
+    navigator.clipboard.writeText(envBlock);
+    toast.success("Copied Vercel .env to clipboard!", {
+      description: "Paste into Vercel -> Project Settings -> Environment Variables, then Redeploy.",
+    });
+  }
+
   // Step 2: Admin Account
   const [adminName, setAdminName] = useState<string>("Super Admin");
   const [adminEmail, setAdminEmail] = useState<string>("");
@@ -393,37 +449,95 @@ export default function SetupWizardPage() {
 
               <CardContent className="space-y-4">
                 {/* Database Connectivity Card */}
-                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg ${status?.databaseConnected ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"}`}>
-                      {status?.databaseConnected ? <CheckCircle2 className="size-5" /> : <AlertCircle className="size-5" />}
-                    </div>
-                    <div>
-                      <div className="font-semibold text-sm text-white">
-                        PostgreSQL Database: {status?.databaseConnected ? "Connected" : "Disconnected"}
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/50 space-y-3">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className={`p-2 rounded-lg ${status?.databaseConnected ? "bg-emerald-500/20 text-emerald-400" : "bg-red-500/20 text-red-400"}`}>
+                        {status?.databaseConnected ? <CheckCircle2 className="size-5" /> : <AlertCircle className="size-5" />}
                       </div>
-                      <div className="text-xs text-slate-400 font-mono mt-0.5">
-                        Host: {status?.databaseHost || "Connecting to DATABASE_URL..."}
+                      <div>
+                        <div className="font-semibold text-sm text-white">
+                          PostgreSQL Database: {status?.databaseConnected ? "Connected" : "Disconnected"}
+                        </div>
+                        <div className="text-xs text-slate-400 font-mono mt-0.5">
+                          Host: {status?.databaseHost || "Connecting to DATABASE_URL..."}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="shrink-0">
-                    {status?.tablesExist ? (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                        <CheckCircle2 className="size-3.5" /> Schema Ready (54 Tables)
-                      </span>
-                    ) : (
+                    <div className="shrink-0 flex items-center gap-2">
                       <Button
+                        type="button"
+                        variant="outline"
                         size="sm"
-                        onClick={handleInitDb}
-                        disabled={actionLoading || !status?.databaseConnected}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium"
+                        onClick={() => setShowDbHelper(!showDbHelper)}
+                        className="border-slate-800 text-slate-300 hover:text-white text-xs gap-1.5"
                       >
-                        {actionLoading ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : null}
-                        Initialize Database Schema
+                        <Terminal className="size-3.5" />
+                        {showDbHelper ? "Hide Vercel Helper" : "Vercel / Database Helper"}
                       </Button>
-                    )}
+                      {status?.tablesExist ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                          <CheckCircle2 className="size-3.5" /> Schema Ready (54 Tables)
+                        </span>
+                      ) : (
+                        <Button
+                          size="sm"
+                          onClick={handleInitDb}
+                          disabled={actionLoading || !status?.databaseConnected}
+                          className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs"
+                        >
+                          {actionLoading ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : null}
+                          Initialize Schema
+                        </Button>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Expandable Vercel / Database Configuration Helper */}
+                  {(showDbHelper || !status?.databaseConnected) && (
+                    <div className="pt-3 border-t border-slate-800/80 space-y-3 bg-slate-900/60 p-3.5 rounded-lg">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h5 className="text-xs font-bold text-white flex items-center gap-1.5">
+                            <Terminal className="size-3.5 text-emerald-400" />
+                            Vercel & Database Quick Setup
+                          </h5>
+                          <p className="text-[11px] text-slate-400">
+                            Paste your PostgreSQL URL (Neon, Supabase, Railway) to test, or copy the ready-to-paste environment block for Vercel.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={handleCopyVercelEnv}
+                          className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs gap-1.5 shrink-0"
+                        >
+                          <Copy className="size-3.5" />
+                          1-Click Copy for Vercel
+                        </Button>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="postgresql://user:pass@ep-cool.neon.tech/neondb?sslmode=require"
+                          value={testDbUrl}
+                          onChange={(e) => setTestDbUrl(e.target.value)}
+                          className="bg-slate-950 border-slate-800 text-white text-xs font-mono"
+                        />
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={handleTestDbConnection}
+                          disabled={testingDb || !testDbUrl.trim()}
+                          className="text-xs shrink-0"
+                        >
+                          {testingDb ? <Loader2 className="size-3.5 animate-spin mr-1" /> : null}
+                          Test URL
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Cloudflare R2 / Storage Health Card */}
