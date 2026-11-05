@@ -25,7 +25,11 @@ import {
   Share2,
   Radio,
   FileCheck,
+  Terminal,
+  Copy,
 } from "lucide-react";
+import { TemplateSelector } from "@/components/template-selector";
+import { TEMPLATE_PRESETS } from "@/lib/template-presets";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,6 +42,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
 
 interface SetupStatus {
   databaseConnected: boolean;
@@ -374,6 +379,7 @@ export default function SetupWizardPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 font-sans selection:bg-emerald-500 selection:text-white">
+      <Toaster richColors position="top-right" />
       {/* Background radial glow */}
       <div className="fixed inset-0 pointer-events-none bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(16,185,129,0.15),rgba(255,255,255,0))]" />
 
@@ -552,7 +558,7 @@ export default function SetupWizardPage() {
                           Cloudflare R2 Object Storage: {status?.storage?.configured ? "Active" : "Unconfigured"}
                         </div>
                         <div className="text-xs text-slate-400 font-mono mt-0.5">
-                          Provider: {status?.storage?.provider || "None"} {status?.storage?.bucketName ? `• Bucket: ${status.storage.bucketName}` : ""}
+                          Provider: {status?.storage?.provider || "None"} {status?.storage?.bucketName ? `• Bucket: ${status?.storage?.bucketName}` : ""}
                         </div>
                       </div>
                     </div>
@@ -562,11 +568,11 @@ export default function SetupWizardPage() {
                     </span>
                   </div>
 
-                  {status?.storage?.missingR2Vars && status.storage.missingR2Vars.length > 0 && (
+                  {Boolean(status?.storage?.missingR2Vars?.length) && (
                     <div className="bg-amber-950/30 border border-amber-800/40 rounded-lg p-3 text-xs text-amber-300 space-y-1">
                       <div className="font-medium">Missing R2 Environment Variables in Vercel:</div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
-                        {status.storage.missingR2Vars.map((v) => (
+                        {status?.storage?.missingR2Vars?.map((v) => (
                           <span key={v} className="bg-amber-900/60 font-mono px-2 py-0.5 rounded text-[11px] border border-amber-700/50">
                             {v}
                           </span>
