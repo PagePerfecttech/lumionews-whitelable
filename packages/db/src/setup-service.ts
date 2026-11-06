@@ -83,7 +83,20 @@ function resolveClient(explicitDbUrl?: string): { client: any; isTemp: boolean }
  */
 export async function getSetupStatus(explicitDbUrl?: string): Promise<SetupStatus> {
   const host = extractDatabaseHost(explicitDbUrl);
-  const { client, isTemp } = resolveClient(explicitDbUrl);
+  let resolved: { client: any; isTemp: boolean };
+  try {
+    resolved = resolveClient(explicitDbUrl);
+  } catch (initErr: any) {
+    return {
+      databaseConnected: false,
+      tablesExist: false,
+      hasAdmin: false,
+      setupComplete: false,
+      databaseHost: host,
+      error: `Database configuration error: ${initErr?.message || "Invalid connection URL"}`,
+    };
+  }
+  const { client, isTemp } = resolved;
   try {
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(

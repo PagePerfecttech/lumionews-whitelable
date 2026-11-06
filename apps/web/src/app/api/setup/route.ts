@@ -12,7 +12,6 @@ import {
   isStorageConfigured,
   uploadBufferToR2,
 } from "@rayalaseema/config";
-import { uploadBuffer } from "@/lib/blob";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +23,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const dbUrlParam = searchParams.get("dbUrl") || undefined;
+    const dbUrlParam = req.nextUrl.searchParams.get("dbUrl")?.trim() || undefined;
     const status = await getSetupStatus(dbUrlParam);
     const r2Config = getR2Config();
     const isR2 = isR2Configured();
@@ -142,6 +140,7 @@ export async function POST(req: NextRequest) {
         const url = await uploadBufferToR2(buffer, ext, mime, "branding");
         return NextResponse.json({ success: true, url, provider: "Cloudflare R2" });
       } else if (isAzureConfigured()) {
+        const { uploadBuffer } = await import("@/lib/blob");
         const url = await uploadBuffer(buffer, ext, mime);
         return NextResponse.json({ success: true, url, provider: "Azure Blob" });
       } else {
