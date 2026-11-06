@@ -37,15 +37,14 @@ export function TemplateSelector({ selectedId, onSelect, dark = true }: Template
             <div
               key={preset.id}
               onClick={() => onSelect(preset.id)}
-              className={`relative rounded-xl p-4 cursor-pointer transition-all border text-left flex flex-col justify-between ${
-                isSelected
+              className={`relative rounded-xl p-4 cursor-pointer transition-all border text-left flex flex-col justify-between ${isSelected
                   ? dark
                     ? "bg-slate-900 border-emerald-500 shadow-lg shadow-emerald-500/10 ring-1 ring-emerald-500"
                     : "bg-white border-emerald-600 shadow-md ring-1 ring-emerald-600"
                   : dark
-                  ? "bg-slate-950/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900/60"
-                  : "bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-white"
-              }`}
+                    ? "bg-slate-950/60 border-slate-800 hover:border-slate-700 hover:bg-slate-900/60"
+                    : "bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-white"
+                }`}
             >
               {/* Header with Icon and Badge */}
               <div>
@@ -61,18 +60,24 @@ export function TemplateSelector({ selectedId, onSelect, dark = true }: Template
                     {getIcon(preset.id)}
                   </div>
 
-                  <span
-                    className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full border ${preset.badgeColor}`}
-                  >
-                    {preset.tag}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    {preset.benchmark && (
+                      <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-800/80 text-emerald-400 border border-emerald-500/20">
+                        {preset.benchmark}
+                      </span>
+                    )}
+                    <span
+                      className={`text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full border ${preset.badgeColor}`}
+                    >
+                      {preset.tag}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between">
                   <h4
-                    className={`font-bold text-sm leading-tight ${
-                      dark ? "text-white" : "text-slate-900"
-                    }`}
+                    className={`font-bold text-sm leading-tight ${dark ? "text-white" : "text-slate-900"
+                      }`}
                   >
                     {preset.name}
                   </h4>
@@ -84,9 +89,8 @@ export function TemplateSelector({ selectedId, onSelect, dark = true }: Template
                 </div>
 
                 <p
-                  className={`text-xs mt-1.5 leading-relaxed line-clamp-3 ${
-                    dark ? "text-slate-400" : "text-slate-600"
-                  }`}
+                  className={`text-xs mt-1.5 leading-relaxed line-clamp-3 ${dark ? "text-slate-400" : "text-slate-600"
+                    }`}
                 >
                   {preset.description}
                 </p>
@@ -169,9 +173,8 @@ export function TemplateSelector({ selectedId, onSelect, dark = true }: Template
                   {preset.features.slice(0, 3).map((feat, idx) => (
                     <li
                       key={idx}
-                      className={`flex items-start gap-1.5 ${
-                        dark ? "text-slate-400" : "text-slate-600"
-                      }`}
+                      className={`flex items-start gap-1.5 ${dark ? "text-slate-400" : "text-slate-600"
+                        }`}
                     >
                       <span className="text-emerald-500 font-bold shrink-0">✓</span>
                       <span className="line-clamp-1">{feat}</span>
@@ -182,9 +185,8 @@ export function TemplateSelector({ selectedId, onSelect, dark = true }: Template
 
               {/* Ideal for tagline */}
               <div
-                className={`mt-3 pt-2 border-t text-[10px] italic ${
-                  dark ? "border-slate-800/80 text-slate-500" : "border-slate-200 text-slate-500"
-                }`}
+                className={`mt-3 pt-2 border-t text-[10px] italic ${dark ? "border-slate-800/80 text-slate-500" : "border-slate-200 text-slate-500"
+                  }`}
               >
                 Best: {preset.idealFor.split("style")[0]}
               </div>

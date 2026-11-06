@@ -319,7 +319,12 @@ export default async function RootLayout({
           {children}
           {!isBackstageRoute && (
             <>
-              <LiveTVPlayer initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"} />
+              {(config as any).live_tv_enabled !== "false" && (
+                <LiveTVPlayer
+                  initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
+                  channelTitle={(config as any).live_tv_title || `${config.site_title || "LumiNews"} Live TV`}
+                />
+              )}
               {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,
                   push-notifications, SW register). DeferredFooterClients
                   holds them until requestIdleCallback fires so their script

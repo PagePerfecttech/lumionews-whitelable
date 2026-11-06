@@ -34,6 +34,15 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     ],
   },
   {
+    title: "Live TV & 24x7 Broadcast",
+    icon: "📺",
+    fields: [
+      { key: "live_tv_enabled", label: "Live TV Enabled (Show in Header & Player)", type: "select", options: ["true", "false"] },
+      { key: "live_tv_youtube_id", label: "YouTube Video ID or Stream URL", type: "text", placeholder: "e.g. 5qap5aO4i9A or https://youtube.com/watch?v=..." },
+      { key: "live_tv_title", label: "Live Stream Display Title", type: "text", placeholder: "ప్రత్యక్ష ప్రసారం | 24x7 Live TV" },
+    ],
+  },
+  {
     title: "Contact Information",
     icon: "📞",
     fields: [

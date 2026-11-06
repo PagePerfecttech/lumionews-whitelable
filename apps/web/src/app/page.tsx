@@ -35,6 +35,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { MastheadAdSlot } from "@/components/masthead-ad-slot";
 import { TemplateRenderer } from "@/components/blocks/template-renderer";
 import { DailyBand } from "@/components/daily-band";
+import { LiveTVBanner } from "@/components/live-tv-banner";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getMenuItems } from "@/lib/menu";
 import { prisma } from "@rayalaseema/db";
@@ -85,6 +86,12 @@ export default async function HomePage() {
             ? `${config.site_title_local} - ${config.site_title || tenant.name}`
             : config.site_title || (tenant.nameLocal ? `${tenant.nameLocal} - ${tenant.name}` : tenant.name)}
         </h1>
+        {config.theme_template === "video_hub" && config.live_tv_enabled !== "false" && (
+          <LiveTVBanner
+            videoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
+            title={(config as any).live_tv_title || `${config.site_title || "LumiNews"} 24×7 Live News`}
+          />
+        )}
         <TemplateRenderer urlPath="/" />
         {/* Render DailyBand for broadsheet & hyperlocal presets */}
         {(!config.theme_template || config.theme_template === "broadsheet" || config.theme_template === "hyperlocal") && (

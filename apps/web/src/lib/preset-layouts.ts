@@ -12,8 +12,8 @@ function makeBlock(type: Block["type"], config: Record<string, any>, idSuffix: s
 export function getPresetHomepageLayout(theme = "broadsheet"): Layout {
   const normalized = theme.toLowerCase().trim();
 
-  // 1. Digital First / Viral Media
-  if (normalized === "digital_first") {
+  // 1. ABP Live Style / Digital-First & Viral Media (telugu.abplive.com)
+  if (normalized === "digital_first" || normalized === "abp" || normalized === "abplive") {
     return {
       version: 1,
       blocks: [
@@ -21,19 +21,22 @@ export function getPresetHomepageLayout(theme = "broadsheet"): Layout {
           districtCount: 8,
           latestCount: 8,
           excludeCategories: ["rasi-phalalu", "weather"],
-        }, "df_af"),
+        }, "abp_af"),
+        makeBlock("WebStories", {
+          count: 8,
+        }, "abp_ws"),
         makeBlock("VideoSection", {
           count: 8,
           featuredOnly: false,
-        }, "df_vs"),
+        }, "abp_vs"),
         makeBlock("CinemaBand", {
           leadCount: 1,
           gridCount: 6,
           reviewsCount: 8,
           includeMovieReviews: true,
-        }, "df_cb"),
+        }, "abp_cb"),
         makeBlock("SectionBand", {
-          brand: "తాజా వార్తలు",
+          brand: "ట్రెండింగ్ న్యూస్",
           brandHref: "/category/politics",
           categorySlug: "politics",
           tabs: [
@@ -45,91 +48,97 @@ export function getPresetHomepageLayout(theme = "broadsheet"): Layout {
           trendingCount: 6,
           showCartoon: false,
           showScores: false,
-        }, "df_sb_pol"),
+        }, "abp_sb_pol"),
         makeBlock("CategoryPair", {
           columns: [
             { title: "క్రీడలు", slug: "sports", leadCount: 1, itemsCount: 4 },
             { title: "బిజినెస్", slug: "business", leadCount: 1, itemsCount: 4 },
           ],
-        }, "df_cp_sports_biz"),
-        makeBlock("WebStories", {
-          count: 8,
-        }, "df_ws"),
+        }, "abp_cp_sports_biz"),
       ],
     };
   }
 
-  // 2. Video Hub / 24x7 Broadcast
-  if (normalized === "video_hub") {
+  // 2. TV9 Style / 24x7 Broadcast & Video First (tv9telugu.com)
+  if (normalized === "video_hub" || normalized === "tv9" || normalized === "tv9telugu") {
     return {
       version: 1,
       blocks: [
         makeBlock("VideoSection", {
           count: 10,
           featuredOnly: false,
-        }, "vh_vs_hero"),
+        }, "tv9_vs_hero"),
         makeBlock("AboveFold", {
           districtCount: 8,
           latestCount: 6,
           excludeCategories: [],
-        }, "vh_af"),
+        }, "tv9_af"),
         makeBlock("CinemaBand", {
           leadCount: 1,
           gridCount: 4,
           reviewsCount: 6,
           includeMovieReviews: true,
-        }, "vh_cb"),
+        }, "tv9_cb"),
         makeBlock("SectionBand", {
-          brand: "ప్రత్యేకం",
-          brandHref: "/category/politics",
-          categorySlug: "politics",
-          tabs: [],
+          brand: "లైవ్ బులెటిన్స్ & క్రైమ్",
+          brandHref: "/category/crime",
+          categorySlug: "crime",
+          tabs: [
+            { label: "క్రైమ్", href: "/category/crime", categorySlug: "crime" },
+            { label: "రాజకీయాలు", href: "/category/politics", categorySlug: "politics" },
+          ],
           leadCount: 1,
           gridCount: 6,
-          trendingCount: 4,
+          trendingCount: 5,
           showCartoon: false,
           showScores: true,
-        }, "vh_sb"),
+        }, "tv9_sb"),
       ],
     };
   }
 
-  // 3. Magazine / Longform
-  if (normalized === "magazine") {
+  // 3. Sakshi Style / State Editions & Multimedia Magazine (sakshi.com)
+  if (normalized === "magazine" || normalized === "sakshi") {
     return {
       version: 1,
       blocks: [
         makeBlock("AboveFold", {
-          districtCount: 6,
+          districtCount: 8,
           latestCount: 6,
           excludeCategories: [],
-        }, "mag_af"),
+        }, "sakshi_af"),
         makeBlock("SectionBand", {
-          brand: "విశ్లేషణ",
-          brandHref: "/category/politics",
-          categorySlug: "politics",
+          brand: "రాష్ట్రీయం & జాతీయం",
+          brandHref: "/category/andhra-pradesh",
+          categorySlug: "andhra-pradesh",
           tabs: [
-            { label: "రాజకీయాలు", href: "/category/politics", categorySlug: "politics" },
+            { label: "ఆంధ్రప్రదేశ్", href: "/category/andhra-pradesh", categorySlug: "andhra-pradesh" },
+            { label: "తెలంగాణ", href: "/category/telangana", categorySlug: "telangana" },
             { label: "జాతీయం", href: "/category/national", categorySlug: "national" },
+            { label: "రాజకీయాలు", href: "/category/politics", categorySlug: "politics" },
           ],
           leadCount: 1,
-          gridCount: 4,
+          gridCount: 6,
           trendingCount: 4,
           showCartoon: true,
           showScores: false,
-        }, "mag_sb"),
+        }, "sakshi_sb_states"),
         makeBlock("CinemaBand", {
           leadCount: 1,
           gridCount: 4,
           reviewsCount: 8,
           includeMovieReviews: true,
-        }, "mag_cb"),
+        }, "sakshi_cb"),
         makeBlock("CategoryPair", {
           columns: [
-            { title: "సాహిత్యం", slug: "devotional", leadCount: 1, itemsCount: 4 },
-            { title: "అంతర్జాతీయం", slug: "national", leadCount: 1, itemsCount: 4 },
+            { title: "ఆదివారం స్పెషల్", slug: "special-coverage", leadCount: 1, itemsCount: 4 },
+            { title: "క్రీడలు", slug: "sports", leadCount: 1, itemsCount: 4 },
           ],
-        }, "mag_cp"),
+        }, "sakshi_cp"),
+        makeBlock("VideoSection", {
+          count: 6,
+          featuredOnly: false,
+        }, "sakshi_vs"),
       ],
     };
   }
@@ -165,7 +174,7 @@ export function getPresetHomepageLayout(theme = "broadsheet"): Layout {
     };
   }
 
-  // Default: Regional Broadsheet
+  // 5. Eenadu Style / Traditional Regional Broadsheet (eenadu.net)
   return {
     version: 1,
     blocks: [

@@ -8,18 +8,38 @@ interface LiveTVPlayerProps {
   channelTitle?: string;
 }
 
+export function extractYouTubeId(urlOrId?: string): string {
+  if (!urlOrId) return "";
+  const cleaned = urlOrId.trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(cleaned)) return cleaned;
+  const shortMatch = cleaned.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+  if (shortMatch) return shortMatch[1];
+  const longMatch = cleaned.match(/[?&]v=([a-zA-Z0-9_-]{11})|\/live\/([a-zA-Z0-9_-]{11})|\/embed\/([a-zA-Z0-9_-]{11})/);
+  if (longMatch) return longMatch[1] || longMatch[2] || longMatch[3];
+  return cleaned;
+}
+
 export function LiveTVPlayer({
-  initialVideoId = "dQw4w9WgXcQ", // Default / configured YouTube ID
+  initialVideoId = "",
   channelTitle = "ప్రత్యక్ష ప్రసారం | 24x7 Live TV",
 }: LiveTVPlayerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [videoId, setVideoId] = useState(initialVideoId);
+  const parsedInitialId = extractYouTubeId(initialVideoId) || "5qap5aO4i9A";
+  const [videoId, setVideoId] = useState(parsedInitialId);
+
+  useEffect(() => {
+    if (initialVideoId) {
+      const extracted = extractYouTubeId(initialVideoId);
+      if (extracted) setVideoId(extracted);
+    }
+  }, [initialVideoId]);
 
   useEffect(() => {
     const handleOpen = (e: CustomEvent<{ videoId?: string }>) => {
       if (e.detail?.videoId) {
-        setVideoId(e.detail.videoId);
+        const extracted = extractYouTubeId(e.detail.videoId);
+        setVideoId(extracted || e.detail.videoId);
       }
       setIsOpen(true);
       setIsMinimized(false);

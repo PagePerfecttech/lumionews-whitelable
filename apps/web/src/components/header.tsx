@@ -413,10 +413,12 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
             )}
           </div>
 
-          {/* Right: 3 stacked icon-tiles, Eenadu masthead style. Latest +
-              Breaking on top row, E-PAPER full-width below. */}
-          <div className="hidden lg:flex flex-col items-end gap-1 shrink-0">
-            <div className="flex gap-1">
+          {/* Right: stacked icon-tiles, Eenadu / TV9 masthead style. */}
+          <div className="hidden lg:flex flex-col items-end gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5">
+              {config.live_tv_enabled !== "false" && (
+                <LiveTVTrigger variant="masthead" />
+              )}
               <Link href="/latest-news-list" className="masthead-tile" aria-label="Latest news">
                 <svg className="size-5" fill="none" stroke="var(--n-700, #374151)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
                 <span className="masthead-tile-label">Latest</span>
@@ -426,16 +428,18 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 <span className="masthead-tile-label">Breaking</span>
               </Link>
             </div>
-            <Link href={EPAPER_URL} className="masthead-tile masthead-tile-epaper" aria-label="E-Paper">
-              <svg className="size-4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2"/></svg>
-              <span className="text-[11px] font-bold tracking-[0.08em]">E-PAPER</span>
-            </Link>
-            <ThemeToggle className="ml-1" />
+            <div className="flex items-center gap-1.5 w-full justify-end">
+              <Link href={EPAPER_URL} className="masthead-tile masthead-tile-epaper flex-1 text-center" aria-label="E-Paper">
+                <svg className="size-4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2"/></svg>
+                <span className="text-[11px] font-bold tracking-[0.08em]">E-PAPER</span>
+              </Link>
+              <ThemeToggle className="ml-1" />
+            </div>
           </div>
 
           {/* Mobile: hamburger */}
           <div className="lg:hidden ml-auto flex items-center gap-1.5">
-            <LiveTVTrigger />
+            {config.live_tv_enabled !== "false" && <LiveTVTrigger />}
             <ThemeToggle />
             <button
               type="button"
@@ -600,7 +604,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
             </div>
 
             {/* Quick Actions - uniform brand-red tints */}
-            <div className="grid grid-cols-4 gap-2 p-3 border-b border-gray-100">
+            <div className={`grid ${config.live_tv_enabled !== "false" ? "grid-cols-5" : "grid-cols-4"} gap-2 p-3 border-b border-gray-100`}>
               <Link href="/" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
                 <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>హోమ్</span>
@@ -617,6 +621,9 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5L12 3z"/></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>రాశులు</span>
               </Link>
+              {config.live_tv_enabled !== "false" && (
+                <LiveTVTrigger variant="drawer" onClickExtra={() => setMobileMenuOpen(false)} />
+              )}
             </div>
 
             {/* Districts - horizontal scroll chips */}
