@@ -15,6 +15,7 @@ import { validateActiveSession } from "@/lib/session-guard";
 import { AdminKycBanner } from "@/components/admin-kyc-banner";
 import { KycSessionRefresher } from "@/components/kyc-session-refresher";
 import { Sidebar } from "@/components/sidebar";
+import { AdminProviders } from "@/components/admin-providers";
 import { canVisit, landingFor, type Role } from "@/lib/roles";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -79,7 +80,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const suppressKycForRole = initialRole === "ADMIN";
 
   return (
-    <>
+    <AdminProviders session={session}>
       {/* Re-reads kycStatus from the DB into the JWT so a user verified by
           an admin sees the gate clear without logging out. Self-gates to
           non-verified non-admins; inert otherwise. */}
@@ -97,6 +98,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </Suspense>
       )}
       {children}
-    </>
+    </AdminProviders>
   );
 }

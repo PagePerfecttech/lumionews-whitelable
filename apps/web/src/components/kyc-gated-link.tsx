@@ -58,7 +58,14 @@ function showBlockedToast(
  */
 export function useKycGate() {
   const router = useRouter();
-  const { data: session } = useSession();
+  let session: any = null;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const res = useSession();
+    session = res?.data;
+  } catch {
+    session = null;
+  }
   const role = (session?.user as any)?.role as string | undefined;
   const kycStatus = (session?.user as any)?.kycStatus as string | undefined;
   const blocked = role !== "ADMIN" && kycStatus !== "VERIFIED";

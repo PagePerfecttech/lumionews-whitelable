@@ -23,7 +23,16 @@ import { useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
 
 export function KycSessionRefresher() {
-  const { data: session, update } = useSession();
+  let session: any = null;
+  let update: any = undefined;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const res = useSession();
+    session = res?.data;
+    update = res?.update;
+  } catch {
+    session = null;
+  }
   const role = (session?.user as { role?: string } | undefined)?.role;
   const kycStatus = (session?.user as { kycStatus?: string } | undefined)?.kycStatus;
   const needsRefresh = !!session && role !== "ADMIN" && kycStatus !== "VERIFIED";

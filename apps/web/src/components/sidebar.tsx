@@ -102,7 +102,14 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
   // useSession() probes on the client. useSession still runs so the nav
   // updates if the role changes mid-session (rare), but the SSR pass
   // doesn't depend on it.
-  const { data: session } = useSession();
+  let session: any = null;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const sessionRes = useSession();
+    session = sessionRes?.data;
+  } catch {
+    session = null;
+  }
   const clientRole = (session?.user as any)?.role as Role | undefined;
   const role = clientRole ?? initialRole;
   const [open, setOpen] = useState(false);
