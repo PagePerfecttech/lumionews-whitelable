@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { GrievanceForm } from "@/components/grievance-form";
 import { getTenantConfig } from "@rayalaseema/config";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
@@ -79,6 +80,8 @@ export default function GrievancePage() {
             <li><strong>Acknowledgment:</strong> The Grievance Officer will acknowledge receipt of the complaint within <strong>24 hours</strong> of receiving the email.</li>
             <li><strong>Disposal:</strong> The grievance will be examined and resolved in accordance with applicable Indian laws and the Press Council of India (PCI) Norms of Journalistic Conduct within <strong>15 days</strong> of receipt.</li>
           </ul>
+
+          <GrievanceForm />
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>
             Related Statutory Policies

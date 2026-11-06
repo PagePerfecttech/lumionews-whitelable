@@ -66,6 +66,7 @@ const contentCommonShape = {
     .or(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/).optional().nullable()),
   tagNames: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
   needsPibApproval: z.boolean().optional(),
+  sendPushNotification: z.boolean().optional(),
   // Multi-category cross-listing. Cap at 10 - anything more is editorial smell.
   additionalCategoryIds: z.array(cuid).max(10).optional(),
 } as const;

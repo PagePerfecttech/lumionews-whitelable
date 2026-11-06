@@ -23,6 +23,7 @@ import { pingWebRevalidate } from "@/lib/revalidate-web";
 import { tagContentLocations } from "@/lib/location-ner-hook";
 import { tagContentEntities } from "@/lib/tag-ner-hook";
 import { injectInternalLinks } from "@/lib/internal-linker";
+import { sendOneSignalPush } from "@/lib/push-service";
 
 // Build the canonical article URL the same way articleHref() does in apps/web.
 // Kept inline here so admin doesn't take a cross-app import.
@@ -485,6 +486,15 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // so their article-list freshens. Failure is non-fatal.
     if (action === "content.publish" && content.type === "ARTICLE" && content.slug) {
       void pingArticlePublish(content.id, content.slug);
+      if (body.sendPushNotification || content.breaking) {
+        const siteUrl = process.env.NEXTAUTH_URL || "https://lumionews.in";
+        void sendOneSignalPush({
+          title: content.title,
+          summary: content.summary,
+          url: `${siteUrl}/telugu-news/${content.slug}`,
+          imageUrl: content.featuredImage,
+        });
+      }
     }
 
     // Spec #4 G2 (#232) - run location NER on publish + write ContentLocation

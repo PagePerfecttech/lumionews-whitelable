@@ -17,6 +17,7 @@ import { buildSlugFromTitle, isPlaceholderSlug, sanitizeSlug } from "@/lib/slug"
 import { canSetStatus, ARTICLE_STATUSES } from "@/lib/permissions";
 import { confirm } from "@/components/confirm-dialog";
 import type { Role } from "@prisma/client";
+import { convertAnuToUnicode } from "@rayalaseema/nlp";
 import { RichEditor, type RichEditorRef } from "@/components/rich-editor";
 import { ImageUpload } from "@/components/image-upload";
 import { VideoUpload } from "@/components/video-upload";
@@ -119,6 +120,14 @@ export default function ContentEditorPage() {
   const [constituencyId, setConstituencyId] = useState("");
   const [locationStateFilter, setLocationStateFilter] = useState<"ALL" | "AP" | "TG" | "NONE">("ALL");
   const [selectedDistrictSlug, setSelectedDistrictSlug] = useState<string>("");
+  const [sendPushNotification, setSendPushNotification] = useState(false);
+  const [legacyModalOpen, setLegacyModalOpen] = useState(false);
+  const [legacyInput, setLegacyInput] = useState("");
+  const [legacyOutput, setLegacyOutput] = useState("");
+  const [translitOpen, setTranslitOpen] = useState(false);
+  const [translitInput, setTranslitInput] = useState("");
+  const [translitOutput, setTranslitOutput] = useState("");
+  const [translitCandidates, setTranslitCandidates] = useState<string[]>([]);
   const [status, setStatus] = useState("DRAFT");
   // Discard-on-leave bookkeeping: was this row an untouched "Untitled"
   // placeholder at load, and is it still un-edited? Refs so the unmount
@@ -446,6 +455,51 @@ export default function ContentEditorPage() {
     setBody(newBody);
     editorRef.current?.setContent(newBody);
     toast.success(`Added dateline: ${cityName}:`);
+  };
+
+  const handleTransliterate = async (rawWord: string) => {
+    setTranslitInput(rawWord);
+    if (!rawWord.trim()) {
+      setTranslitOutput("");
+      setTranslitCandidates([]);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/ai/transliterate?text=${encodeURIComponent(rawWord.trim())}&lang=te`);
+      const data = await res.json();
+      if (data.result) {
+        setTranslitOutput(data.result);
+        setTranslitCandidates(data.candidates || [data.result]);
+      }
+    } catch {
+      // safe fallback
+    }
+  };
+
+  const handleConvertLegacy = () => {
+    if (!legacyInput.trim()) {
+      toast.error("Paste non-Unicode Anu or Shree-Lipi text first");
+      return;
+    }
+    try {
+      const converted = convertAnuToUnicode(legacyInput);
+      setLegacyOutput(converted);
+      toast.success("Converted Anu/Shree-Lipi font text to Unicode Telugu!");
+    } catch (e: any) {
+      toast.error("Conversion failed: " + e.message);
+    }
+  };
+
+  const insertConvertedIntoBody = () => {
+    if (!legacyOutput.trim()) return;
+    const formatted = `<p>${legacyOutput.replace(/\n+/g, "</p><p>")}</p>`;
+    const newBody = body ? `${body}\n${formatted}` : formatted;
+    setBody(newBody);
+    editorRef.current?.setContent(newBody);
+    setLegacyModalOpen(false);
+    setLegacyInput("");
+    setLegacyOutput("");
+    toast.success("Inserted converted text into story body!");
   };
 
   // Breaking-news rewrite. Takes the editor's current Title + Summary and
@@ -803,6 +857,7 @@ export default function ContentEditorPage() {
       status: finalStatus,
       featured,
       breaking,
+      sendPushNotification: finalStatus === "PUBLISHED" ? sendPushNotification : false,
       indexTier,
       language,
       sourceUrl: sourceUrl || null,
@@ -903,7 +958,7 @@ export default function ContentEditorPage() {
         // invalidate the App Router cache so the list re-runs its server
         // fetch and reflects the row's new state (status, slug, etc.).
         setTimeout(() => {
-          router.push("/content");
+          router.push("/admin/content");
           router.refresh();
         }, 500);
       }
@@ -923,7 +978,12 @@ export default function ContentEditorPage() {
 
   const typeMeta = TYPE_META[type] || { label: type, bg: "#eee", fg: "#555" };
   const constituencies = districts.flatMap((d) =>
-    (d.constituencies || []).map((c: any) => ({ ...c, districtName: d.nameEn })));
+    (d.constituencies || []).map((c: any) => ({
+      ...c,
+      districtName: d.nameEn,
+      districtNameLocal: d.name,
+    }))
+  );
 
   // Mirror of the load-time snapshot, computed from live state. Shape MUST
   // match the JSON.stringify in the load useEffect or the dirty check lies.
@@ -978,7 +1038,7 @@ export default function ContentEditorPage() {
               editor picked in the right-rail dropdown - so changing Status
               from SUBMITTED to APPROVED and clicking Update commits the
               transition. Workflow gating still lives on the server. */}
-          <Button variant="outline" onClick={() => router.push("/content")} disabled={saving}>
+          <Button variant="outline" onClick={() => router.push("/admin/content")} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -1339,7 +1399,93 @@ export default function ContentEditorPage() {
             {type === "ARTICLE" && (
               <>
                 <div className="space-y-1.5">
-                  <Label>Body <span className="text-red-500">*</span></Label>
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <Label>Body <span className="text-red-500">*</span></Label>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={translitOpen ? "default" : "outline"}
+                        onClick={() => setTranslitOpen(!translitOpen)}
+                        className="h-7 text-xs gap-1 font-semibold border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100"
+                        title="English phonetic typing converted to Telugu Unicode in real-time"
+                      >
+                        ✍️ తెలుగు టైపింగ్ (Transliteration)
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setLegacyModalOpen(true)}
+                        className="h-7 text-xs gap-1 font-semibold border-amber-200 text-amber-800 bg-amber-50 hover:bg-amber-100"
+                        title="Convert legacy desktop print fonts (Anu Script 7.0 / Shree-Lipi) to Unicode Telugu"
+                      >
+                        🔤 Anu/Shree Font Converter
+                      </Button>
+                    </div>
+                  </div>
+
+                  {translitOpen && (
+                    <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 mb-2 space-y-2">
+                      <div className="flex items-center justify-between text-xs text-indigo-900 font-semibold">
+                        <span>🔤 English Phonetic &rarr; Telugu Unicode:</span>
+                        <span className="text-[11px] text-slate-500 font-normal">Type English (e.g. &apos;namaskaram&apos;, &apos;andhra pradesh&apos;) then select chip or insert</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <Input
+                          placeholder="Type English phonetically (e.g., 'mukhyamantri', 'hyderabad')..."
+                          value={translitInput}
+                          onChange={(e) => handleTransliterate(e.target.value)}
+                          className="h-9 bg-white text-sm"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!translitOutput}
+                          onClick={() => {
+                            if (!translitOutput) return;
+                            const formatted = `<p>${translitOutput}</p>`;
+                            const newBody = body ? `${body}\n${formatted}` : formatted;
+                            setBody(newBody);
+                            editorRef.current?.setContent(newBody);
+                            setTranslitInput("");
+                            setTranslitOutput("");
+                            setTranslitCandidates([]);
+                            toast.success("Inserted into body!");
+                          }}
+                          className="h-9 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 whitespace-nowrap"
+                        >
+                          Insert into Body &darr;
+                        </Button>
+                      </div>
+                      {translitCandidates.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="text-[11px] text-indigo-800 font-medium">Suggestions:</span>
+                          {translitCandidates.map((cand, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                setTranslitOutput(cand);
+                                const formatted = `<p>${cand}</p>`;
+                                const newBody = body ? `${body}\n${formatted}` : formatted;
+                                setBody(newBody);
+                                editorRef.current?.setContent(newBody);
+                                setTranslitInput("");
+                                setTranslitOutput("");
+                                setTranslitCandidates([]);
+                                toast.success(`Inserted "${cand}"!`);
+                              }}
+                              className="px-2 py-0.5 text-xs bg-white border border-indigo-300 rounded shadow-sm text-indigo-900 font-medium hover:bg-indigo-100 transition-colors"
+                            >
+                              {cand}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div
                     ref={bodyRef}
                     tabIndex={-1}
@@ -1463,6 +1609,17 @@ export default function ContentEditorPage() {
                 />
                 <Label htmlFor="breaking-flag" className="cursor-pointer text-sm font-medium">
                   ⚡ Breaking <span className="text-xs text-muted-foreground">(ticker, 24h)</span>
+                </Label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="push-flag"
+                  checked={sendPushNotification}
+                  onCheckedChange={(v) => setSendPushNotification(v === true)}
+                />
+                <Label htmlFor="push-flag" className="cursor-pointer text-sm font-medium">
+                  🔔 Web Push Notification <span className="text-xs text-muted-foreground">(OneSignal to subscribers)</span>
                 </Label>
               </div>
 
@@ -1815,6 +1972,88 @@ export default function ContentEditorPage() {
             setCropSrc(null);
           }}
         />
+      )}
+
+      {legacyModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="w-full max-w-xl rounded-xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Anu Script / Shree-Lipi &rarr; Telugu Unicode Converter</h3>
+                <p className="text-xs text-slate-500">Paste legacy print desktop font text to convert into standard Unicode Telugu</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLegacyModalOpen(false)}
+                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <Label className="text-xs font-semibold text-slate-700">Non-Unicode Legacy Text (Anu Script 7.0 / Shree-Lipi):</Label>
+                <Textarea
+                  rows={4}
+                  value={legacyInput}
+                  onChange={(e) => setLegacyInput(e.target.value)}
+                  placeholder="Paste Anu or Shree font text here..."
+                  className="font-mono text-xs mt-1"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { setLegacyInput(""); setLegacyOutput(""); }}
+                  className="text-xs"
+                >
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleConvertLegacy}
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                >
+                  Convert to Unicode &rarr;
+                </Button>
+              </div>
+
+              {legacyOutput && (
+                <div>
+                  <Label className="text-xs font-semibold text-emerald-800">Standard Telugu Unicode Preview:</Label>
+                  <div className="mt-1 max-h-36 overflow-y-auto rounded-md border border-emerald-200 bg-emerald-50/50 p-2.5 text-sm text-slate-900 whitespace-pre-wrap">
+                    {legacyOutput}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setLegacyModalOpen(false)}
+              >
+                Close
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!legacyOutput}
+                onClick={insertConvertedIntoBody}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
+              >
+                Insert into Story Body &darr;
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

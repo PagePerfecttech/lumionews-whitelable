@@ -152,7 +152,13 @@ export * from "./youtube-description";
 export * from "./index-tier";
 export * from "./press-card";
 export * from "./setup-service";
-export * from "./epaper-seed";
+export {
+  type BlockType as EpaperBlockType,
+  type Block as EpaperBlock,
+  type TemplateSpec as EpaperTemplateSpec,
+  buildDefaultEpaperTemplates,
+  seedEpaperTemplates,
+} from "./epaper-seed";
 export default prisma;
 
 

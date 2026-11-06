@@ -61,9 +61,9 @@ const PTI_CATEGORIES = [
 type Provider = "newsdata" | "googlenews" | "pti";
 
 const PROVIDERS: { value: Provider; label: string; note: string }[] = [
-  { value: "newsdata", label: "NewsData.io", note: "API key - Telugu + English, image URLs included" },
-  { value: "googlenews", label: "Google News RSS", note: "No key - wider sources, no image URLs (use image search after import)" },
-  { value: "pti", label: "PTI Wire", note: "Centercode - PTI editorial feed (English wire copy, last 24h, no images, q filters post-fetch)" },
+  { value: "googlenews", label: "Google News RSS", note: "No key required · Free · Instant Telugu & English news" },
+  { value: "newsdata", label: "NewsData.io", note: "API key required · Full article image URLs included" },
+  { value: "pti", label: "PTI Wire", note: "Centercode required · Official PTI editorial wire" },
 ];
 
 export default function NewsFeedPage() {
@@ -157,7 +157,7 @@ export default function NewsFeedPage() {
     setAutoImporting(false);
   }, [ptiCategory, autoImporting]);
 
-  useEffect(() => { fetchNews("Andhra Pradesh OR Telangana OR Hyderabad", "newsdata"); }, []);
+  useEffect(() => { fetchNews("Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati OR Telugu", "googlenews"); }, []);
 
   // PTI category dropdown changes refetch immediately - no submit
   // needed. Skipped on first render and on non-PTI providers.
