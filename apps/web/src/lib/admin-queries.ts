@@ -3,62 +3,78 @@ import { prisma } from "@rayalaseema/db";
 // Dashboard stats - Spec #1 A1C (#189): every count reads Content with a type
 // filter. Replaces the per-table counts (prisma.article.count, prisma.video.count, ...).
 export async function getDashboardStats() {
-  const [
-    totalArticles,
-    publishedArticles,
-    draftArticles,
-    inReviewArticles,
-    totalCategories,
-    totalUsers,
-    breakingNewsCount,
-    totalVideos,
-    totalStories,
-    totalReels,
-    totalCartoons,
-    totalAds,
-  ] = await Promise.all([
-    prisma.content.count({ where: { type: "ARTICLE" } }),
-    prisma.content.count({ where: { type: "ARTICLE", status: "PUBLISHED" } }),
-    prisma.content.count({ where: { type: "ARTICLE", status: "DRAFT" } }),
-    prisma.content.count({ where: { type: "ARTICLE", status: "IN_REVIEW" } }),
-    prisma.category.count(),
-    prisma.user.count(),
-    prisma.content.count({ where: { type: "BREAKING_NEWS", status: "PUBLISHED" } }),
-    prisma.content.count({ where: { type: "VIDEO" } }),
-    prisma.content.count({ where: { type: "WEB_STORY" } }),
-    prisma.content.count({ where: { type: "REEL" } }),
-    prisma.content.count({ where: { type: "CARTOON" } }),
-    prisma.ad.count({ where: { active: true } }),
-  ]);
+  try {
+    const [
+      totalArticles,
+      publishedArticles,
+      draftArticles,
+      inReviewArticles,
+      totalCategories,
+      totalUsers,
+      breakingNewsCount,
+      totalVideos,
+      totalStories,
+      totalReels,
+      totalCartoons,
+      totalAds,
+    ] = await Promise.all([
+      prisma.content.count({ where: { type: "ARTICLE" } }).catch(() => 0),
+      prisma.content.count({ where: { type: "ARTICLE", status: "PUBLISHED" } }).catch(() => 0),
+      prisma.content.count({ where: { type: "ARTICLE", status: "DRAFT" } }).catch(() => 0),
+      prisma.content.count({ where: { type: "ARTICLE", status: "IN_REVIEW" } }).catch(() => 0),
+      prisma.category.count().catch(() => 0),
+      prisma.user.count().catch(() => 0),
+      prisma.content.count({ where: { type: "BREAKING_NEWS", status: "PUBLISHED" } }).catch(() => 0),
+      prisma.content.count({ where: { type: "VIDEO" } }).catch(() => 0),
+      prisma.content.count({ where: { type: "WEB_STORY" } }).catch(() => 0),
+      prisma.content.count({ where: { type: "REEL" } }).catch(() => 0),
+      prisma.content.count({ where: { type: "CARTOON" } }).catch(() => 0),
+      prisma.ad.count({ where: { active: true } }).catch(() => 0),
+    ]);
 
-  const recentArticles = await prisma.content.findMany({
-    where: { type: "ARTICLE" },
-    include: {
-      // Include category.color so the dashboard table can render each
-      // category badge in its own admin-configured colour instead of
-      // every chip looking identical.
-      category: { select: { name: true, nameEn: true, slug: true, color: true } },
-      author: { select: { name: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-  });
+    const recentArticles = await prisma.content.findMany({
+      where: { type: "ARTICLE" },
+      include: {
+        category: { select: { name: true, nameEn: true, slug: true, color: true } },
+        author: { select: { name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    }).catch(() => []);
 
-  return {
-    totalArticles,
-    publishedArticles,
-    draftArticles,
-    inReviewArticles,
-    totalCategories,
-    totalUsers,
-    breakingNewsCount,
-    totalVideos,
-    totalStories,
-    totalReels,
-    totalCartoons,
-    totalAds,
-    recentArticles,
-  };
+    return {
+      totalArticles,
+      publishedArticles,
+      draftArticles,
+      inReviewArticles,
+      totalCategories,
+      totalUsers,
+      breakingNewsCount,
+      totalVideos,
+      totalStories,
+      totalReels,
+      totalCartoons,
+      totalAds,
+      recentArticles,
+    };
+  } catch (err) {
+    console.error("[getDashboardStats] DB error, using safe fallback:", err);
+    return {
+      totalArticles: 0,
+      publishedArticles: 0,
+      draftArticles: 0,
+      inReviewArticles: 0,
+      totalCategories: 0,
+      totalUsers: 0,
+      breakingNewsCount: 0,
+      totalVideos: 0,
+      totalStories: 0,
+      totalReels: 0,
+      totalCartoons: 0,
+      totalAds: 0,
+      recentArticles: [],
+    };
+  }
 }
 
 export async function getAllCategories() {

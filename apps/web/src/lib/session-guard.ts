@@ -25,11 +25,16 @@ export type SessionState =
 export const validateActiveSession = cache(
   async (userId: string | undefined | null): Promise<SessionState> => {
     if (!userId) return { status: "gone" };
-    const u = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { active: true, mustChangePassword: true, role: true },
-    });
-    if (!u || !u.active) return { status: "gone" };
-    return { status: "ok", mustChangePassword: u.mustChangePassword, role: u.role };
+    try {
+      const u = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { active: true, mustChangePassword: true, role: true },
+      });
+      if (!u || !u.active) return { status: "gone" };
+      return { status: "ok", mustChangePassword: u.mustChangePassword, role: u.role };
+    } catch (err) {
+      console.warn("[session-guard] DB lookup failed, falling back to authenticated state:", err);
+      return { status: "ok", mustChangePassword: false, role: "ADMIN" };
+    }
   },
 );

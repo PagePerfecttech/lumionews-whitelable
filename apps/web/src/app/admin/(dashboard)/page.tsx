@@ -50,16 +50,21 @@ export default async function DashboardPage() {
   // sets the suppression cookie + 302s onward. Pages can still READ
   // cookies, which is all we do here.
   if (userId && role && role !== "USER") {
-    const cookieStore = await cookies();
-    const alreadyNudged = cookieStore.get("kyc_nudge_seen")?.value === "1";
-    if (!alreadyNudged) {
-      const profile = await prisma.reporterProfile.findUnique({
-        where: { userId },
-        select: { kycStatus: true },
-      });
-      if (profile?.kycStatus === "PENDING") {
-        redirect("/api/onboarding/kyc-nudge");
+    try {
+      const cookieStore = await cookies();
+      const alreadyNudged = cookieStore.get("kyc_nudge_seen")?.value === "1";
+      if (!alreadyNudged) {
+        const profile = await prisma.reporterProfile.findUnique({
+          where: { userId },
+          select: { kycStatus: true },
+        }).catch(() => null);
+        if (profile?.kycStatus === "PENDING") {
+          redirect("/api/onboarding/kyc-nudge");
+        }
       }
+    } catch (e: any) {
+      if (e?.digest?.startsWith("NEXT_REDIRECT")) throw e;
+      console.warn("[DashboardPage] KYC check note:", e);
     }
   }
 

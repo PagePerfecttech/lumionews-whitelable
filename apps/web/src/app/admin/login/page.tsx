@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { signIn } from "next-auth/react";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -17,7 +17,7 @@ import {
   CardTitle,
   CardFooter,
 } from "@/components/ui/card";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip";
 import { Eye, EyeOff, ShieldCheck, Pencil, ClipboardCheck, Newspaper } from "lucide-react";
 import { getTenantConfig } from "@rayalaseema/config";
 
@@ -64,6 +64,30 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
+
+  // Check if system setup has already been completed. Once setup is done,
+  // the setup wizard link is completely hidden from the login screen.
+  const [setupDone, setSetupDone] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/setup")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data?.success && (data.status?.setupComplete || data.status?.hasAdmin)) {
+          setSetupDone(true);
+        } else {
+          setSetupDone(false);
+        }
+      })
+      .catch(() => {
+        if (active) setSetupDone(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Clearing a field's error as soon as the user starts editing keeps the
   // form from feeling "stuck" after a failed validation.
@@ -238,44 +262,48 @@ export default function LoginPage() {
                 <p className="text-[11px] text-muted-foreground text-center mb-2 uppercase tracking-wide">
                   Quick demo login
                 </p>
-                <div className="grid grid-cols-4 gap-2">
-                  {DEMO_ROLES.map((role) => {
-                    const { Icon } = role;
-                    return (
-                      <Tooltip key={role.key}>
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            disabled={loading}
-                            onClick={() => handleDemoLogin(role)}
-                            className="group flex flex-col items-center justify-center gap-1 rounded-lg border bg-card px-2 py-3 text-xs font-medium transition-colors hover:border-foreground/40 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            <Icon className="size-4" style={{ color: role.accent }} />
-                            <span className="leading-tight">{role.label}</span>
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <div className="font-mono text-[11px] leading-snug">
-                            <div>{role.email}</div>
-                            <div className="opacity-70">{role.password}</div>
-                          </div>
-                        </TooltipContent>
-                      </Tooltip>
-                    );
-                  })}
-                </div>
+                <TooltipProvider>
+                  <div className="grid grid-cols-4 gap-2">
+                    {DEMO_ROLES.map((role) => {
+                      const { Icon } = role;
+                      return (
+                        <Tooltip key={role.key}>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => handleDemoLogin(role)}
+                              className="group flex flex-col items-center justify-center gap-1 rounded-lg border bg-card px-2 py-3 text-xs font-medium transition-colors hover:border-foreground/40 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              <Icon className="size-4" style={{ color: role.accent }} />
+                              <span className="leading-tight">{role.label}</span>
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <div className="font-mono text-[11px] leading-snug">
+                              <div>{role.email}</div>
+                              <div className="opacity-70">{role.password}</div>
+                            </div>
+                          </TooltipContent>
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
+                </TooltipProvider>
               </div>
             )}
           </form>
         </CardContent>
-          <CardFooter className="flex justify-center border-t py-3.5 bg-muted/20 rounded-b-xl">
-            <Link
-              href="/admin/setup"
-              className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
-            >
-              First time deploying? Run 1-Click Setup Wizard &rarr;
-            </Link>
-          </CardFooter>
+          {setupDone === false && (
+            <CardFooter className="flex justify-center border-t py-3.5 bg-muted/20 rounded-b-xl">
+              <Link
+                href="/admin/setup"
+                className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
+              >
+                First time deploying? Run 1-Click Setup Wizard &rarr;
+              </Link>
+            </CardFooter>
+          )}
         </Card>
       </div>
     </div>
