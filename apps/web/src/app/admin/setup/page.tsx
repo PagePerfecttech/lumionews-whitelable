@@ -106,6 +106,10 @@ export default function SetupWizardPage() {
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
   const [showManualUrl, setShowManualUrl] = useState<boolean>(false);
+  const faviconInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingFavicon, setUploadingFavicon] = useState<boolean>(false);
+  const [showManualFaviconUrl, setShowManualFaviconUrl] = useState<boolean>(false);
+  const [faviconUrl, setFaviconUrl] = useState<string>("");
 
   // Database Connection State
   const [testDbUrl, setTestDbUrl] = useState<string>("");
@@ -331,6 +335,46 @@ export default function SetupWizardPage() {
     }
   }
 
+  async function handleFaviconUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/") && !file.name.endsWith(".ico")) {
+      toast.error("Invalid file format", { description: "Please upload an icon or image file (.ico, .png, .svg, .webp)." });
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("File too large", { description: "Maximum allowed favicon file size is 2MB." });
+      return;
+    }
+
+    setUploadingFavicon(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/setup", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await parseJsonResponse(res);
+      if (data.success && data.url) {
+        setFaviconUrl(data.url);
+        toast.success("Favicon uploaded successfully", {
+          description: `Uploaded to ${data.provider || "Storage"}${data.notice ? ` (${data.notice})` : ""}`,
+        });
+      } else {
+        toast.error("Failed to upload favicon", { description: data.error || "Upload failed" });
+      }
+    } catch (err: any) {
+      toast.error("Error uploading favicon", { description: err.message });
+    } finally {
+      setUploadingFavicon(false);
+    }
+  }
+
   async function handleCompleteSetup() {
     if (!adminName.trim()) {
       toast.error("Admin Name required", { description: "Please enter administrator full name." });
@@ -376,6 +420,7 @@ export default function SetupWizardPage() {
             siteDescription: siteDescription.trim() || undefined,
             brandColor,
             logoUrl: logoUrl.trim() || undefined,
+            faviconUrl: faviconUrl.trim() || undefined,
             themeTemplate,
             publisherLegalName: publisherLegalName.trim() || undefined,
             contactEmail: contactEmail.trim() || adminEmail.trim(),
@@ -1026,6 +1071,83 @@ export default function SetupWizardPage() {
                           setLogoUrl("");
                           setLogoStorageProvider("");
                         }}
+                        className="text-red-400 hover:text-red-300"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Direct Favicon Upload Zone */}
+                <div className="space-y-2 pt-1 border-t border-slate-800/60">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label className="text-slate-300 text-xs font-medium">Favicon / Browser Tab Icon</Label>
+                      <span className="text-[11px] text-slate-500 ml-2">(Displayed in browser tabs and bookmarks)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowManualFaviconUrl(!showManualFaviconUrl)}
+                      className="text-xs text-emerald-400 hover:text-emerald-300 underline"
+                    >
+                      {showManualFaviconUrl ? "Upload File instead" : "Enter Favicon URL manually"}
+                    </button>
+                  </div>
+
+                  {!showManualFaviconUrl ? (
+                    <div
+                      onClick={() => faviconInputRef.current?.click()}
+                      className="border-2 border-dashed border-slate-800 hover:border-emerald-500/50 bg-slate-950/40 hover:bg-slate-950/80 rounded-xl p-4 text-center cursor-pointer transition-all flex flex-col items-center justify-center gap-2 group"
+                    >
+                      <input
+                        ref={faviconInputRef}
+                        type="file"
+                        accept="image/x-icon,image/vnd.microsoft.icon,image/png,image/svg+xml,image/webp,.ico"
+                        onChange={handleFaviconUpload}
+                        className="hidden"
+                      />
+                      <div className="p-2.5 rounded-full bg-slate-900 group-hover:bg-emerald-500/20 text-slate-400 group-hover:text-emerald-400 transition-colors">
+                        {uploadingFavicon ? (
+                          <Loader2 className="size-5 animate-spin" />
+                        ) : (
+                          <UploadCloud className="size-5" />
+                        )}
+                      </div>
+                      <div className="text-xs font-medium text-slate-300">
+                        {uploadingFavicon ? "Uploading favicon..." : "Click or drag & drop to upload publication favicon (.ico, .png, .svg)"}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        32×32 or 64×64 square icon recommended.
+                      </div>
+                    </div>
+                  ) : (
+                    <Input
+                      value={faviconUrl}
+                      onChange={(e) => setFaviconUrl(e.target.value)}
+                      placeholder="https://your-domain.com/favicon.ico"
+                      className="bg-slate-950 border-slate-800 text-white text-xs"
+                    />
+                  )}
+
+                  {/* Favicon Preview */}
+                  {faviconUrl && (
+                    <div className="p-3 rounded-xl border border-slate-800 bg-slate-950/80 flex items-center justify-between gap-4 mt-2">
+                      <div className="flex items-center gap-4">
+                        <div className="size-10 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-center p-1.5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={faviconUrl} alt="Favicon Preview" className="size-6 object-contain" />
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          <span className="text-white font-medium">Favicon Ready</span>
+                          <div className="text-[11px] text-slate-500">Rendered in browser tabs</div>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setFaviconUrl("")}
                         className="text-red-400 hover:text-red-300"
                       >
                         <Trash2 className="size-4" />

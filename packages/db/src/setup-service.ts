@@ -26,6 +26,7 @@ export interface SetupParams {
   siteDescription?: string;
   brandColor?: string;
   logoUrl?: string;
+  faviconUrl?: string;
   themeTemplate?: string;
 
   // Contact & Organization
@@ -328,11 +329,30 @@ export async function seedInitialMetadata(explicitDbUrl?: string) {
     ];
 
     for (const d of districts) {
-      await client.district.upsert({
+      const dist = await client.district.upsert({
         where: { slug: d.slug },
         update: { name: d.name, nameEn: d.nameEn },
         create: { name: d.name, nameEn: d.nameEn, slug: d.slug },
       });
+
+      // Ensure every district across AP & Telangana has at least one primary constituency for news assignment
+      const existingCount = await client.constituency.count({
+        where: { districtId: dist.id },
+      });
+      if (existingCount === 0) {
+        const constSlug = `${d.slug}-district`;
+        await client.constituency.upsert({
+          where: { slug: constSlug },
+          update: { name: d.name, nameEn: `${d.nameEn} (District)`, districtId: dist.id },
+          create: {
+            name: d.name,
+            nameEn: `${d.nameEn} (District)`,
+            slug: constSlug,
+            districtId: dist.id,
+            active: true,
+          },
+        });
+      }
     }
 
     const defaultHeaderItems = [
@@ -416,6 +436,7 @@ export async function completeSetup(params: SetupParams, explicitDbUrl?: string)
       { key: "site_description", value: params.siteDescription?.trim() || "", description: "Site meta description" },
       { key: "brand_color", value: brandColor, description: "Primary brand color" },
       { key: "logo_url", value: logoUrl, description: "Publication logo URL" },
+      { key: "favicon_url", value: params.faviconUrl?.trim() || "", description: "Publication favicon URL" },
       { key: "theme_template", value: themeTemplate, description: "Active newsroom template preset" },
       { key: "publisher_legal_name", value: params.publisherLegalName?.trim() || "", description: "Publisher legal entity name" },
       { key: "publisher_brand_name", value: siteTitle, description: "Publication brand name" },

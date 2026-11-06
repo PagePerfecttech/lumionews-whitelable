@@ -292,21 +292,46 @@ export async function GET(req: NextRequest) {
     }
 
     // Default: NewsData.io
-    if (!NEWSDATA_API_KEY) return NextResponse.json({ error: "NEWSDATA_API_KEY not configured" }, { status: 503 });
+    if (!NEWSDATA_API_KEY) {
+      return NextResponse.json({
+        error: "NEWSDATA_API_KEY not configured. Switch to Google News RSS (no API key needed) to browse Telugu news instantly.",
+        articles: [],
+        needsKey: true,
+        provider: "newsdata",
+      });
+    }
     const category = searchParams.get("category") || "";
     const sizeStr = Math.min(size, 10).toString();
     let url = `https://newsdata.io/api/1/latest?apikey=${NEWSDATA_API_KEY}&q=${encodeURIComponent(query)}&language=${language}&size=${sizeStr}`;
     if (category) url += `&category=${category}`;
-    const res = await fetch(url);
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    } catch (netErr: any) {
+      return NextResponse.json({
+        error: `NewsData network timeout/error: ${netErr?.message || "Failed to reach NewsData"}. You can switch to Google News RSS (no API key needed).`,
+        articles: [],
+        provider: "newsdata",
+      });
+    }
     const rawText = await res.text();
     let data: any = {};
     try {
       data = JSON.parse(rawText);
     } catch {
-      return NextResponse.json({ error: "NewsData API returned non-JSON response" }, { status: 502 });
+      return NextResponse.json({
+        error: "NewsData API returned non-JSON response. Please try Google News RSS.",
+        articles: [],
+        provider: "newsdata",
+      });
     }
     if (data.status !== "success") {
-      return NextResponse.json({ error: "NewsData API error", details: data }, { status: 502 });
+      return NextResponse.json({
+        error: `NewsData API: ${data.results?.message || data.message || "Quota exceeded or invalid key"}. Switch to Google News RSS for instant coverage.`,
+        articles: [],
+        details: data,
+        provider: "newsdata",
+      });
     }
     const articles = (data.results || []).map((r: any) => ({
       externalId: r.article_id,
@@ -323,7 +348,10 @@ export async function GET(req: NextRequest) {
     }));
     return NextResponse.json({ total: data.totalResults, articles, nextPage: data.nextPage, provider: "newsdata" });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({
+      error: `News feed service notice: ${error.message || "Temporary error"}. Try Google News RSS.`,
+      articles: [],
+    });
   }
 }
 

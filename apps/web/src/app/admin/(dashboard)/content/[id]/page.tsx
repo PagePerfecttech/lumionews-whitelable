@@ -850,7 +850,7 @@ export default function ContentEditorPage() {
         // invalidate the App Router cache so the list re-runs its server
         // fetch and reflects the row's new state (status, slug, etc.).
         setTimeout(() => {
-          router.push("/content");
+          router.push("/admin/content");
           router.refresh();
         }, 500);
       }
@@ -870,7 +870,12 @@ export default function ContentEditorPage() {
 
   const typeMeta = TYPE_META[type] || { label: type, bg: "#eee", fg: "#555" };
   const constituencies = districts.flatMap((d) =>
-    (d.constituencies || []).map((c: any) => ({ ...c, districtName: d.nameEn })));
+    (d.constituencies || []).map((c: any) => ({
+      ...c,
+      districtName: d.nameEn,
+      districtNameLocal: d.name,
+    }))
+  );
 
   // Mirror of the load-time snapshot, computed from live state. Shape MUST
   // match the JSON.stringify in the load useEffect or the dirty check lies.
@@ -925,7 +930,7 @@ export default function ContentEditorPage() {
               editor picked in the right-rail dropdown - so changing Status
               from SUBMITTED to APPROVED and clicking Update commits the
               transition. Workflow gating still lives on the server. */}
-          <Button variant="outline" onClick={() => router.push("/content")} disabled={saving}>
+          <Button variant="outline" onClick={() => router.push("/admin/content")} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -1531,17 +1536,17 @@ export default function ContentEditorPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="constituency-select">Constituency</Label>
+                <Label htmlFor="constituency-select">Location (District / Constituency)</Label>
                 <SearchableSelect
                   id="constituency-select"
                   value={constituencyId}
                   onValueChange={setConstituencyId}
-                  emptyLabel="None"
-                  searchPlaceholder="Search constituencies or districts…"
+                  emptyLabel="None (General / State / National)"
+                  searchPlaceholder="Search district or constituency (e.g. Hyderabad, Tirupati, గుంటూరు)…"
                   options={constituencies.map((c: any) => ({
                     value: c.id,
-                    label: c.nameEn,
-                    sublabel: `(${c.districtName})`,
+                    label: c.nameEn === c.name ? c.nameEn : `${c.nameEn} · ${c.name}`,
+                    sublabel: c.districtName ? `(${c.districtName})` : undefined,
                   }))}
                 />
               </div>

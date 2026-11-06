@@ -216,10 +216,15 @@ export default async function RootLayout({
   const brandColor = config.brand_color || tenant.theme.brandColor || "#C41E3A";
   const brandDark = config.brand_color_dark || "#1E40AF";
   const brandSoft = `${brandColor}18`;
+  const faviconUrl = (config as any)?.favicon_url || tenant.assets?.faviconUrl || "/favicon.ico";
 
   return (
     <html lang="te" className={cn("font-sans", geist.variable, notoTelugu.variable, anekTelugu.variable)} suppressHydrationWarning>
       <head>
+        {/* Dynamic Favicon */}
+        <link rel="icon" href={faviconUrl} sizes="any" />
+        <link rel="apple-touch-icon" href={faviconUrl} />
+
         {/* Dynamic White-Label Brand Color Tokens */}
         <style
           id="tenant-brand-tokens"

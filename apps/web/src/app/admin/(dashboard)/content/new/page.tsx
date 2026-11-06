@@ -61,7 +61,7 @@ export default function NewContentPage() {
     // This stops abandoned "Untitled" placeholder drafts from piling up.
     // KYC is enforced server-side on that first save (and the entry link is
     // already KYC-gated), so no eager check is needed here.
-    router.push(`/content/_create?type=${chosenType}`);
+    router.push(`/admin/content/_create?type=${chosenType}`);
   };
 
   return (
@@ -70,7 +70,7 @@ export default function NewContentPage() {
         <div style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 32px 64px" }}>
           {/* Back link */}
           <Link
-            href="/content"
+            href="/admin/content"
             style={{
               display: "inline-flex",
               alignItems: "center",

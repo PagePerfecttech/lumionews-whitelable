@@ -20,7 +20,8 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
       { key: "site_title", label: "Site Title", type: "text", placeholder: "రాయలసీమ న్యూస్" },
       { key: "site_description", label: "Site Description", type: "text", placeholder: "రాయలసీమ ప్రాంతం నుండి తాజా వార్తలు" },
       { key: "brand_color", label: "Brand Color", type: "color" },
-      { key: "logo_url", label: "Logo URL", type: "text", placeholder: "https://..." },
+      { key: "logo_url", label: "Publication Logo URL", type: "text", placeholder: "https://..." },
+      { key: "favicon_url", label: "Favicon URL (Browser Tab Icon)", type: "text", placeholder: "https://... or .ico" },
     ],
   },
   {
@@ -233,6 +234,69 @@ export default function SettingsPage() {
                         placeholder={f.placeholder || ""}
                         style={{ width: "100%", border: "1px solid #e5e7eb", borderRadius: 8, padding: "8px 12px", fontSize: 13, outline: "none", boxSizing: "border-box", fontFamily: "monospace" }}
                       />
+                    ) : f.key === "logo_url" || f.key === "favicon_url" ? (
+                      <div>
+                        <div style={{ display: "flex", gap: 8 }}>
+                          <input
+                            type="text"
+                            value={settings[f.key] || ""}
+                            onChange={(e) => update(f.key, e.target.value)}
+                            placeholder={f.placeholder || ""}
+                            style={{ flex: 1, border: "1px solid #e5e7eb", borderRadius: 8, padding: "8px 12px", fontSize: 13, outline: "none", boxSizing: "border-box" }}
+                          />
+                          <label
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              padding: "0 14px",
+                              background: "#f3f4f6",
+                              border: "1px solid #d1d5db",
+                              borderRadius: 8,
+                              fontSize: 12,
+                              fontWeight: 600,
+                              cursor: "pointer",
+                              color: "#374151",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            <span>Upload</span>
+                            <input
+                              type="file"
+                              accept={f.key === "favicon_url" ? ".ico,image/png,image/svg+xml,image/webp,image/x-icon" : "image/*"}
+                              style={{ display: "none" }}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const formData = new FormData();
+                                formData.append("file", file);
+                                try {
+                                  const res = await fetch("/api/setup", { method: "POST", body: formData });
+                                  const d = await res.json();
+                                  if (d.success && d.url) {
+                                    update(f.key, d.url);
+                                  } else {
+                                    alert(d.error || "Upload failed");
+                                  }
+                                } catch (err: any) {
+                                  alert("Upload failed: " + err.message);
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {settings[f.key] && (
+                          <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 8 }}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={settings[f.key]}
+                              alt="Preview"
+                              style={{ maxHeight: 28, maxWidth: 64, objectFit: "contain", borderRadius: 4, background: "#f8fafc", border: "1px solid #e2e8f0", padding: 2 }}
+                            />
+                            <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 500 }}>Ready</span>
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <input
                         type={f.type === "number" ? "number" : "text"}
