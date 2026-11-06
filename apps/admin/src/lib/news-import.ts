@@ -10,8 +10,6 @@
 
 import { prisma, deriveIndexTier } from "@rayalaseema/db";
 import { buildSlugFromTitle, uniqueSlug } from "./slug";
-import { uploadImageFromUrlWithMeta } from "./blob";
-import { queueMirror } from "./sharepoint";
 import { runPipeline } from "./ai/pipeline";
 import { AIContentFilterError } from "./ai/client";
 
@@ -106,7 +104,16 @@ export async function importOneArticle(
   }
   const slug = generateSlug(article.title, existingSlugs);
   // Skip tiny thumbnails as the hero - they look blurry shown large.
-  const heroImg = article.image_url ? await uploadImageFromUrlWithMeta(article.image_url) : null;
+  let heroImg: { url: string; width: number; height: number } | null = null;
+  if (article.image_url) {
+    try {
+      const { uploadImageFromUrlWithMeta } = await import("./blob");
+      heroImg = await uploadImageFromUrlWithMeta(article.image_url);
+    } catch (uploadErr) {
+      console.warn("[news-import] Image upload warning:", uploadErr);
+      heroImg = { url: article.image_url, width: 0, height: 0 };
+    }
+  }
   const hostedImage = heroImg && (heroImg.width === 0 || heroImg.width >= 800) ? heroImg.url : null;
 
   // Auto index tier from the translated Telugu title + category. Editors can
@@ -158,13 +165,16 @@ export async function importOneArticle(
   // row's id (the SP filename depends on the article slug). Fire-and-
   // forget - never blocks the bulk import path.
   if (created && createdId && hostedImage) {
-    void queueMirror({
-      blobUrl: hostedImage,
-      contentId: createdId,
-      role: "cover",
-      mimeType: "image/webp",
-      sizeBytes: 0,
-    }).catch((e) => console.warn("[news-import] sp mirror enqueue failed:", e));
+    try {
+      const { queueMirror } = await import("./sharepoint");
+      void queueMirror({
+        blobUrl: hostedImage,
+        contentId: createdId,
+        role: "cover",
+        mimeType: "image/webp",
+        sizeBytes: 0,
+      }).catch((e) => console.warn("[news-import] sp mirror enqueue failed:", e));
+    } catch {}
   }
   return created;
 }

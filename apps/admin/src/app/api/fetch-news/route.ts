@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
 import { buildSlugFromTitle, sanitizeSlug } from "@/lib/slug";
-import { uploadImageFromUrl } from "@/lib/blob";
-import { queueMirror } from "@/lib/sharepoint";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -420,8 +418,15 @@ export async function POST(req: NextRequest) {
     // Find admin user as author
     const admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
 
-    // Re-host source image on Azure Blob (publishers block hotlinking)
-    const hostedImage = await uploadImageFromUrl(imageUrl);
+    // Re-host source image on Azure Blob / R2 (publishers block hotlinking)
+    let hostedImage: string | null = null;
+    try {
+      const { uploadImageFromUrl } = await import("@/lib/blob");
+      hostedImage = await uploadImageFromUrl(imageUrl);
+    } catch (uploadErr) {
+      console.warn("[fetch-news] Image upload warning:", uploadErr);
+      hostedImage = imageUrl || null;
+    }
 
     // Create slug from title - sanitized + timestamp for uniqueness
     const slug = sanitizeSlug(`${buildSlugFromTitle(title)}-${Date.now()}`);
@@ -486,13 +491,16 @@ export async function POST(req: NextRequest) {
     // Mirror the featured image into SharePoint with the new article's
     // slug + district context. Fire-and-forget.
     if (hostedImage) {
-      void queueMirror({
-        blobUrl: hostedImage,
-        contentId: content.id,
-        role: "cover",
-        mimeType: "image/webp",
-        sizeBytes: 0,
-      }).catch((e) => console.warn("[fetch-news] sp mirror enqueue failed:", e));
+      try {
+        const { queueMirror } = await import("@/lib/sharepoint");
+        void queueMirror({
+          blobUrl: hostedImage,
+          contentId: content.id,
+          role: "cover",
+          mimeType: "image/webp",
+          sizeBytes: 0,
+        }).catch((e) => console.warn("[fetch-news] sp mirror enqueue failed:", e));
+      } catch {}
     }
 
     return NextResponse.json(content, { status: 201 });

@@ -74,7 +74,7 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
 
   useEffect(() => {
     if (Object.keys(config).length === 0) {
-      fetch("/api/config").then((r) => r.json()).then(setConfig).catch(() => {});
+      fetch("/api/config").then((r) => r.json()).then(setConfig).catch(() => { });
     }
     if (footerItems) return; // already rendered from server data
     fetch("/api/menu/footer").then((r) => r.json()).then((data) => {
@@ -94,7 +94,7 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
         // into heading-with-children columns.
         .filter((col: FooterColumn) => col.links.length > 0);
       setColumns(cols);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
   return (
     <footer className="bg-gray-900 text-gray-300 mt-16">
@@ -168,18 +168,18 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
                 // Facebook) that went nowhere.
                 .filter((s) => !!config[s.configKey])
                 .map((s) => (
-                <a
-                  key={s.name}
-                  href={s.configKey === "whatsapp_number" ? `https://wa.me/${config[s.configKey]}` : config[s.configKey]}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={s.name}
-                  style={{ width: 36, height: 36, borderRadius: "50%", background: s.color, display: "flex", alignItems: "center", justifyContent: "center", transition: "transform 0.2s, opacity 0.2s" }}
-                  className="hover:opacity-90 hover:scale-110 shadow-sm"
-                >
-                  <svg width="16" height="16" fill="#fff" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: s.svg }} />
-                </a>
-              ))}
+                  <a
+                    key={s.name}
+                    href={s.configKey === "whatsapp_number" ? `https://wa.me/${config[s.configKey]}` : config[s.configKey]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={s.name}
+                    style={{ width: 36, height: 36, borderRadius: "50%", background: s.color, display: "flex", alignItems: "center", justifyContent: "center", transition: "transform 0.2s, opacity 0.2s" }}
+                    className="hover:opacity-90 hover:scale-110 shadow-sm"
+                  >
+                    <svg width="16" height="16" fill="#fff" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: s.svg }} />
+                  </a>
+                ))}
             </div>
 
             {/* App download links. Renders only once a store URL is set in

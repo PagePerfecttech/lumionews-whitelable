@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
-import { uploadImageFromUrlWithMeta } from "@/lib/blob";
 import { runPipeline } from "@/lib/ai/pipeline";
 import { AIContentFilterError } from "@/lib/ai/client";
 import {

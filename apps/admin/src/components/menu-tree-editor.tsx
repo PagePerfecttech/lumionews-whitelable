@@ -799,7 +799,7 @@ function CategoryCombobox({
   const q = query.trim().toLowerCase();
   const filtered = q
     ? categories.filter((c) =>
-        c.nameEn.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q))
+      c.nameEn.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q))
     : categories;
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQuery(""); }}>

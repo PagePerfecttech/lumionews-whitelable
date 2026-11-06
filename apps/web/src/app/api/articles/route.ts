@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
-import { ensureBlobHosted } from "@/lib/blob";
 import { logAudit } from "@/lib/audit";
 import { sanitizeSlug } from "@/lib/slug";
 import { resolveDeskId } from "@/lib/desk-resolver";
@@ -124,6 +123,16 @@ export async function POST(req: NextRequest) {
 
     const resolvedDeskId = await resolveDeskId({ deskId: deskId || null, categoryId, constituencyId: constituencyId || null });
 
+    let hostedImage = featuredImage?.trim() || null;
+    if (hostedImage) {
+      try {
+        const { ensureBlobHosted } = await import("@/lib/blob");
+        hostedImage = await ensureBlobHosted(hostedImage);
+      } catch (imgErr) {
+        console.warn("[articles] ensureBlobHosted warning:", imgErr);
+      }
+    }
+
     const article = await prisma.content.create({
       data: {
         type: "ARTICLE",
@@ -132,7 +141,7 @@ export async function POST(req: NextRequest) {
         summary: summary?.trim() || null,
         body: articleBody || "",
         categoryId,
-        featuredImage: await ensureBlobHosted(featuredImage?.trim() || null),
+        featuredImage: hostedImage,
         status: finalStatus,
         featured: featured || false,
         constituencyId: constituencyId || null,
