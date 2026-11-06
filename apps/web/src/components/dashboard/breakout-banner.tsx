@@ -22,7 +22,7 @@ export function BreakoutBanner() {
       {items.slice(0, 3).map((b, i) => (
         <span key={b.topicKey}>
           {i > 0 && " · "}
-          <Link href="/trending?window=6h&local=1" style={{ color: "#7f1d1d", textDecoration: "underline" }}>{b.sample}</Link>
+          <Link href="/admin/trending?window=6h&local=1" style={{ color: "#7f1d1d", textDecoration: "underline" }}>{b.sample}</Link>
           {" "}({b.towns.join(", ") || "statewide"}, {b.channels} channel{b.channels === 1 ? "" : "s"})
         </span>
       ))}

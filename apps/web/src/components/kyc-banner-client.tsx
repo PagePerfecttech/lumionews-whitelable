@@ -66,18 +66,7 @@ export function KycBannerClient({
   };
 
   return (
-    <div
-      className="shadcn-scope"
-      style={{
-        position: "fixed",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        marginLeft: 240,
-        padding: "0 24px 16px",
-        zIndex: 50,
-      }}
-    >
+    <div className="shadcn-scope admin-kyc-fixed">
       <div
         role="status"
         className={`flex items-center gap-3 rounded-xl border ${ui.bg} ${ui.border} px-4 py-3 shadow-lg`}
@@ -94,7 +83,7 @@ export function KycBannerClient({
           )}
         </div>
         <Link
-          href="/onboarding/kyc"
+          href="/admin/onboarding/kyc"
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-md ${ui.dot} px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90`}
         >
           {ui.cta}

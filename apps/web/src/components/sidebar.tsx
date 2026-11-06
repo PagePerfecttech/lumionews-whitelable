@@ -161,10 +161,20 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             by tapping the backdrop (admin-backdrop), so no explicit close
             button is rendered. */}
         <div style={{ padding: "18px 20px", borderBottom: "1px solid #1f2937", display: "flex", alignItems: "center" }}>
-          {/* White-on-transparent wordmark - sidebar bg is #111827, so the
-              inverse logo (apps/admin/public/logo-inverse.png) reads cleanly. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 44, width: "auto", display: "block" }} />
+          {tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 44, width: "auto", display: "block" }} />
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ background: "var(--color-brand, #dc2626)", color: "#fff", fontWeight: 900, fontSize: 16, padding: "4px 8px", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                {tenant.shortName || "LN"}
+              </div>
+              <div style={{ display: "flex", flexDirection: "column" }}>
+                <span style={{ fontWeight: 800, fontSize: 16, color: "#fff", lineHeight: 1.2 }}>{tenant.name}</span>
+                <span style={{ fontSize: 11, color: "#9ca3af", fontWeight: 500 }}>Admin CMS</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Nav - filtered by the signed-in user's role. The API-side

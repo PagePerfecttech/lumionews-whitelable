@@ -88,7 +88,7 @@ export default function DashboardError({
               Try again
             </button>
             <Link
-              href="/"
+              href="/admin"
               style={{
                 padding: "8px 16px",
                 background: "#fff",

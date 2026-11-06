@@ -117,7 +117,7 @@ export function RecentArticlesTable({ articles }: { articles: ArticleRow[] }) {
           // non-ADMINs get the red KYC toast instead of walking into a
           // mutate-only page they'd be blocked from saving anyway.
           <KycGatedLink
-            href={`/content/${row.original.id}`}
+            href={`/admin/content/${row.original.id}`}
             className="block max-w-[360px] truncate font-semibold text-foreground hover:text-primary"
             action="edit articles"
           >
@@ -182,7 +182,7 @@ export function RecentArticlesTable({ articles }: { articles: ArticleRow[] }) {
         size: 90,
         cell: ({ row }) => (
           <span className="tabular-nums text-sm text-muted-foreground">
-            {row.original.viewCount.toLocaleString()}
+            {(row.original.viewCount ?? 0).toLocaleString()}
           </span>
         ),
       },
@@ -191,7 +191,7 @@ export function RecentArticlesTable({ articles }: { articles: ArticleRow[] }) {
   );
 
   const table = useReactTable({
-    data: articles,
+    data: articles ?? [],
     columns,
     state: { sorting, columnFilters, columnVisibility },
     onSortingChange: setSorting,
