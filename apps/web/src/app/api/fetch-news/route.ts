@@ -8,7 +8,12 @@ import { queueMirror } from "@/lib/sharepoint";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const NEWSDATA_API_KEY = process.env.NEWSDATA_API_KEY;
+const NEWSDATA_API_KEY =
+  process.env.NEWSDATA_API_KEY ||
+  process.env.NEWS_API_KEY ||
+  process.env.news_api_key ||
+  process.env.NEWSDATA_KEY ||
+  process.env.NEWS_DATA_API_KEY;
 const PTI_CENTERCODE = process.env.PTI_CENTERCODE;
 
 // PTI subcategory tokens that are internal-only per the PTI API doc -
@@ -72,95 +77,89 @@ function stripHtml(s: string): string {
 // All return the same shape: { articles: [{ externalId, title, description,
 // imageUrl, sourceUrl, source, language, publishedAt, keywords }] }. POST
 // /api/fetch-news (further down this file) imports a result row as a draft.
+async function fetchGoogleNewsRssItems(query: string, language: string, size: number) {
+  const hl = language.startsWith("te") ? "te" : "en-IN";
+  const ceid = language.startsWith("te") ? "IN:te" : "IN:en";
+  const effectiveQ = query && query.trim() ? query.trim() : "Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati";
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(effectiveQ)}&hl=${hl}&gl=IN&ceid=${ceid}`;
+
+  let xml = "";
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+        "Accept-Language": "te,en-US;q=0.9,en;q=0.8",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      xml = await res.text();
+    } else {
+      const fallbackUrl = `https://news.google.com/rss?hl=${hl}&gl=IN&ceid=${ceid}`;
+      const fbRes = await fetch(fallbackUrl, {
+        headers: { "User-Agent": "Mozilla/5.0" },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (fbRes.ok) xml = await fbRes.text();
+    }
+  } catch (err: any) {
+    console.warn("[fetch-news] Google News fetch warning:", err?.message);
+  }
+
+  const items: any[] = [];
+  if (xml) {
+    const itemRe = /<item>([\s\S]*?)<\/item>/g;
+    let m: RegExpExecArray | null;
+    while ((m = itemRe.exec(xml)) && items.length < size) {
+      const block = m[1];
+      const pick = (re: RegExp) => { const x = block.match(re); return x ? x[1].trim() : ""; };
+      const decode = (s: string) =>
+        s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+         .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+         .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
+      const title = decode(pick(/<title>([\s\S]*?)<\/title>/));
+      const link = decode(pick(/<link>([\s\S]*?)<\/link>/));
+      const pubDate = pick(/<pubDate>([\s\S]*?)<\/pubDate>/);
+      const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
+      const source = sourceMatch ? decode(sourceMatch[1]) : "";
+      const descRaw = pick(/<description>([\s\S]*?)<\/description>/);
+      const inlineImgMatch = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
+      const mediaImgMatch = block.match(/<(?:media:content|enclosure)[^>]+url=["']([^"']+)["']/i);
+      const initialImg = mediaImgMatch ? mediaImgMatch[1] : (inlineImgMatch ? inlineImgMatch[1] : null);
+      const desc = decode(descRaw).replace(/<[^>]+>/g, " ").trim();
+      if (title && link) {
+        items.push({
+          externalId: link,
+          title,
+          description: desc,
+          content: null,
+          imageUrl: initialImg,
+          sourceUrl: link,
+          source: source || "Google News",
+          language: hl,
+          category: "general",
+          publishedAt: pubDate,
+          keywords: [],
+        });
+      }
+    }
+  }
+  return items;
+}
+
 export async function GET(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
   if (isAuthError(session)) return session;
   const { searchParams } = new URL(req.url);
-  const provider = (searchParams.get("provider") || "newsdata").toLowerCase();
+  const provider = (searchParams.get("provider") || "googlenews").toLowerCase();
   const query = searchParams.get("q") || "Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati OR Visakhapatnam OR Vijayawada OR Tirupati";
   const language = searchParams.get("language") || "te,en";
   const size = Math.min(parseInt(searchParams.get("size") || "10"), 20);
 
   try {
     if (provider === "googlenews") {
-      // Google News RSS - no auth, no key required. hl/gl/ceid pick UI lang + region.
-      const hl = language.startsWith("te") ? "te" : "en-IN";
-      const ceid = language.startsWith("te") ? "IN:te" : "IN:en";
-      const effectiveQ = query && query.trim() ? query.trim() : "Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati";
-      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(effectiveQ)}&hl=${hl}&gl=IN&ceid=${ceid}`;
-
-      let xml = "";
-      try {
-        const res = await fetch(url, {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
-            "Accept-Language": "te,en-US;q=0.9,en;q=0.8",
-          },
-          signal: AbortSignal.timeout(5000),
-        });
-        if (res.ok) {
-          xml = await res.text();
-        } else {
-          console.warn(`[fetch-news] Google News search returned HTTP ${res.status}, trying headlines feed...`);
-          // Fallback to top regional headlines if keyword search endpoint gives 429/503
-          const fallbackUrl = `https://news.google.com/rss?hl=${hl}&gl=IN&ceid=${ceid}`;
-          const fbRes = await fetch(fallbackUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-              "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
-            },
-            signal: AbortSignal.timeout(4000),
-          });
-          if (fbRes.ok) xml = await fbRes.text();
-        }
-      } catch (err: any) {
-        console.warn("[fetch-news] Google News fetch warning:", err?.message);
-      }
-
-      // Lightweight RSS parser
-      const items: any[] = [];
-      if (xml) {
-        const itemRe = /<item>([\s\S]*?)<\/item>/g;
-        let m: RegExpExecArray | null;
-        while ((m = itemRe.exec(xml)) && items.length < size) {
-          const block = m[1];
-          const pick = (re: RegExp) => { const x = block.match(re); return x ? x[1].trim() : ""; };
-          const decode = (s: string) =>
-            s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-             .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-             .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
-          const title = decode(pick(/<title>([\s\S]*?)<\/title>/));
-          const link = decode(pick(/<link>([\s\S]*?)<\/link>/));
-          const pubDate = pick(/<pubDate>([\s\S]*?)<\/pubDate>/);
-          const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
-          const source = sourceMatch ? decode(sourceMatch[1]) : "";
-          const descRaw = pick(/<description>([\s\S]*?)<\/description>/);
-
-          // Fast direct image extraction from RSS item XML
-          const inlineImgMatch = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
-          const mediaImgMatch = block.match(/<(?:media:content|enclosure)[^>]+url=["']([^"']+)["']/i);
-          const initialImg = mediaImgMatch ? mediaImgMatch[1] : (inlineImgMatch ? inlineImgMatch[1] : null);
-
-          const desc = decode(descRaw).replace(/<[^>]+>/g, " ").trim();
-          if (title && link) {
-            items.push({
-              externalId: link,
-              title,
-              description: desc,
-              content: null,
-              imageUrl: initialImg,
-              sourceUrl: link,
-              source: source || "Google News",
-              language: hl,
-              category: "general",
-              publishedAt: pubDate,
-              keywords: [],
-            });
-          }
-        }
-      }
-
+      const items = await fetchGoogleNewsRssItems(query, language, size);
       return NextResponse.json({
         total: items.length,
         articles: items,
@@ -300,66 +299,71 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ total: items.length, articles: items, provider: "pti" });
     }
 
-    // Default: NewsData.io
+    // NewsData.io handler with automatic Google News fallback
     if (!NEWSDATA_API_KEY) {
+      const fallbackItems = await fetchGoogleNewsRssItems(query, language, size);
       return NextResponse.json({
-        error: "NEWSDATA_API_KEY not configured. Switch to Google News RSS (no API key needed) to browse Telugu news instantly.",
-        articles: [],
-        needsKey: true,
-        provider: "newsdata",
+        total: fallbackItems.length,
+        articles: fallbackItems,
+        provider: "googlenews",
+        notice: "NEWSDATA_API_KEY not configured. Showing live results from Google News RSS.",
       });
     }
+
     const category = searchParams.get("category") || "";
     const sizeStr = Math.min(size, 10).toString();
     let url = `https://newsdata.io/api/1/latest?apikey=${NEWSDATA_API_KEY}&q=${encodeURIComponent(query)}&language=${language}&size=${sizeStr}`;
     if (category) url += `&category=${category}`;
-    let res: Response;
+
     try {
-      res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const text = await res.text();
+      let data: any = {};
+      try { data = JSON.parse(text); } catch {}
+
+      if (!res.ok || data.status !== "success" || !Array.isArray(data.results)) {
+        console.warn("[fetch-news] NewsData failed or limit reached, falling back to Google News RSS");
+        const fallbackItems = await fetchGoogleNewsRssItems(query, language, size);
+        return NextResponse.json({
+          total: fallbackItems.length,
+          articles: fallbackItems,
+          provider: "googlenews",
+          notice: `NewsData notice (${data.message || data.results?.message || res.status}). Showing live results via Google News RSS.`,
+        });
+      }
+
+      const articles = data.results.map((r: any) => ({
+        externalId: r.article_id,
+        title: r.title,
+        description: r.description,
+        content: r.content,
+        imageUrl: r.image_url,
+        sourceUrl: r.link,
+        source: r.source_id,
+        language: r.language,
+        category: r.category?.[0] || "general",
+        publishedAt: r.pubDate,
+        keywords: r.keywords || [],
+      }));
+
+      return NextResponse.json({ total: data.totalResults || articles.length, articles, nextPage: data.nextPage, provider: "newsdata" });
     } catch (netErr: any) {
+      console.warn("[fetch-news] NewsData network timeout, falling back to Google News RSS");
+      const fallbackItems = await fetchGoogleNewsRssItems(query, language, size);
       return NextResponse.json({
-        error: `NewsData network timeout/error: ${netErr?.message || "Failed to reach NewsData"}. You can switch to Google News RSS (no API key needed).`,
-        articles: [],
-        provider: "newsdata",
+        total: fallbackItems.length,
+        articles: fallbackItems,
+        provider: "googlenews",
+        notice: "NewsData network timeout. Showing live results via Google News RSS.",
       });
     }
-    const rawText = await res.text();
-    let data: any = {};
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      return NextResponse.json({
-        error: "NewsData API returned non-JSON response. Please try Google News RSS.",
-        articles: [],
-        provider: "newsdata",
-      });
-    }
-    if (data.status !== "success") {
-      return NextResponse.json({
-        error: `NewsData API: ${data.results?.message || data.message || "Quota exceeded or invalid key"}. Switch to Google News RSS for instant coverage.`,
-        articles: [],
-        details: data,
-        provider: "newsdata",
-      });
-    }
-    const articles = (data.results || []).map((r: any) => ({
-      externalId: r.article_id,
-      title: r.title,
-      description: r.description,
-      content: r.content,
-      imageUrl: r.image_url,
-      sourceUrl: r.link,
-      source: r.source_id,
-      language: r.language,
-      category: r.category?.[0] || "general",
-      publishedAt: r.pubDate,
-      keywords: r.keywords || [],
-    }));
-    return NextResponse.json({ total: data.totalResults, articles, nextPage: data.nextPage, provider: "newsdata" });
   } catch (error: any) {
+    const fallbackItems = await fetchGoogleNewsRssItems("Andhra Pradesh OR Telangana OR Telugu", "te", 10).catch(() => []);
     return NextResponse.json({
-      error: `News feed service notice: ${error.message || "Temporary error"}. Try Google News RSS.`,
-      articles: [],
+      total: fallbackItems.length,
+      articles: fallbackItems,
+      provider: "googlenews",
+      notice: "Live feed fallback via Google News RSS.",
     });
   }
 }
