@@ -104,14 +104,30 @@ function buildMobileNav(items: any[]): MobileNav | null {
   return { districts, categories };
 }
 
+const DEFAULT_TOP_NAV: NavItem[] = [
+  HOME_ITEM,
+  { name: "ఆంధ్రప్రదేశ్", slug: "/andhra-pradesh" },
+  { name: "తెలంగాణ", slug: "/telangana" },
+  { name: "రాజకీయాలు", slug: "/politics" },
+  { name: "జాతీయం", slug: "/national" },
+  { name: "సినిమా", slug: "/entertainment" },
+  { name: "క్రీడలు", slug: "/sports" },
+  { name: "బిజినెస్", slug: "/business" },
+  { name: "భక్తి", slug: "/devotional" },
+  { name: "ఈ-పేపర్", slug: "/epaper" },
+  { name: "రాశి ఫలాలు", slug: "/horoscope" },
+];
+
 // Transform raw HEADER menu items into the inline nav + dropdown the bar
 // renders. Used both for the server-passed initial menu (no flash) and the
 // client-fetch fallback. Home always leads; a top item WITH children becomes
 // the single dropdown (its label drives the trigger).
 function buildHeaderNav(items: any[]): { top: NavItem[]; drop: NavItem[] } {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { top: DEFAULT_TOP_NAV, drop: [] };
+  }
   const top: NavItem[] = [HOME_ITEM];
   const drop: NavItem[] = [];
-  if (!Array.isArray(items)) return { top, drop };
   let hasDropdown = false;
   let dropdownLabel = "";
   for (const it of items) {

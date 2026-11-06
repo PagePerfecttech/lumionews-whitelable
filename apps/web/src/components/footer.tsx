@@ -107,15 +107,23 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
           {/* Brand */}
           <div className="lg:col-span-2">
             <div className="mb-4 inline-block">
-              {config.logo_url ? (
+              {config.footer_logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={config.footer_logo_url}
+                  alt={config.site_title || tenant.name}
+                  className="h-10 w-auto object-contain"
+                  style={{ maxHeight: 44, width: "auto" }}
+                />
+              ) : config.logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={config.logo_url}
                   alt={config.site_title || tenant.name}
-                  className="h-10 w-auto object-contain brightness-0 invert"
+                  className="h-10 w-auto object-contain"
                   style={{ maxHeight: 44, width: "auto" }}
                 />
-              ) : config.site_title || tenant.name !== "Rayalaseema News" ? (
+              ) : (
                 <div className="flex items-center gap-2.5">
                   <div
                     className="flex items-center justify-center text-white font-black text-lg px-2.5 py-1 rounded-xl shadow-sm"
@@ -134,17 +142,6 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
                     )}
                   </div>
                 </div>
-              ) : (
-                <Image
-                  src={tenant.assets.logoHorizontalWhite || "/logo-horizontal-white.webp"}
-                  alt={tenant.nameLocal || tenant.name}
-                  width={240}
-                  height={48}
-                  sizes="240px"
-                  quality={75}
-                  className="h-12 w-auto"
-                  style={{ height: 48, width: "auto" }}
-                />
               )}
             </div>
             {/* English "who we are" paragraph. Carries the head terms Google

@@ -17,11 +17,17 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "Branding",
     icon: "🎨",
     fields: [
-      { key: "site_title", label: "Site Title", type: "text", placeholder: "రాయలసీమ న్యూస్" },
-      { key: "site_description", label: "Site Description", type: "text", placeholder: "రాయలసీమ ప్రాంతం నుండి తాజా వార్తలు" },
-      { key: "brand_color", label: "Brand Color", type: "color" },
-      { key: "logo_url", label: "Publication Logo URL", type: "text", placeholder: "https://..." },
-      { key: "favicon_url", label: "Favicon URL (Browser Tab Icon)", type: "text", placeholder: "https://... or .ico" },
+      { key: "site_title", label: "Publication Name (English)", type: "text", placeholder: "e.g. LumiNews" },
+      { key: "site_title_local", label: "Publication Name (Telugu)", type: "text", placeholder: "e.g. ల్యూమినో న్యూస్" },
+      { key: "site_tagline", label: "Site Tagline (English)", type: "text", placeholder: "e.g. Digital News Today - LumiNews" },
+      { key: "site_tagline_local", label: "Site Tagline (Telugu)", type: "text", placeholder: "e.g. తాజా వార్తలు ఎప్పటికప్పుడు" },
+      { key: "site_description", label: "Site Description (SEO Meta)", type: "textarea", placeholder: "Comprehensive Telugu news portal covering politics, cinema, sports, business..." },
+      { key: "brand_color", label: "Primary Brand Color", type: "color" },
+      { key: "brand_color_dark", label: "Dark / Accent Color", type: "color" },
+      { key: "logo_url", label: "Header Logo (Light / Colored)", type: "text", placeholder: "https://... or upload" },
+      { key: "footer_logo_url", label: "Footer Logo (Dark Background / Transparent)", type: "text", placeholder: "https://... or upload" },
+      { key: "favicon_url", label: "Favicon / Browser Tab Icon (.png, .ico)", type: "text", placeholder: "https://... or upload" },
+      { key: "og_image_url", label: "Social Share Card (OpenGraph 1200x630)", type: "text", placeholder: "https://... or upload" },
     ],
   },
   {
@@ -46,11 +52,11 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "Contact Information",
     icon: "📞",
     fields: [
-      { key: "contact_email", label: "Contact Email", type: "text", placeholder: "info@rayalaseemanews.com" },
-      { key: "contact_phone", label: "Contact Phone", type: "text", placeholder: "+91 ..." },
-      { key: "contact_address", label: "Office Address", type: "text", placeholder: "Kurnool, Andhra Pradesh" },
-      { key: "editorial_email", label: "Editorial / Corrections Email", type: "text", placeholder: "editorial@rayalaseemanews.com" },
-      { key: "ads_email", label: "Advertising Email", type: "text", placeholder: "ads@rayalaseemanews.com" },
+      { key: "contact_email", label: "Contact Email", type: "text", placeholder: "contact@yourdomain.com" },
+      { key: "contact_phone", label: "Contact Phone", type: "+91 ...", placeholder: "+91 ..." },
+      { key: "contact_address", label: "Office Address", type: "text", placeholder: "Hyderabad / Amaravati" },
+      { key: "editorial_email", label: "Editorial / Corrections Email", type: "text", placeholder: "editorial@yourdomain.com" },
+      { key: "ads_email", label: "Advertising Email", type: "text", placeholder: "ads@yourdomain.com" },
     ],
   },
   {
@@ -60,8 +66,8 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "Publisher & Legal",
     icon: "🏛️",
     fields: [
-      { key: "publisher_legal_name", label: "Legal Entity Name", type: "text", placeholder: "Medha Publications Private Limited" },
-      { key: "publisher_brand_name", label: "Publication Brand Name", type: "text", placeholder: "Rayalaseema News" },
+      { key: "publisher_legal_name", label: "Legal Entity Name", type: "text", placeholder: "e.g. LumioVex Media Private Limited" },
+      { key: "publisher_brand_name", label: "Publication Brand Name", type: "text", placeholder: "e.g. LumiNews" },
       { key: "publisher_rni", label: "RNI Registration No.", type: "text", placeholder: "Leave blank until issued" },
       { key: "publisher_gst", label: "GSTIN", type: "text", placeholder: "Leave blank until issued" },
       { key: "footer_about", label: "Footer 'About' paragraph (English)", type: "text", placeholder: "Overrides the built-in description" },
@@ -243,7 +249,7 @@ export default function SettingsPage() {
                         placeholder={f.placeholder || ""}
                         style={{ width: "100%", border: "1px solid #e5e7eb", borderRadius: 8, padding: "8px 12px", fontSize: 13, outline: "none", boxSizing: "border-box", fontFamily: "monospace" }}
                       />
-                    ) : f.key === "logo_url" || f.key === "favicon_url" ? (
+                    ) : f.key === "logo_url" || f.key === "favicon_url" || f.key === "footer_logo_url" || f.key === "og_image_url" ? (
                       <div>
                         <div style={{ display: "flex", gap: 8 }}>
                           <input

@@ -63,71 +63,66 @@ export const viewport: Viewport = {
   themeColor: tenant.theme.themeColor,
 };
 
-export const metadata: Metadata = {
-  // Absolute base for every relative OG/twitter asset (incl. the shared
-  // opengraph-image.png). Without this Next resolves them to localhost:3000
-  // in production, so WhatsApp/Facebook link previews had NO image on the
-  // homepage, /epaper, and every page that doesn't hand-build absolute OG
-  // URLs (found 2026-08-11; article pages were unaffected because their
-  // generateMetadata emits absolute /api/og-photo URLs).
-  metadataBase: new URL(tenant.siteUrl),
-  // Title leads with the highest-volume English head term ("Telugu News")
-  // then brand, then Telugu phrase. Google truncates around 60 chars on
-  // SERP but indexes the full title.
-  // metadata.title.template lets inner pages set just the page title and
-  // Next.js will append " | Rayalaseema News" automatically.
-  title: {
-    default: `${tenant.tagline} | ${tenant.taglineLocal}`,
-    template: `%s | ${tenant.name}`,
-  },
-  // <=160 chars - Google's display window. The old 273-char version was
-  // truncated arbitrarily mid-list on every SERP (meta audit 2026-08-09).
-  description: `${tenant.description} ${tenant.descriptionLocal}`,
-  manifest: "/manifest.json",
-  // RSS autodiscovery: aggregators (FeedSpot, Dailyhunt crawlers, feed
-  // readers) look for <link rel="alternate" type="application/rss+xml">.
-  // The feed existed at /rss/all.xml but was undiscoverable (audit
-  // 2026-08-10). District/category feeds advertise on their own pages.
-  alternates: {
-    types: {
-      "application/rss+xml": [
-        { url: "/rss/all.xml", title: `${tenant.name} - అన్ని వార్తలు` },
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await getSiteConfig();
+  const name = config.site_title || tenant.name;
+  const nameLocal = config.site_title_local || tenant.nameLocal;
+  const tagline = config.site_tagline || (config.site_title ? `${config.site_title} - 24x7 Digital News` : tenant.tagline);
+  const taglineLocal = config.site_tagline_local || (nameLocal ? `${nameLocal} - తాజా వార్తలు` : tenant.taglineLocal);
+  const desc = config.site_description || `${name} - ${taglineLocal}. ${tenant.description}`;
+  const faviconUrl = (config as any)?.favicon_url || tenant.assets?.faviconUrl || "/favicon.ico";
+  const ogImg = (config as any)?.og_image_url || (config as any)?.logo_url || tenant.assets?.ogImageUrl || "/opengraph-image.png";
+
+  return {
+    metadataBase: new URL(tenant.siteUrl),
+    title: {
+      default: `${tagline} | ${taglineLocal}`,
+      template: `%s | ${name}`,
+    },
+    description: desc,
+    manifest: "/manifest.json",
+    icons: {
+      icon: [
+        { url: faviconUrl },
+        { url: "/favicon.ico", sizes: "any" },
+      ],
+      shortcut: [faviconUrl],
+      apple: [
+        { url: faviconUrl },
       ],
     },
-  },
-  // Google Discover only surfaces large-image cards when the page grants
-  // max-image-preview:large. Without it our 1200px article heroes were capped
-  // at a thumbnail, which effectively opted us out of the format that drives
-  // Discover traffic. Same for large previews in Search and News.
-  //
-  // This is a DEFAULT: pages that set their own `robots` (tag, author, search
-  // - all noindex,follow) override it and must stay that way.
-  // Declared on BOTH the generic robots tag and the googlebot one. Google
-  // prefers the googlebot tag, but the directives are only visible to other
-  // crawlers - and to anyone auditing the page - if `robots` carries them too.
-  robots: {
-    index: true,
-    follow: true,
-    "max-image-preview": "large",
-    "max-snippet": -1,
-    "max-video-preview": -1,
-    googleBot: {
+    alternates: {
+      types: {
+        "application/rss+xml": [
+          { url: "/rss/all.xml", title: `${name} - అన్ని వార్తలు` },
+        ],
+      },
+    },
+    robots: {
       index: true,
       follow: true,
       "max-image-preview": "large",
       "max-snippet": -1,
       "max-video-preview": -1,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
     },
-  },
-  keywords: tenant.keywords,
-  openGraph: {
-    title: `${tenant.tagline} | ${tenant.taglineLocal}`,
-    description: tenant.description,
-    type: "website",
-    locale: tenant.locale.localeRegion,
-    siteName: tenant.name,
-  },
-};
+    keywords: config.meta_keywords ? config.meta_keywords.split(",").map((s) => s.trim()) : tenant.keywords,
+    openGraph: {
+      title: `${tagline} | ${taglineLocal}`,
+      description: desc,
+      type: "website",
+      locale: tenant.locale.localeRegion,
+      siteName: name,
+      images: [{ url: ogImg }],
+    },
+  };
+}
 
 export default async function RootLayout({
   children,

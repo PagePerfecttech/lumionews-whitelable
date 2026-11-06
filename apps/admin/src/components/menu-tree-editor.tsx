@@ -338,6 +338,31 @@ export function MenuTreeEditor(props: Props) {
     if (selectedId === id) setSelectedId(null);
   };
 
+  const handleLoadDefaultNewsMenu = async () => {
+    const ok = await confirm({
+      title: "Load comprehensive Telugu news menu?",
+      description: "This will populate the standard news categories (AP, Telangana, Politics, National, Cinema, Sports, Business, Devotional, ePaper, Horoscope) and district dropdown. You can reorder, edit, and Publish.",
+      confirmText: "Load News Menu",
+    });
+    if (!ok) return;
+
+    const defaultItems: Item[] = [
+      { id: genId(), label: "హోమ్", target: { type: "INTERNAL_URL", url: "/" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "ఆంధ్రప్రదేశ్", target: { type: "CATEGORY", categorySlug: "andhra-pradesh" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "తెలంగాణ", target: { type: "CATEGORY", categorySlug: "telangana" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "రాజకీయాలు", target: { type: "CATEGORY", categorySlug: "politics" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "జాతీయం", target: { type: "CATEGORY", categorySlug: "national" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "సినిమా", target: { type: "CATEGORY", categorySlug: "entertainment" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "క్రీడలు", target: { type: "CATEGORY", categorySlug: "sports" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "బిజినెస్", target: { type: "CATEGORY", categorySlug: "business" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "భక్తి", target: { type: "CATEGORY", categorySlug: "devotional" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "ఈ-పేపర్", target: { type: "INTERNAL_URL", url: "/epaper" }, mobileVariant: "show", children: [] },
+      { id: genId(), label: "రాశి ఫలాలు", target: { type: "INTERNAL_URL", url: "/horoscope" }, mobileVariant: "show", children: [] },
+    ];
+    update(defaultItems);
+    toast.success("Loaded news menu preset! Click 'Publish' to apply to the live site.");
+  };
+
   // Add a child under a top-level item (only top items can have children - the
   // 2-level cap). Defaults to a valid internal link so it saves immediately;
   // the editor selects it so the user can set its label/target in the config
@@ -507,6 +532,13 @@ export function MenuTreeEditor(props: Props) {
         <span style={{ fontSize: 12, color: "#6b7280" }}>
           {saving ? "Saving…" : savedAt ? `Saved ${savedAt.toLocaleTimeString()}` : props.hasUnpublishedDraft ? "Unsaved draft" : props.isPublished ? "Published" : "Unpublished"}
         </span>
+        <button
+          onClick={handleLoadDefaultNewsMenu}
+          type="button"
+          title="Populate standard Telugu news categories (AP, TG, Politics, Cinema, Sports, Business, etc.)"
+          style={{ padding: "8px 14px", background: "#f0fdf4", color: "#166534", border: "1px solid #bbf7d0", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
+          <span>⚡ Preset News Menu</span>
+        </button>
         <button
           onClick={() => {
             if (kycBlocked) { fireKycToast("save menu drafts"); return; }
