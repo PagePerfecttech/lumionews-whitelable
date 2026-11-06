@@ -174,6 +174,8 @@ export async function getSetupStatus(explicitDbUrl?: string): Promise<SetupStatu
 
 /**
  * Applies the baseline 0_init schema (all 54 tables, 18 enums, foreign keys, indexes).
+ * Fully idempotent: gracefully ignores duplicate_object (42710) and duplicate_table (42P07)
+ * errors if types, tables, or constraints already exist.
  */
 export async function applyBaselineSchema(explicitDbUrl?: string): Promise<{ statementsExecuted: number }> {
   const { client, isTemp } = resolveClient(explicitDbUrl);
@@ -184,8 +186,27 @@ export async function applyBaselineSchema(explicitDbUrl?: string): Promise<{ sta
 
     let count = 0;
     for (const statement of statements) {
-      await client.$executeRawUnsafe(statement);
-      count++;
+      try {
+        await client.$executeRawUnsafe(statement);
+        count++;
+      } catch (err: any) {
+        const msg = String(err?.message || "").toLowerCase();
+        const code = String(err?.code || err?.meta?.code || "");
+        // Idempotency: Ignore already-existing types, tables, constraints, indexes
+        if (
+          code === "42710" || // duplicate_object (e.g. type "Role" already exists, constraint already exists)
+          code === "42P07" || // duplicate_table (relation/table/index already exists)
+          code === "42701" || // duplicate_column
+          code === "42P06" || // duplicate_schema
+          msg.includes("already exists") ||
+          msg.includes("duplicate_object") ||
+          msg.includes("duplicate_table")
+        ) {
+          continue;
+        }
+        console.error(`[SetupService] Schema execution failed on: ${statement.slice(0, 100)}...`, err);
+        throw err;
+      }
     }
 
     try {
