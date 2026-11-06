@@ -255,3 +255,4 @@ export function getOfflineHoroscope(rashiId: string, date: Date = new Date()): O
     luckyColor: pool.colors[dayIdx % pool.colors.length],
   };
 }
+

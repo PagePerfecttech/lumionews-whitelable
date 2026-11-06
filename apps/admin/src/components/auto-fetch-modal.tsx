@@ -81,6 +81,7 @@ interface ImportResult {
 
 export function AutoFetchModal({ open, onClose, onDone }: Props) {
   const [step, setStep] = useState<"pick-cats" | "pick-articles" | "results">("pick-cats");
+  const [provider, setProvider] = useState<"googlenews" | "newsdata">("googlenews");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -243,7 +244,11 @@ export function AutoFetchModal({ open, onClose, onDone }: Props) {
     const list = [...selected];
     const acc: PreviewBucket[] = [];
     const refine = buildRefine();
-    setProgressMeta({ done: 0, total: list.length, label: "Fetching from NewsData.io…" });
+    setProgressMeta({
+      done: 0,
+      total: list.length,
+      label: provider === "googlenews" ? "Fetching from Google News RSS…" : "Fetching from NewsData.io…",
+    });
     for (let i = 0; i < list.length; i++) {
       const cat = list[i];
       setProgress(`Previewing ${i + 1} / ${list.length}: ${cat}`);
@@ -254,7 +259,7 @@ export function AutoFetchModal({ open, onClose, onDone }: Props) {
         const res = await fetch("/api/auto-fetch", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "preview", categories: [cat], ...refine }),
+          body: JSON.stringify({ action: "preview", provider, categories: [cat], ...refine }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -305,7 +310,7 @@ export function AutoFetchModal({ open, onClose, onDone }: Props) {
         const res = await fetch("/api/auto-fetch", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "preview", categories: [cat], ...refine }),
+          body: JSON.stringify({ action: "preview", provider, categories: [cat], ...refine }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) acc.push({ category: cat, results: [], error: data?.error || `HTTP ${res.status}` });
@@ -480,9 +485,46 @@ export function AutoFetchModal({ open, onClose, onDone }: Props) {
         <div style={{ padding: 16, overflow: "auto", flex: 1 }}>
           {step === "pick-cats" && (
             <>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: "#4b5563" }}>Source:</span>
+                <button
+                  type="button"
+                  onClick={() => setProvider("googlenews")}
+                  style={{
+                    padding: "5px 12px",
+                    borderRadius: 20,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    border: "1px solid",
+                    borderColor: provider === "googlenews" ? "#2563eb" : "#d1d5db",
+                    background: provider === "googlenews" ? "#eff6ff" : "#fff",
+                    color: provider === "googlenews" ? "#1d4ed8" : "#4b5563",
+                  }}
+                >
+                  ⚡ Google News RSS (Free · Instant · Zero Keys)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProvider("newsdata")}
+                  style={{
+                    padding: "5px 12px",
+                    borderRadius: 20,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    border: "1px solid",
+                    borderColor: provider === "newsdata" ? "#2563eb" : "#d1d5db",
+                    background: provider === "newsdata" ? "#eff6ff" : "#fff",
+                    color: provider === "newsdata" ? "#1d4ed8" : "#4b5563",
+                  }}
+                >
+                  NewsData.io / NewsAPI
+                </button>
+              </div>
+
               <p style={{ fontSize: 12, color: "#6b7280", marginBottom: 14 }}>
-                Pick categories. Next step shows individual NewsData hits and
-                lets you check which ones to import. Articles land as <b>DRAFT</b>.
+                Pick categories. Next step shows live news headlines and lets you choose which articles to import as drafts.
               </p>
               {!optsLoaded && (
                 <div style={{
