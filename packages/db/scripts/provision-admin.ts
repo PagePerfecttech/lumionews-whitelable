@@ -100,22 +100,26 @@ export async function provisionFirstAdmin(opts: ProvisionOptions = {}) {
   const oneTimeToken = randomBytes(24).toString("hex");
 
   // Record audit trail event
-  await prisma.auditLog.create({
-    data: {
-      action: "admin.provisioned",
-      actorId: adminUser.id,
-      actorEmail: adminUser.email,
-      actorRole: "ADMIN",
-      resource: "user",
-      resourceId: adminUser.id,
-      meta: {
-        provisionMethod: "cli",
-        mustChangePassword,
-        oneTimeTokenHash: randomBytes(8).toString("hex"),
-        timestamp: new Date().toISOString(),
+  try {
+    await prisma.auditLog.create({
+      data: {
+        action: "admin.provisioned",
+        actor: { connect: { id: adminUser.id } },
+        actorEmail: adminUser.email,
+        actorRole: "ADMIN",
+        resource: "user",
+        resourceId: adminUser.id,
+        meta: {
+          provisionMethod: "cli",
+          mustChangePassword,
+          oneTimeTokenHash: randomBytes(8).toString("hex"),
+          timestamp: new Date().toISOString(),
+        },
       },
-    },
-  });
+    });
+  } catch (auditErr: any) {
+    console.warn("[ProvisionAdmin] Audit trail note:", auditErr?.message);
+  }
 
   if (opts.jsonOutput) {
     console.log(

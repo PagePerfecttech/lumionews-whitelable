@@ -328,8 +328,15 @@ export async function completeSetup(params: SetupParams, explicitDbUrl?: string)
     const hashedPassword = await bcrypt.hash(params.password, 12);
     const userCode = Math.floor(100000 + Math.random() * 900000).toString();
 
-    const admin = await client.user.create({
-      data: {
+    const admin = await client.user.upsert({
+      where: { email },
+      update: {
+        name,
+        passwordHash: hashedPassword,
+        role: "ADMIN",
+        active: true,
+      },
+      create: {
         email,
         name,
         passwordHash: hashedPassword,
@@ -385,20 +392,25 @@ export async function completeSetup(params: SetupParams, explicitDbUrl?: string)
       }
     }
 
-    await client.auditLog.create({
-      data: {
-        actorId: admin.id,
-        actorEmail: admin.email,
-        actorRole: "ADMIN",
-        action: "SETUP_COMPLETED",
-        entityType: "SYSTEM",
-        details: {
-          siteTitle,
-          themeTemplate,
-          adminCreated: admin.email,
+    try {
+      await client.auditLog.create({
+        data: {
+          actor: { connect: { id: admin.id } },
+          actorEmail: admin.email,
+          actorRole: "ADMIN",
+          action: "SETUP_COMPLETED",
+          resource: "system",
+          resourceId: "setup",
+          meta: {
+            siteTitle,
+            themeTemplate,
+            adminCreated: admin.email,
+          },
         },
-      },
-    });
+      });
+    } catch (auditErr: any) {
+      console.warn("[SetupService] Setup audit log warning:", auditErr?.message);
+    }
 
     return {
       adminId: admin.id,

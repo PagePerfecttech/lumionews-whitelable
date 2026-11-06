@@ -29,7 +29,7 @@ export async function logAudit(args: LogAuditArgs): Promise<void> {
 
     await prisma.auditLog.create({
       data: {
-        actorId: args.actor?.id || null,
+        ...(args.actor?.id ? { actor: { connect: { id: args.actor.id } } } : {}),
         actorEmail: args.actor?.email || null,
         actorRole: args.actor?.role || null,
         action: args.action,
