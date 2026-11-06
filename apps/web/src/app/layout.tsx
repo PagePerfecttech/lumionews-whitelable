@@ -9,7 +9,7 @@ import { DeferredFooterClients } from "@/components/deferred-footer-clients";
 import { MobileAnchorSlot } from "@/components/mobile-anchor-slot";
 import { DeferredAnalytics } from "@/components/deferred-analytics";
 import "./globals.css";
-import { Geist, Noto_Sans_Telugu } from "next/font/google";
+import { Geist, Noto_Sans_Telugu, Anek_Telugu } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LiveTVPlayer } from "@/components/live-tv-player";
@@ -48,11 +48,14 @@ const notoTelugu = Noto_Sans_Telugu({
   display: "swap",
   preload: false,
 });
-// Headlines use Noto too (2026-08-09). Anek Telugu was the headline face,
-// but it is a 151 KB download no phone ships, while Noto IS Android's
-// built-in Telugu font - so the heavier Noto weights give near-identical
-// headlines for zero additional bytes. Decision made off a side-by-side
-// specimen of live RSN headlines in both faces.
+
+// Original newspaper headline typography: Anek Telugu variable font with bold weights
+const anekTelugu = Anek_Telugu({
+  subsets: ["telugu", "latin"],
+  variable: "--font-anek-telugu",
+  display: "swap",
+  preload: false,
+});
 
 const tenant = getTenantConfig();
 
@@ -215,7 +218,7 @@ export default async function RootLayout({
   const brandSoft = `${brandColor}18`;
 
   return (
-    <html lang="te" className={cn("font-sans", geist.variable, notoTelugu.variable)} suppressHydrationWarning>
+    <html lang="te" className={cn("font-sans", geist.variable, notoTelugu.variable, anekTelugu.variable)} suppressHydrationWarning>
       <head>
         {/* Dynamic White-Label Brand Color Tokens */}
         <style

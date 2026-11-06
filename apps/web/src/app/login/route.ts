@@ -8,3 +8,4 @@ export function GET(req: NextRequest) {
   });
   return NextResponse.redirect(url);
 }
+
