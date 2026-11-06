@@ -86,7 +86,8 @@ export async function GET(req: NextRequest) {
       // Google News RSS - no auth, no key required. hl/gl/ceid pick UI lang + region.
       const hl = language.startsWith("te") ? "te" : "en-IN";
       const ceid = language.startsWith("te") ? "IN:te" : "IN:en";
-      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=${hl}&gl=IN&ceid=${ceid}`;
+      const effectiveQ = query && query.trim() ? query.trim() : "Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati";
+      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(effectiveQ)}&hl=${hl}&gl=IN&ceid=${ceid}`;
 
       let xml = "";
       try {
@@ -94,93 +95,78 @@ export async function GET(req: NextRequest) {
           headers: {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+            "Accept-Language": "te,en-US;q=0.9,en;q=0.8",
           },
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(5000),
         });
-        if (!res.ok) {
-          return NextResponse.json({
-            error: `Google News returned HTTP ${res.status}. Please try a simpler search query or PTI Wire.`,
-            articles: [],
-            provider: "googlenews",
+        if (res.ok) {
+          xml = await res.text();
+        } else {
+          console.warn(`[fetch-news] Google News search returned HTTP ${res.status}, trying headlines feed...`);
+          // Fallback to top regional headlines if keyword search endpoint gives 429/503
+          const fallbackUrl = `https://news.google.com/rss?hl=${hl}&gl=IN&ceid=${ceid}`;
+          const fbRes = await fetch(fallbackUrl, {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+              "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
+            },
+            signal: AbortSignal.timeout(4000),
           });
+          if (fbRes.ok) xml = await fbRes.text();
         }
-        xml = await res.text();
       } catch (err: any) {
-        return NextResponse.json({
-          error: `Google News request notice: ${err?.message || "connection timeout"}. Please try again.`,
-          articles: [],
-          provider: "googlenews",
-        });
+        console.warn("[fetch-news] Google News fetch warning:", err?.message);
       }
 
       // Lightweight RSS parser
       const items: any[] = [];
-      const itemRe = /<item>([\s\S]*?)<\/item>/g;
-      let m: RegExpExecArray | null;
-      while ((m = itemRe.exec(xml)) && items.length < size) {
-        const block = m[1];
-        const pick = (re: RegExp) => { const x = block.match(re); return x ? x[1].trim() : ""; };
-        const decode = (s: string) =>
-          s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-           .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-           .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
-        const title = decode(pick(/<title>([\s\S]*?)<\/title>/));
-        const link = decode(pick(/<link>([\s\S]*?)<\/link>/));
-        const pubDate = pick(/<pubDate>([\s\S]*?)<\/pubDate>/);
-        const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
-        const source = sourceMatch ? decode(sourceMatch[1]) : "";
-        const descRaw = pick(/<description>([\s\S]*?)<\/description>/);
+      if (xml) {
+        const itemRe = /<item>([\s\S]*?)<\/item>/g;
+        let m: RegExpExecArray | null;
+        while ((m = itemRe.exec(xml)) && items.length < size) {
+          const block = m[1];
+          const pick = (re: RegExp) => { const x = block.match(re); return x ? x[1].trim() : ""; };
+          const decode = (s: string) =>
+            s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+             .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+             .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
+          const title = decode(pick(/<title>([\s\S]*?)<\/title>/));
+          const link = decode(pick(/<link>([\s\S]*?)<\/link>/));
+          const pubDate = pick(/<pubDate>([\s\S]*?)<\/pubDate>/);
+          const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
+          const source = sourceMatch ? decode(sourceMatch[1]) : "";
+          const descRaw = pick(/<description>([\s\S]*?)<\/description>/);
 
-        // Fast image extraction directly from XML if available
-        const inlineImgMatch = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
-        const mediaImgMatch = block.match(/<(?:media:content|enclosure)[^>]+url=["']([^"']+)["']/i);
-        const initialImg = mediaImgMatch ? mediaImgMatch[1] : (inlineImgMatch ? inlineImgMatch[1] : null);
+          // Fast direct image extraction from RSS item XML
+          const inlineImgMatch = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
+          const mediaImgMatch = block.match(/<(?:media:content|enclosure)[^>]+url=["']([^"']+)["']/i);
+          const initialImg = mediaImgMatch ? mediaImgMatch[1] : (inlineImgMatch ? inlineImgMatch[1] : null);
 
-        const desc = decode(descRaw).replace(/<[^>]+>/g, " ").trim();
-        items.push({
-          externalId: link,
-          title, description: desc,
-          content: null,
-          imageUrl: initialImg,
-          sourceUrl: link,
-          source,
-          language: hl,
-          category: "general",
-          publishedAt: pubDate,
-          keywords: [],
-        });
+          const desc = decode(descRaw).replace(/<[^>]+>/g, " ").trim();
+          if (title && link) {
+            items.push({
+              externalId: link,
+              title,
+              description: desc,
+              content: null,
+              imageUrl: initialImg,
+              sourceUrl: link,
+              source: source || "Google News",
+              language: hl,
+              category: "general",
+              publishedAt: pubDate,
+              keywords: [],
+            });
+          }
+        }
       }
 
-      // Safe, bounded og:image metadata scrape for first 6 items without images
-      const scrapeTargets = items.filter((it) => !it.imageUrl).slice(0, 6);
-      await Promise.allSettled(
-        scrapeTargets.map(async (item) => {
-          if (!item.sourceUrl) return;
-          try {
-            const r = await fetch(item.sourceUrl, {
-              redirect: "follow",
-              headers: {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-              },
-              signal: AbortSignal.timeout(2000),
-            });
-            if (!r.ok) return;
-            const html = await r.text();
-            const pickMeta = (re: RegExp) => { const x = html.match(re); return x ? x[1].trim() : null; };
-            const img =
-              pickMeta(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-              pickMeta(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i) ||
-              pickMeta(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-            if (img && !img.includes("google.com/favicon")) {
-              item.imageUrl = img;
-            }
-          } catch {
-            // Safe timeout / redirect drop
-          }
-        })
-      );
-
-      return NextResponse.json({ total: items.length, articles: items, provider: "googlenews" });
+      return NextResponse.json({
+        total: items.length,
+        articles: items,
+        provider: "googlenews",
+        notice: items.length === 0 ? "No results found for this query. Try broader keywords." : undefined,
+      });
     }
 
     if (provider === "govt") {

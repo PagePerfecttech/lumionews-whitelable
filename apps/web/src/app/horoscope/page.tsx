@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 interface Rashi {
   id: string; name: string; nameEn: string; symbol: string; icon: string; dates: string;
   prediction: string; predictionEn?: string; weeklyPrediction?: string;
+  luckyNumber?: number; luckyColor?: string;
 }
 
 interface Panchangam {
@@ -126,6 +127,20 @@ export default function HoroscopePage() {
                 </div>
                 <h3 style={{ fontSize: 13, fontWeight: 800, color: "var(--n-500)", margin: "0 0 4px" }}>ఈ రోజు</h3>
                 <p style={{ fontSize: 16, lineHeight: 2, color: "var(--n-900)" }}>{selectedRashi.prediction || "త్వరలో…"}</p>
+                {(selectedRashi.luckyNumber || selectedRashi.luckyColor) && (
+                  <div style={{ display: "flex", gap: 10, marginTop: 10, marginBottom: 12, flexWrap: "wrap" }}>
+                    {selectedRashi.luckyNumber && (
+                      <span style={{ fontSize: 12, fontWeight: 700, background: "#f1f5f9", padding: "4px 10px", borderRadius: 999, color: "#334155" }}>
+                        🎯 అదృష్ట సంఖ్య: <b>{selectedRashi.luckyNumber}</b>
+                      </span>
+                    )}
+                    {selectedRashi.luckyColor && (
+                      <span style={{ fontSize: 12, fontWeight: 700, background: "#f1f5f9", padding: "4px 10px", borderRadius: 999, color: "#334155" }}>
+                        🎨 అదృష్ట రంగు: <b>{selectedRashi.luckyColor}</b>
+                      </span>
+                    )}
+                  </div>
+                )}
                 {selectedRashi.weeklyPrediction && (
                   <>
                     <h3 style={{ fontSize: 13, fontWeight: 800, color: "var(--n-500)", margin: "16px 0 4px" }}>ఈ వారం</h3>

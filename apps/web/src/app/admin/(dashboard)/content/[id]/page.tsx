@@ -1051,7 +1051,7 @@ export default function ContentEditorPage() {
           </Button>
         </div>
 
-        <div className="shadcn-scope grid gap-5" style={{ gridTemplateColumns: "minmax(0, 1fr) 320px" }}>
+        <div className="shadcn-scope grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5">
           {/* Main column */}
           <Card className="gap-4 py-5">
             <CardContent className="space-y-4">

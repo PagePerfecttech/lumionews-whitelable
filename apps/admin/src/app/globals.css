@@ -313,3 +313,46 @@
 /* Hide the scrollbar but keep scrolling (used by the ePaper Preview pane). */
 .ep-hide-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .ep-hide-scrollbar::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+/* ===== Universal Mobile & Tablet Overrides ===== */
+@media (max-width: 1024px) {
+  main,
+  .admin-main,
+  main[style*="margin-left"],
+  main[style*="marginLeft"],
+  [style*="margin-left: 240px"],
+  [style*="marginLeft: 240"],
+  [style*="margin-left:240px"],
+  [style*="marginLeft:240px"],
+  .ml-60 {
+    margin-left: 0 !important;
+    padding-top: 72px !important;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+    padding-bottom: 28px !important;
+    width: 100% !important;
+    max-width: 100vw !important;
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+  }
+  .admin-topbar {
+    display: flex !important;
+  }
+  .admin-sidebar {
+    transform: translateX(-100%) !important;
+  }
+  .admin-sidebar.open {
+    transform: translateX(0) !important;
+    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.4);
+  }
+  .admin-backdrop.open {
+    display: block !important;
+  }
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+

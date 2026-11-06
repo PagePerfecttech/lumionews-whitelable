@@ -71,3 +71,4 @@ export function isLegacyTeluguFont(text: string): boolean {
   const legacyMarkers = /[~`!@#$%^&*()_+]{3,}/;
   return legacyMarkers.test(text);
 }
+
