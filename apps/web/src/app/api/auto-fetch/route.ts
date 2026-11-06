@@ -135,7 +135,13 @@ RULES:
       }
     );
 
-    const data = await res.json();
+    const text = await res.text();
+    let data: any = {};
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return { title, summary: content.substring(0, 200), body: `<p>${content}</p>` };
+    }
     const result = data.choices?.[0]?.message?.content || "";
 
     // Parse the structured output
@@ -242,7 +248,14 @@ export async function POST(req: NextRequest) {
         const cursor = cursors?.[catSlug];
         if (cursor) url += `&page=${encodeURIComponent(cursor)}`;
         const res = await fetch(url);
-        const data = await res.json();
+        const text = await res.text();
+        let data: any = {};
+        try {
+          data = JSON.parse(text);
+        } catch {
+          previews.push({ category: catSlug, results: [], error: `NewsData returned non-JSON (${res.status})` });
+          continue;
+        }
         if (data.status !== "success") {
           previews.push({ category: catSlug, results: [], error: data.message || "NewsData error" });
           continue;

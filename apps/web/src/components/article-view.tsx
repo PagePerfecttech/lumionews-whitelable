@@ -147,7 +147,7 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
       siteUrl,
       publicationName: getTenantConfig().name,
       publicationNameTe: getTenantConfig().nameLocal || getTenantConfig().name,
-      logoUrl: `${siteUrl}/logo.png`,
+      logoUrl: getTenantConfig().assets?.logoHorizontalRed || getTenantConfig().assets?.logoLightUrl || `${siteUrl}/logo.png`,
     } satisfies PublisherConfig,
     locationChain: a.constituency
       ? ({

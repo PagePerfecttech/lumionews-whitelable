@@ -92,9 +92,9 @@ export default async function ExamResultsPage({ params }: { params: Params }) {
     },
     publisher: {
       siteUrl: SITE_URL,
-      publicationName: "Rayalaseema News",
-      publicationNameTe: "రాయలసీమ న్యూస్ - వార్తలు",
-      logoUrl: `${SITE_URL}/logo.png`,
+      publicationName: getTenantConfig().name,
+      publicationNameTe: getTenantConfig().nameLocal || getTenantConfig().name,
+      logoUrl: getTenantConfig().assets?.logoHorizontalRed || getTenantConfig().assets?.logoLightUrl || `${SITE_URL}/logo.png`,
     },
     canonicalUrl: `${SITE_URL}/results/${examyear}`,
   }) : null;

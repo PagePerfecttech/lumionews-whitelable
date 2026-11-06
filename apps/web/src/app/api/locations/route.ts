@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { ALL_TELUGU_DISTRICTS } from "@rayalaseema/config";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { cachedJson } from "@/lib/http-cache";
 
@@ -40,6 +41,19 @@ export async function GET(req: NextRequest) {
         },
       },
     });
+    // If database has no districts yet, fallback to comprehensive Telugu states catalog
+    if (!districts || districts.length === 0) {
+      const fallbackList = ALL_TELUGU_DISTRICTS.map((d, idx) => ({
+        id: `telugu-dist-${d.slug}`,
+        name: d.nameLocal,
+        nameEn: d.name,
+        slug: d.slug,
+        constituencies: [],
+        sortOrder: idx + 1,
+      }));
+      return cachedJson(req, fallbackList, { maxAge: 30, staleWhileRevalidate: 300 });
+    }
+
     // Districts/constituencies/mandals are essentially static - change
     // maybe once a year. 30s fresh + 5min SWR.
     return cachedJson(req, districts, { maxAge: 30, staleWhileRevalidate: 300 });

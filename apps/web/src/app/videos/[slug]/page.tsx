@@ -80,8 +80,8 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
         durationSeconds: video.durationSeconds,
         transcript: video.transcript,
         publisher: {
-          name: config.publisher_brand_name || "Rayalaseema News",
-          logoUrl: `${SITE_URL}/logo.png`,
+          name: config.site_title || config.publisher_brand_name || tenant.name,
+          logoUrl: config.logo_url || tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || `${SITE_URL}/logo.png`,
           siteUrl: SITE_URL,
         },
       })

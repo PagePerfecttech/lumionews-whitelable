@@ -22,14 +22,16 @@ function formatTimeAgo(dateString: string) {
 
 export function DistrictNews({ articles }: { articles: DistrictArticle[] }) {
   const districts = [
-    { name: "కర్నూలు", slug: "kurnool", active: true },
-    { name: "నంద్యాల", slug: "nandyal", active: false },
-    { name: "అనంతపురం", slug: "anantapur", active: false },
-    { name: "శ్రీ సత్యసాయి", slug: "sri-sathya-sai", active: false },
-    { name: "వై.యస్.ఆర్", slug: "ysr", active: false },
+    { name: "హైదరాబాద్", slug: "hyderabad", active: true },
+    { name: "విజయవాడ", slug: "ntr", active: false },
+    { name: "విశాఖపట్నం", slug: "visakhapatnam", active: false },
+    { name: "వరంగల్", slug: "warangal", active: false },
     { name: "తిరుపతి", slug: "tirupati", active: false },
-    { name: "అన్నమయ్య", slug: "annamayya", active: false },
-    { name: "చిత్తూరు", slug: "chittoor", active: false },
+    { name: "కర్నూలు", slug: "kurnool", active: false },
+    { name: "కరీంనగర్", slug: "karimnagar", active: false },
+    { name: "గుంటూరు", slug: "guntur", active: false },
+    { name: "ఖమ్మం", slug: "khammam", active: false },
+    { name: "నెల్లూరు", slug: "nellore", active: false },
   ];
 
   return (

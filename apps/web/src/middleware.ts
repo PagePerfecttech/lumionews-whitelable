@@ -37,6 +37,12 @@ export async function middleware(req: NextRequest) {
   // hard-cache the redirect while you're wiring the subdomain up locally.
   const perma = process.env.NODE_ENV === "production";
 
+  // ---- legacy /content/* redirects to /admin/content/* -----------------
+  if (pathname === "/content" || pathname.startsWith("/content/")) {
+    const target = pathname.replace(/^\/content/, "/admin/content");
+    return NextResponse.redirect(new URL(target + url.search, origin), 307);
+  }
+
   // ---- admin route perimeter security ------------------------------------
   if (
     pathname === "/admin/login" ||

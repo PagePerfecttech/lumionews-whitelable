@@ -83,7 +83,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     publisher: {
       "@type": "NewsMediaOrganization",
       name: publisher,
-      logo: { "@type": "ImageObject", url: `${siteUrl}/logo.png` },
+      logo: { "@type": "ImageObject", url: tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || `${siteUrl}/logo.png` },
     },
     mainEntityOfPage: { "@type": "WebPage", "@id": storyUrl },
   };

@@ -172,6 +172,9 @@ const nextConfig = {
     // every already-indexed /category/* URL. RSS lives at /rss/category/* and
     // is unaffected (different prefix).
     return [
+      // Direct all legacy /content routes to unified /admin/content
+      { source: "/content", destination: "/admin/content", permanent: false },
+      { source: "/content/:path*", destination: "/admin/content/:path*", permanent: false },
       { source: "/category/:slug", destination: "/:slug", permanent: true },
       // Districts also moved to bare root slugs (/kurnool). The :slug pattern is
       // single-segment, so article permalinks /[district]/[constituency]/...

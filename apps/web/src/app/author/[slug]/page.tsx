@@ -102,9 +102,9 @@ export default async function AuthorPage({
     },
     publisher: {
       siteUrl: SITE_URL,
-      publicationName: "Rayalaseema News",
-      publicationNameTe: "రాయలసీమ న్యూస్",
-      logoUrl: `${SITE_URL}/logo.png`,
+      publicationName: getTenantConfig().name,
+      publicationNameTe: getTenantConfig().nameLocal || getTenantConfig().name,
+      logoUrl: getTenantConfig().assets?.logoHorizontalRed || getTenantConfig().assets?.logoLightUrl || `${SITE_URL}/logo.png`,
     },
   });
 

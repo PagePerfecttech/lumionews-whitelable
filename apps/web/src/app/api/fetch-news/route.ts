@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
   if (isAuthError(session)) return session;
   const { searchParams } = new URL(req.url);
   const provider = (searchParams.get("provider") || "newsdata").toLowerCase();
-  const query = searchParams.get("q") || "Rayalaseema OR Kurnool OR Anantapur OR Kadapa OR Tirupati OR Chittoor";
+  const query = searchParams.get("q") || "Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati OR Visakhapatnam OR Vijayawada OR Tirupati";
   const language = searchParams.get("language") || "te,en";
   const size = Math.min(parseInt(searchParams.get("size") || "10"), 20);
 
@@ -214,7 +214,13 @@ export async function GET(req: NextRequest) {
       if (!res.ok) return NextResponse.json({ error: `PTI ${res.status}` }, { status: 502 });
 
       // PTI sometimes wraps the array in a parent object - handle both.
-      const raw = await res.json();
+      const rawText = await res.text();
+      let raw: any = [];
+      try {
+        raw = JSON.parse(rawText);
+      } catch {
+        return NextResponse.json({ error: "PTI returned non-JSON response" }, { status: 502 });
+      }
       const list: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.d) ? raw.d : Array.isArray(raw?.results) ? raw.results : [];
 
       // category param accepts either a top-level PTI category (BUSINESS,
@@ -292,7 +298,13 @@ export async function GET(req: NextRequest) {
     let url = `https://newsdata.io/api/1/latest?apikey=${NEWSDATA_API_KEY}&q=${encodeURIComponent(query)}&language=${language}&size=${sizeStr}`;
     if (category) url += `&category=${category}`;
     const res = await fetch(url);
-    const data = await res.json();
+    const rawText = await res.text();
+    let data: any = {};
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json({ error: "NewsData API returned non-JSON response" }, { status: 502 });
+    }
     if (data.status !== "success") {
       return NextResponse.json({ error: "NewsData API error", details: data }, { status: 502 });
     }

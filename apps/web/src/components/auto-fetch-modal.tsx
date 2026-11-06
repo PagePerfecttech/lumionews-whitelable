@@ -113,8 +113,18 @@ export function AutoFetchModal({ open, onClose, onDone }: Props) {
           fetch("/api/categories"),
           fetch("/api/locations"),
         ]);
-        const cats = catRes.ok ? await catRes.json() : [];
-        const locs = locRes.ok ? await locRes.json() : [];
+        let cats: any[] = [];
+        let locs: any[] = [];
+        try {
+          if (catRes.ok) cats = await catRes.json();
+        } catch {
+          cats = [];
+        }
+        try {
+          if (locRes.ok) locs = await locRes.json();
+        } catch {
+          locs = [];
+        }
         if (!alive) return;
         const t: OptionRow[] = (Array.isArray(cats) ? cats : [])
           .filter((c: any) => c.active !== false && c.slug !== "district-news")

@@ -1,28 +1,35 @@
 import "@/styles/route-not-found.css";
 import Link from "next/link";
 import type { Metadata } from "next";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const metadata: Metadata = {
   title: "404 - పేజీ కనిపించలేదు",
-  description: "మీరు వెతుకుతున్న పేజీ కనిపించలేదు. రాయలసీమ న్యూస్ హోమ్‌కి తిరిగి వెళ్ళండి.",
+  description: "మీరు వెతుకుతున్న పేజీ కనిపించలేదు. హోమ్‌కి తిరిగి వెళ్ళండి.",
   robots: { index: false, follow: true },
 };
 
-// On-brand 404. Concept: the "0" of 404 is a location pin holding a heart -
-// you've lost your way, but home (మన గళం, మన కథలు) is where the heart is.
-// Districts use the same bare-slug routes as the header nav.
+// Top destinations across Andhra Pradesh and Telangana
 const QUICK_LINKS = [
-  { label: "కర్నూలు", href: "/kurnool" },
-  { label: "నంద్యాల", href: "/nandyal" },
-  { label: "అనంతపురం", href: "/ananthapuramu" },
-  { label: "వై.యస్.ఆర్", href: "/ysr-kadapa" },
+  { label: "హైదరాబాద్", href: "/hyderabad" },
+  { label: "అమరావతి / విజయవాడ", href: "/ntr" },
+  { label: "విశాఖపట్నం", href: "/visakhapatnam" },
   { label: "తిరుపతి", href: "/tirupati" },
-  { label: "చిత్తూరు", href: "/chittoor" },
+  { label: "వరంగల్", href: "/warangal" },
+  { label: "కర్నూలు", href: "/kurnool" },
+  { label: "కరీంనగర్", href: "/karimnagar" },
+  { label: "గుంటూరు", href: "/guntur" },
   { label: "క్రీడలు", href: "/sports" },
   { label: "సినిమా", href: "/entertainment" },
 ];
 
 export default function NotFound() {
+  const tenant = getTenantConfig();
+  const brandLogo = tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl;
+  const brandName = tenant.name || "LumiNews";
+  const brandNameLocal = tenant.nameLocal || "వార్తలు";
+  const tagline = tenant.taglineLocal || "తాజా వార్తలు ఎప్పటికప్పుడు";
+
   return (
     <main
       style={{
@@ -37,25 +44,45 @@ export default function NotFound() {
           "radial-gradient(1200px 600px at 50% -10%, var(--brand-soft, #FFF1F1) 0%, #ffffff 55%)",
       }}
     >
-      {/* Logo - links home */}
-      <Link href="/" aria-label="రాయలసీమ న్యూస్ హోమ్" className="rsn-logo" style={{ display: "inline-block", marginBottom: 28 }}>
-        {/* Optimizer URL, not the raw 36 KB PNG. The global not-found
-            boundary's tree is serialised into EVERY page's flight payload,
-            and Next emitted an HL preload hint for this img's src - so the
-            raw logo was preloaded at high priority on every page of the
-            site, on phones, ahead of the LCP hero. The optimizer URL keeps
-            the same logo as a ~10 KB AVIF if the hint ever returns. */}
-        <img
-          src="/_next/image?url=%2Flogo.png&w=384&q=75"
-          alt="రాయలసీమ న్యూస్"
-          width={272}
-          height={56}
-          // lazy stops Next emitting an HL preload hint for this img into
-          // every page's flight payload - the 404 logo has no business in the
-          // homepage's critical path at all.
-          loading="lazy"
-          style={{ height: 56, width: "auto" }}
-        />
+      {/* Brand Header - links home */}
+      <Link href="/" aria-label={`${brandName} Home`} className="rsn-logo" style={{ display: "inline-block", marginBottom: 28, textDecoration: "none" }}>
+        {brandLogo ? (
+          <img
+            src={brandLogo}
+            alt={brandNameLocal}
+            width={272}
+            height={56}
+            loading="lazy"
+            style={{ height: 56, width: "auto", objectFit: "contain" }}
+          />
+        ) : (
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
+            <div
+              style={{
+                background: "var(--brand, #E01B1B)",
+                color: "#fff",
+                fontWeight: 900,
+                fontSize: 22,
+                padding: "8px 16px",
+                borderRadius: 12,
+                boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+                letterSpacing: 0.5,
+              }}
+            >
+              {tenant.shortName || brandName.slice(0, 2).toUpperCase() || "LN"}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", textAlign: "left" }}>
+              <span style={{ fontSize: 24, fontWeight: 800, color: "#111827", lineHeight: 1.1 }}>
+                {brandName}
+              </span>
+              {brandNameLocal && (
+                <span style={{ fontSize: 13, fontWeight: 700, color: "var(--brand, #E01B1B)", marginTop: 2, fontFamily: "var(--font-telugu-heading)" }}>
+                  {brandNameLocal}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
       </Link>
 
       {/* 4 0 4 with the 0 as a heart-pin */}
@@ -123,11 +150,10 @@ export default function NotFound() {
         }}
       >
         మీరు వెతుకుతున్న పేజీ తొలగించబడి ఉండవచ్చు, లేదా చిరునామా మారి ఉండవచ్చు.
-        కానీ చింతించకండి - రాయలసీమ నేల ఎప్పుడూ తన వాళ్ళకు ఇంటి దారి చూపిస్తుంది.
+        కానీ చింతించకండి - తాజా వార్తలు, కథనాల కోసం హోమ్‌కి తిరిగి వెళ్ళండి.
       </p>
 
-      {/* Actions - styled via scoped classes (with !important) so global link
-          styles can't bleed in and wreck the colors. */}
+      {/* Actions */}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center", marginTop: 26 }}>
         <Link href="/" className="rsn-btn rsn-btn-primary">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
@@ -168,9 +194,9 @@ export default function NotFound() {
         </div>
       </div>
 
-      {/* Emotional sign-off - echoes the masthead tagline */}
+      {/* Emotional sign-off - dynamic tagline */}
       <p style={{ marginTop: 38, fontFamily: "var(--font-telugu-heading)", fontSize: 13, color: "var(--brand, #E01B1B)", fontWeight: 700, letterSpacing: 0.5 }}>
-        మన గళం&nbsp;&nbsp;•&nbsp;&nbsp;మన కలం
+        {tagline}
       </p>
 
     </main>
