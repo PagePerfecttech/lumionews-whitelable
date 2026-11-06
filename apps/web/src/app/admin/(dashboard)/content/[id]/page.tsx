@@ -117,6 +117,8 @@ export default function ContentEditorPage() {
   const [additionalCategoryIds, setAdditionalCategoryIds] = useState<string[]>([]);
   const [deskId, setDeskId] = useState("");
   const [constituencyId, setConstituencyId] = useState("");
+  const [locationStateFilter, setLocationStateFilter] = useState<"ALL" | "AP" | "TG" | "NONE">("ALL");
+  const [selectedDistrictSlug, setSelectedDistrictSlug] = useState<string>("");
   const [status, setStatus] = useState("DRAFT");
   // Discard-on-leave bookkeeping: was this row an untouched "Untitled"
   // placeholder at load, and is it still un-edited? Refs so the unmount
@@ -393,6 +395,57 @@ export default function ContentEditorPage() {
     }
     setAiLoading(null);
     setTimeout(() => setSuccess(""), 5000);
+  };
+
+  const handleAutoDetectLocation = () => {
+    const textToSearch = `${title} ${body} ${summary}`.toLowerCase();
+    for (const d of districts) {
+      const matchTelugu = d.name && textToSearch.includes(d.name.toLowerCase());
+      const matchEnglish = d.nameEn && textToSearch.includes(d.nameEn.toLowerCase());
+      const matchSlug = d.slug && textToSearch.includes(d.slug.toLowerCase());
+      if (matchTelugu || matchEnglish || matchSlug) {
+        const firstConst = d.constituencies?.[0]?.id;
+        if (firstConst) {
+          setConstituencyId(firstConst);
+          setSelectedDistrictSlug(d.slug);
+          if (d.state) setLocationStateFilter(d.state as any);
+          toast.success(`📍 Auto-detected location: ${d.name} (${d.nameEn})`);
+          return;
+        }
+      }
+      for (const c of d.constituencies || []) {
+        if (
+          (c.name && textToSearch.includes(c.name.toLowerCase())) ||
+          (c.nameEn && textToSearch.includes(c.nameEn.toLowerCase()))
+        ) {
+          setConstituencyId(c.id);
+          setSelectedDistrictSlug(d.slug);
+          if (d.state) setLocationStateFilter(d.state as any);
+          toast.success(`📍 Auto-detected location: ${c.name} (${c.nameEn})`);
+          return;
+        }
+      }
+    }
+    toast.info("No specific AP or TG location detected in article text.");
+  };
+
+  const handleInsertDateline = (cityName: string) => {
+    const prefix = `<strong>${cityName}:</strong> `;
+    if (body.includes(cityName + ":")) {
+      toast.info(`Dateline "${cityName}:" already exists in the article`);
+      return;
+    }
+    let newBody = "";
+    if (!body || body.trim() === "<p></p>" || body.trim() === "") {
+      newBody = `<p>${prefix}</p>`;
+    } else if (body.startsWith("<p>")) {
+      newBody = body.replace("<p>", `<p>${prefix}`);
+    } else {
+      newBody = `<p>${prefix}</p>` + body;
+    }
+    setBody(newBody);
+    editorRef.current?.setContent(newBody);
+    toast.success(`Added dateline: ${cityName}:`);
   };
 
   // Breaking-news rewrite. Takes the editor's current Title + Summary and
@@ -1535,20 +1588,144 @@ export default function ContentEditorPage() {
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="constituency-select">Location (District / Constituency)</Label>
-                <SearchableSelect
-                  id="constituency-select"
-                  value={constituencyId}
-                  onValueChange={setConstituencyId}
-                  emptyLabel="None (General / State / National)"
-                  searchPlaceholder="Search district or constituency (e.g. Hyderabad, Tirupati, గుంటూరు)…"
-                  options={constituencies.map((c: any) => ({
-                    value: c.id,
-                    label: c.nameEn === c.name ? c.nameEn : `${c.nameEn} · ${c.name}`,
-                    sublabel: c.districtName ? `(${c.districtName})` : undefined,
-                  }))}
-                />
+              <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="constituency-select" className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    Geotagging & Location (రాష్ట్రం / జిల్లా / నియోజకవర్గం)
+                  </Label>
+                  <button
+                    type="button"
+                    onClick={handleAutoDetectLocation}
+                    className="inline-flex items-center gap-1 rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                    title="Scan article headline & body to automatically detect and tag district/city"
+                  >
+                    ⚡ Auto-Detect
+                  </button>
+                </div>
+
+                {/* State Scope Selector */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(
+                    [
+                      { id: "ALL", label: "All (59 Districts)", flag: "🇮🇳" },
+                      { id: "AP", label: "Andhra Pradesh (26)", flag: "🏛️" },
+                      { id: "TG", label: "Telangana (33)", flag: "🏛️" },
+                      { id: "NONE", label: "National / General", flag: "🌐" },
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        setLocationStateFilter(st.id);
+                        if (st.id === "NONE") {
+                          setConstituencyId("");
+                          setSelectedDistrictSlug("");
+                        }
+                      }}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-full border transition-all ${
+                        locationStateFilter === st.id
+                          ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span className="mr-1">{st.flag}</span>
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Active Geotag Badge */}
+                {constituencyId && (
+                  <div className="flex items-center justify-between bg-white border border-blue-200 text-blue-900 px-2.5 py-1.5 rounded-md text-xs shadow-xs">
+                    <div className="flex items-center gap-1.5 overflow-hidden text-ellipsis whitespace-nowrap">
+                      <span className="font-bold text-blue-600">📍 Active Geotag:</span>
+                      <span>
+                        {(() => {
+                          const c = constituencies.find((x: any) => x.id === constituencyId);
+                          const d = districts.find((x: any) => (x.constituencies || []).some((item: any) => item.id === constituencyId));
+                          if (!c && !d) return "Tagged";
+                          const stBadge = d?.state ? `[${d.state}] ` : "";
+                          return `${stBadge}${d?.name || d?.nameEn || ""} > ${c?.name || c?.nameEn || "General"}`;
+                        })()}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConstituencyId("");
+                        setSelectedDistrictSlug("");
+                      }}
+                      className="ml-2 text-slate-400 hover:text-red-600 text-xs font-bold"
+                      title="Clear location tag"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+
+                {/* District & Constituency Dropdown */}
+                {locationStateFilter !== "NONE" && (
+                  <div className="space-y-1.5">
+                    <SearchableSelect
+                      id="constituency-select"
+                      value={constituencyId}
+                      onValueChange={(val) => {
+                        setConstituencyId(val);
+                        const d = districts.find((x: any) => (x.constituencies || []).some((c: any) => c.id === val));
+                        if (d) {
+                          setSelectedDistrictSlug(d.slug);
+                          if (d.state) setLocationStateFilter(d.state as any);
+                        }
+                      }}
+                      emptyLabel="None (General / State / National)"
+                      searchPlaceholder="Search 59 districts & cities (e.g. Hyderabad, Visakhapatnam, Tirupati, విజయవాడ)…"
+                      options={constituencies
+                        .filter((c: any) => {
+                          if (locationStateFilter === "ALL") return true;
+                          const d = districts.find((x: any) => x.nameEn === c.districtName || x.name === c.districtNameLocal);
+                          return d?.state === locationStateFilter;
+                        })
+                        .map((c: any) => {
+                          const d = districts.find((x: any) => x.nameEn === c.districtName || x.name === c.districtNameLocal);
+                          const st = d?.state ? `[${d.state}] ` : "";
+                          return {
+                            value: c.id,
+                            label: c.nameEn === c.name ? `${st}${c.nameEn}` : `${st}${c.nameEn} · ${c.name}`,
+                            sublabel: c.districtName ? `(${c.districtName})` : undefined,
+                          };
+                        })}
+                    />
+                  </div>
+                )}
+
+                {/* 1-Click Journalism Dateline Inserter (వార్తా మూలం) */}
+                <div className="pt-2 border-t border-slate-200">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-1.5">
+                    <span>Insert Dateline (వార్తా మూలం):</span>
+                    <span className="text-[10px] text-slate-400">1-click adds to story lead</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {[
+                      { city: "హైదరాబాద్", label: "హైదరాబాద్:" },
+                      { city: "అమరావతి", label: "అమరావతి:" },
+                      { city: "విశాఖపట్నం", label: "విశాఖపట్నం:" },
+                      { city: "విజయవాడ", label: "విజయవాడ:" },
+                      { city: "తిరుపతి", label: "తిరుపతి:" },
+                      { city: "కర్నూలు", label: "కర్నూలు:" },
+                      { city: "న్యూఢిల్లీ", label: "న్యూఢిల్లీ:" },
+                    ].map((dl) => (
+                      <button
+                        key={dl.city}
+                        type="button"
+                        onClick={() => handleInsertDateline(dl.city)}
+                        className="text-[11px] px-2 py-0.5 bg-white border border-slate-300 hover:border-slate-400 hover:bg-slate-100 rounded text-slate-700 font-medium transition-colors"
+                      >
+                        + {dl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-1.5">
