@@ -5,6 +5,9 @@ import { buildSlugFromTitle, sanitizeSlug } from "@/lib/slug";
 import { uploadImageFromUrl } from "@/lib/blob";
 import { queueMirror } from "@/lib/sharepoint";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
 const NEWSDATA_API_KEY = process.env.NEWSDATA_API_KEY;
 const PTI_CENTERCODE = process.env.PTI_CENTERCODE;
 
@@ -80,17 +83,37 @@ export async function GET(req: NextRequest) {
 
   try {
     if (provider === "googlenews") {
-      // Google News RSS - no auth, no key. hl/gl/ceid pick UI lang + region.
-      // We default to Telugu; UI can switch to English via ?language=en.
+      // Google News RSS - no auth, no key required. hl/gl/ceid pick UI lang + region.
       const hl = language.startsWith("te") ? "te" : "en-IN";
       const ceid = language.startsWith("te") ? "IN:te" : "IN:en";
       const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=${hl}&gl=IN&ceid=${ceid}`;
-      const res = await fetch(url, { headers: { "User-Agent": "RayalaseemaNews/1.0 (+admin)" } });
-      if (!res.ok) return NextResponse.json({ error: `Google News ${res.status}` }, { status: 502 });
-      const xml = await res.text();
 
-      // Lightweight RSS parser - Google News RSS is well-formed XML so a few
-      // anchored regexes are fine here (no need to pull in a full DOM lib).
+      let xml = "";
+      try {
+        const res = await fetch(url, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+          },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) {
+          return NextResponse.json({
+            error: `Google News returned HTTP ${res.status}. Please try a simpler search query or PTI Wire.`,
+            articles: [],
+            provider: "googlenews",
+          });
+        }
+        xml = await res.text();
+      } catch (err: any) {
+        return NextResponse.json({
+          error: `Google News request notice: ${err?.message || "connection timeout"}. Please try again.`,
+          articles: [],
+          provider: "googlenews",
+        });
+      }
+
+      // Lightweight RSS parser
       const items: any[] = [];
       const itemRe = /<item>([\s\S]*?)<\/item>/g;
       let m: RegExpExecArray | null;
@@ -106,12 +129,19 @@ export async function GET(req: NextRequest) {
         const pubDate = pick(/<pubDate>([\s\S]*?)<\/pubDate>/);
         const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
         const source = sourceMatch ? decode(sourceMatch[1]) : "";
-        const desc = decode(pick(/<description>([\s\S]*?)<\/description>/)).replace(/<[^>]+>/g, " ").trim();
+        const descRaw = pick(/<description>([\s\S]*?)<\/description>/);
+
+        // Fast image extraction directly from XML if available
+        const inlineImgMatch = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
+        const mediaImgMatch = block.match(/<(?:media:content|enclosure)[^>]+url=["']([^"']+)["']/i);
+        const initialImg = mediaImgMatch ? mediaImgMatch[1] : (inlineImgMatch ? inlineImgMatch[1] : null);
+
+        const desc = decode(descRaw).replace(/<[^>]+>/g, " ").trim();
         items.push({
           externalId: link,
           title, description: desc,
           content: null,
-          imageUrl: null,
+          imageUrl: initialImg,
           sourceUrl: link,
           source,
           language: hl,
@@ -121,42 +151,35 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      // Google News RSS doesn't include images. Scrape og:image / twitter:image
-      // from each result's article URL in parallel. Per-item 4s timeout keeps
-      // the total bounded under the proxy limit even when one publisher is slow.
-      // Results without an image still come back - image is just null.
-      await Promise.all(items.map(async (item) => {
-        if (!item.sourceUrl) return;
-        try {
-          const ctrl = new AbortController();
-          const t = setTimeout(() => ctrl.abort(), 4000);
-          const r = await fetch(item.sourceUrl, {
-            redirect: "follow",
-            headers: { "User-Agent": "Mozilla/5.0 (compatible; RayalaseemaNews/1.0)" },
-            signal: ctrl.signal,
-          });
-          clearTimeout(t);
-          if (!r.ok) return;
-          // Only read the first ~80KB of HTML - meta tags live in <head>.
-          const reader = r.body?.getReader();
-          if (!reader) return;
-          let html = "";
-          const dec = new TextDecoder();
-          for (let i = 0; i < 10; i++) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            html += dec.decode(value, { stream: true });
-            if (html.length > 80_000) break;
+      // Safe, bounded og:image metadata scrape for first 6 items without images
+      const scrapeTargets = items.filter((it) => !it.imageUrl).slice(0, 6);
+      await Promise.allSettled(
+        scrapeTargets.map(async (item) => {
+          if (!item.sourceUrl) return;
+          try {
+            const r = await fetch(item.sourceUrl, {
+              redirect: "follow",
+              headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+              },
+              signal: AbortSignal.timeout(2000),
+            });
+            if (!r.ok) return;
+            const html = await r.text();
+            const pickMeta = (re: RegExp) => { const x = html.match(re); return x ? x[1].trim() : null; };
+            const img =
+              pickMeta(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+              pickMeta(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i) ||
+              pickMeta(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+            if (img && !img.includes("google.com/favicon")) {
+              item.imageUrl = img;
+            }
+          } catch {
+            // Safe timeout / redirect drop
           }
-          reader.cancel().catch(() => {});
-          const pickMeta = (re: RegExp) => { const x = html.match(re); return x ? x[1].trim() : null; };
-          const img =
-            pickMeta(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-            pickMeta(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i) ||
-            pickMeta(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-          if (img) item.imageUrl = img;
-        } catch { /* timeout / network / parse - leave imageUrl null */ }
-      }));
+        })
+      );
+
       return NextResponse.json({ total: items.length, articles: items, provider: "googlenews" });
     }
 

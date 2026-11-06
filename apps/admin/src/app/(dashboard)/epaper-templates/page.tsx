@@ -24,6 +24,7 @@ export default function TemplatesPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selected, setSelected] = useState<Template | null>(null);
   const [busy, setBusy] = useState(false);
+  const [seeding, setSeeding] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -35,6 +36,23 @@ export default function TemplatesPage() {
       setTemplates(data || []);
     } catch (e: any) { setError(e.message); }
     finally { setBusy(false); }
+  };
+
+  const handleSeed = async () => {
+    setSeeding(true);
+    setError("");
+    setSuccess("");
+    try {
+      const res = await fetch("/api/epaper/templates/seed", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Failed to seed templates");
+      setSuccess(data.message || "31 Broadsheet templates seeded successfully!");
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Error seeding templates");
+    } finally {
+      setSeeding(false);
+    }
   };
 
   useEffect(() => { load(); }, []);
@@ -96,10 +114,30 @@ export default function TemplatesPage() {
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
       <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800, color: "#111", marginBottom: 16 }}>ePaper Templates</h1>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+          <h1 style={{ fontSize: 22, fontWeight: 800, color: "#111", margin: 0 }}>ePaper Templates</h1>
+          <button
+            type="button"
+            onClick={handleSeed}
+            disabled={busy || seeding}
+            style={{
+              padding: "7px 14px",
+              background: "#4f46e5",
+              color: "#fff",
+              border: "none",
+              borderRadius: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: (busy || seeding) ? "not-allowed" : "pointer",
+              opacity: (busy || seeding) ? 0.7 : 1,
+            }}
+          >
+            {seeding ? "Seeding..." : "⚡ Seed 31 Broadsheet Defaults"}
+          </button>
+        </div>
 
         <p style={{ fontSize: 12, color: "#666", marginBottom: 12 }}>
-          Edit the 13 default e-paper page layouts. Each template's <code>layout</code> is JSON of
+          Edit the 31 broadsheet e-paper page layouts. Each template's <code>layout</code> is JSON of
           <code> {`{ blocks: [{ id, type, x, y, w, h, slotFilter? }] }`} </code> on a 12-col grid.
           Changes apply to the next <b>Generate</b> on the editor page.
         </p>
@@ -114,11 +152,32 @@ export default function TemplatesPage() {
               <div style={{ textAlign: "center", padding: 24, color: "#6b7280" }}>
                 <div style={{ fontSize: 36, marginBottom: 8 }}>📄</div>
                 <p style={{ fontSize: 13, fontWeight: 700, color: "#111", marginBottom: 6 }}>No templates yet</p>
-                <p style={{ fontSize: 12, marginBottom: 12 }}>Seed the 31 default broadsheet templates with one click:</p>
-                <a href="https://github.com/mailtomcs2023/rayalaseema-news/blob/main/packages/db/scripts/seed-epaper-templates.ts" target="_blank" rel="noopener"
-                  style={{ fontSize: 11, color: "#4f46e5", textDecoration: "underline" }}>
-                  How to seed
-                </a>
+                <p style={{ fontSize: 12, color: "#666", marginBottom: 14 }}>
+                  Seed the 31 default broadsheet templates with one click:
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSeed}
+                  disabled={busy || seeding}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    padding: "9px 16px",
+                    background: "#4f46e5",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: 6,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: (busy || seeding) ? "not-allowed" : "pointer",
+                    opacity: (busy || seeding) ? 0.7 : 1,
+                    width: "100%",
+                  }}
+                >
+                  {seeding ? "Seeding 31 templates..." : "⚡ Seed 31 Broadsheet Templates Now"}
+                </button>
               </div>
             )}
             {templates.map((t) => (
@@ -184,8 +243,6 @@ export default function TemplatesPage() {
                     {(["lead", "major", "secondary", "brief", "image", "ad", "text", "masthead", "section-band", "story-jump"] as const).map((bt) => (
                       <button key={bt} type="button"
                         onClick={() => {
-                          // Parse current layout, append a new block of this type
-                          // with sensible default size + nudged position.
                           let layoutObj: { blocks: any[] };
                           try {
                             layoutObj = typeof selected.layout === "string"

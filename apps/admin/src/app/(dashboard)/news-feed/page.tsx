@@ -29,10 +29,8 @@ interface NewsItem {
   ptiSubcategories?: string[];
 }
 
-// Default keyword set for NewsData / Google News. PTI gets a blank
-// search by default - its wire copy doesn't use district names, so any
-// post-fetch filter on these kills every result.
-const DEFAULT_QUERY = "Rayalaseema OR Kurnool OR Anantapur OR Kadapa OR Tirupati";
+// Default keyword set for NewsData / Google News covering both Telugu states.
+const DEFAULT_QUERY = "Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati OR Telugu";
 
 // Categories shown when the PTI tab is active. Each entry's value is
 // sent to the API as ?category=...; the backend disambiguates between
@@ -74,7 +72,7 @@ export default function NewsFeedPage() {
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState(DEFAULT_QUERY);
   const [language, setLanguage] = useState("te,en");
-  const [provider, setProvider] = useState<Provider>("newsdata");
+  const [provider, setProvider] = useState<Provider>("googlenews");
   const [ptiCategory, setPtiCategory] = useState("");
   const [importing, setImporting] = useState<string | null>(null);
   const [imported, setImported] = useState<Record<string, string>>({}); // externalId → new content id
@@ -104,9 +102,15 @@ export default function NewsFeedPage() {
         url += `&language=${language}`;
       }
       const res = await fetch(url);
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        setError(data.error || `API error (${res.status})`);
+      let data: any = {};
+      try {
+        const text = await res.text();
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = { error: `Server response notice (${res.status}). Try switching provider or check search query.` };
+      }
+      if (!res.ok || data?.error) {
+        setError(data?.error || `API error (${res.status})`);
         setArticles([]);
       } else {
         setArticles(data.articles || []);
@@ -135,7 +139,13 @@ export default function NewsFeedPage() {
           limit: 25,
         }),
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`Server returned non-JSON response (${res.status})`);
+      }
       if (!res.ok || data.error) {
         setAutoImportStatus(`Error: ${data.error || res.status}`);
       } else {
@@ -147,7 +157,7 @@ export default function NewsFeedPage() {
     setAutoImporting(false);
   }, [ptiCategory, autoImporting]);
 
-  useEffect(() => { fetchNews("Rayalaseema OR Kurnool", "newsdata"); }, []);
+  useEffect(() => { fetchNews("Andhra Pradesh OR Telangana OR Hyderabad", "newsdata"); }, []);
 
   // PTI category dropdown changes refetch immediately - no submit
   // needed. Skipped on first render and on non-PTI providers.
@@ -175,7 +185,17 @@ export default function NewsFeedPage() {
           edNote: article.edNote || null,
         }),
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(
+          res.ok
+            ? "Server returned invalid response"
+            : `Import error (${res.status}): Unable to parse response`
+        );
+      }
       if (res.ok && data.id) {
         setImported((prev) => ({ ...prev, [article.externalId]: data.id }));
       } else if (res.status === 409 && data.existing?.id) {
@@ -283,10 +303,35 @@ export default function NewsFeedPage() {
         </p>
 
         {error && (
-          <div style={{ background: "#fef2f2", border: "1px solid #fecaca", padding: "10px 14px", borderRadius: 8, fontSize: 13, color: "#dc2626", marginBottom: 14 }}>
-            {error}
-            {error.toLowerCase().includes("not configured") && (
-              <span> - set <code>{provider === "pti" ? "PTI_CENTERCODE" : "NEWSDATA_API_KEY"}</code> in admin env, or switch to Google News (no key needed).</span>
+          <div style={{ background: "#fef2f2", border: "1px solid #fecaca", padding: "12px 16px", borderRadius: 8, fontSize: 13, color: "#dc2626", marginBottom: 14, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div>
+              <span>{error}</span>
+              {error.toLowerCase().includes("not configured") && (
+                <span> - set <code>{provider === "pti" ? "PTI_CENTERCODE" : "NEWSDATA_API_KEY"}</code> in admin env, or switch to Google News (no key needed).</span>
+              )}
+            </div>
+            {provider !== "googlenews" && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProvider("googlenews");
+                    fetchNews(query, "googlenews");
+                  }}
+                  style={{
+                    padding: "6px 12px",
+                    background: "#0284c7",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: 6,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  ⚡ Switch to Google News RSS (Free & Instant)
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -329,7 +374,7 @@ export default function NewsFeedPage() {
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "stretch" }}>
                   {importedId ? (
-                    <button onClick={() => router.push(`/content/${importedId}`)}
+                    <button onClick={() => router.push(`/admin/content/${importedId}`)}
                       style={{ padding: "8px 14px", background: "#10b981", color: "#fff", border: "none", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
                       <Check size={14} strokeWidth={3} /> Open draft
                     </button>
@@ -401,7 +446,7 @@ export default function NewsFeedPage() {
               </button>
               {imported[previewItem.externalId] ? (
                 <button
-                  onClick={() => router.push(`/content/${imported[previewItem.externalId]}`)}
+                  onClick={() => router.push(`/admin/content/${imported[previewItem.externalId]}`)}
                   style={{ padding: "9px 16px", background: "#10b981", color: "#fff", border: "none", borderRadius: 6, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
                   Open draft →
                 </button>

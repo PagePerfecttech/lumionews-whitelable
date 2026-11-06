@@ -8,9 +8,19 @@ export async function GET(_: NextRequest) {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
-    const templates = await prisma.epaperTemplate.findMany({
+    let templates = await prisma.epaperTemplate.findMany({
       orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
     });
+    if (templates.length === 0) {
+      try {
+        await seedEpaperTemplates(prisma);
+        templates = await prisma.epaperTemplate.findMany({
+          orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+        });
+      } catch (seedErr) {
+        console.warn("[epaper/templates] auto-seed notice:", seedErr);
+      }
+    }
     return NextResponse.json(templates);
   } catch (e) {
     return apiError(e);

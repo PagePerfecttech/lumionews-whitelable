@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@rayalaseema/db";
+import { prisma, seedEpaperTemplates } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
 const ALLOWED_TYPES = ["FRONT", "DISTRICT", "SECTION", "BACK"] as const;
@@ -8,9 +8,19 @@ export async function GET(_: NextRequest) {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
-    const templates = await prisma.epaperTemplate.findMany({
+    let templates = await prisma.epaperTemplate.findMany({
       orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
     });
+    if (templates.length === 0) {
+      try {
+        await seedEpaperTemplates(prisma);
+        templates = await prisma.epaperTemplate.findMany({
+          orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+        });
+      } catch (seedErr) {
+        console.warn("[epaper/templates] auto-seed notice:", seedErr);
+      }
+    }
     return NextResponse.json(templates);
   } catch (e) {
     return apiError(e);
@@ -21,7 +31,17 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
-    const body = await req.json();
+    const action = req.nextUrl.searchParams.get("action");
+    const body = await req.json().catch(() => ({}));
+    if (action === "seed" || body?.action === "seed") {
+      const res = await seedEpaperTemplates(prisma);
+      return NextResponse.json({
+        success: true,
+        count: res.count,
+        message: `${res.count} broadsheet templates seeded successfully.`,
+      });
+    }
+
     const { slug, name, type, defaultLabel, fillRules, layout, sortOrder, active } = body;
     if (!slug || !name || !type || !layout) {
       return NextResponse.json({ error: "slug, name, type, layout required" }, { status: 400 });

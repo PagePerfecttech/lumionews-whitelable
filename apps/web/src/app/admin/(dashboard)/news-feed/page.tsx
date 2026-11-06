@@ -102,19 +102,15 @@ export default function NewsFeedPage() {
         url += `&language=${language}`;
       }
       const res = await fetch(url);
-      const text = await res.text();
       let data: any = {};
       try {
-        data = JSON.parse(text);
+        const text = await res.text();
+        data = text ? JSON.parse(text) : {};
       } catch {
-        throw new Error(
-          res.ok
-            ? "Server returned invalid response"
-            : `API error (${res.status}): Please check network or API keys`
-        );
+        data = { error: `Server response notice (${res.status}). Try switching provider or check search query.` };
       }
-      if (!res.ok || data.error) {
-        setError(data.error || `API error (${res.status})`);
+      if (!res.ok || data?.error) {
+        setError(data?.error || `API error (${res.status})`);
         setArticles([]);
       } else {
         setArticles(data.articles || []);
