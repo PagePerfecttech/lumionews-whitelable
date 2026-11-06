@@ -14,6 +14,7 @@ import { prisma, layoutSchema, resolveAssignment } from "@rayalaseema/db";
 import type { PageContext } from "./types";
 import { BlockRenderer, type CompositeMap } from "./block-renderer";
 import type { Block } from "@rayalaseema/db";
+import { getPresetHomepageLayout } from "@/lib/preset-layouts";
 
 // Cheap composite map: one query that grabs everything referenced (or
 // likely to be referenced) by the rendered template. We pull all
@@ -91,9 +92,20 @@ export async function TemplateRenderer({
   draft = false,
 }: TemplateRendererProps) {
   const tpl = templateOverride ?? (await resolveTemplate(urlPath));
-  if (!tpl) return <EmptyTemplate urlPath={urlPath} />;
+  let rawLayout: unknown = null;
 
-  const rawLayout = draft && tpl.draftLayout ? tpl.draftLayout : tpl.layout;
+  if (tpl) {
+    rawLayout = draft && tpl.draftLayout ? tpl.draftLayout : tpl.layout;
+  } else if (urlPath === "/") {
+    // Dynamic Preset Fallback: If no custom template assignment is published yet,
+    // load the layout matching the active theme_template selected in Setup.
+    const configRow = await prisma.siteConfig.findUnique({ where: { key: "theme_template" } }).catch(() => null);
+    const theme = configRow?.value || "digital_first";
+    rawLayout = getPresetHomepageLayout(theme);
+  } else {
+    return <EmptyTemplate urlPath={urlPath} />;
+  }
+
   const parsed = layoutSchema.safeParse(rawLayout);
   if (!parsed.success) {
     return <EmptyTemplate urlPath={urlPath} />;

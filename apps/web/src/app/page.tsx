@@ -81,12 +81,15 @@ export default async function HomePage() {
             border: 0,
           }}
         >
-          {tenant.nameLocal ? `${tenant.nameLocal} - ${tenant.name}: ${tenant.taglineLocal}` : tenant.name}
+          {config.site_title_local
+            ? `${config.site_title_local} - ${config.site_title || tenant.name}`
+            : config.site_title || (tenant.nameLocal ? `${tenant.nameLocal} - ${tenant.name}` : tenant.name)}
         </h1>
         <TemplateRenderer urlPath="/" />
-        {/* నేటి సమాచారం daily band (owner plan 2026-08-10): రాశిఫలం grid +
-            gold + mandi. After the news template so hard news leads. */}
-        <DailyBand />
+        {/* Render DailyBand for broadsheet & hyperlocal presets */}
+        {(!config.theme_template || config.theme_template === "broadsheet" || config.theme_template === "hyperlocal") && (
+          <DailyBand />
+        )}
       </main>
       <SiteFooter config={config} />
     </div>

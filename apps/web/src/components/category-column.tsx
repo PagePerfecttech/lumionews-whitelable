@@ -59,7 +59,7 @@ export function CategoryColumn({
         {lead.featuredImage ? (
           <SmartImg src={lead.featuredImage} width={640} alt={lead.title} />
         ) : (
-          <div className="cc-noimg"><img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" loading="lazy" /></div>
+          <div className="cc-noimg"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
         )}
       </Link>
       <Link href={articleHref(lead)} className="cc-lead-link">

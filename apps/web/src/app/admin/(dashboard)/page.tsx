@@ -16,12 +16,12 @@ export default async function DashboardPage() {
   // Server-side Defense-in-Depth: Verify authentication before accessing DB
   const session = await auth();
   if (!session?.user) {
-    redirect("/login");
+    redirect("/admin/login");
   }
 
   const userId = (session.user as any)?.id as string | undefined;
   if (!userId) {
-    redirect("/login");
+    redirect("/admin/login");
   }
 
   const state = await validateActiveSession(userId);

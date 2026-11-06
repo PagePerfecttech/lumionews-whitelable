@@ -7,6 +7,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // Sign order and self-hosted art mirror /horoscope.
 const RASHIS = [
@@ -28,7 +29,7 @@ const getMandiTop = cache(async () => {
 
 async function getBullion(): Promise<{ name: string; price: number; unit: string }[]> {
   try {
-    const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+    const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
     const res = await fetch(`${siteUrl}/api/tickers`, { next: { revalidate: 300 }, signal: AbortSignal.timeout(6000) });
     if (!res.ok) return [];
     return (await res.json())?.bullion?.slice(0, 3) ?? [];
@@ -41,7 +42,7 @@ async function getBullion(): Promise<{ name: string; price: number; unit: string
 // or empty); the card degrades to the date line alone.
 async function getPanchangam(): Promise<{ label: string; value: string }[]> {
   try {
-    const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+    const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
     const res = await fetch(`${siteUrl}/api/panchangam`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(6000) });
     if (!res.ok) return [];
     const p = (await res.json())?.today;

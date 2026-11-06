@@ -39,7 +39,7 @@ export function NewsGrid({ items }: { items: NewsGridItem[] }) {
                 />
               ) : (
                 <div className="w-full h-full bg-gray-50 flex items-center justify-center">
-                  <img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" className="h-8 w-auto object-contain opacity-50" loading="lazy" />
+                  <img src="/logo-icon.png" alt="News" className="h-8 w-auto object-contain opacity-50" loading="lazy" />
                 </div>
               )}
             </div>

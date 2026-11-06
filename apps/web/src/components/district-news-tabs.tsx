@@ -4,6 +4,7 @@
 
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 import { articleHref } from "@/lib/article-href";
 import { DistrictNewsTabsClient, type TabItem } from "./district-news-tabs-client";
 
@@ -55,7 +56,7 @@ export async function DistrictNewsTabs({ districtSlug }: { districtSlug: string 
   return (
     <DistrictNewsTabsClient
       tabA={data.name}
-      tabB="రాయలసీమ"
+      tabB={getTenantConfig().nameLocal || "ప్రాంతం"}
       itemsA={toItems(data.mine)}
       itemsB={toItems(data.all)}
     />

@@ -2,6 +2,7 @@
 
 import "@/styles/share-bar.css";
 import { useState } from "react";
+import { getTenantConfig } from "@rayalaseema/config";
 
 interface Props {
   title: string;
@@ -41,7 +42,8 @@ interface Props {
 export function ShareBar({ title, articleUrl, featuredImage: _featuredImage, deskName: _deskName }: Props) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-  const waText = `${title}\n\n${articleUrl}?utm_source=whatsapp\n\nరాయలసీమ న్యూస్ లో చదవండి`;
+  const brandName = getTenantConfig().nameLocal || getTenantConfig().name;
+  const waText = `${title}\n\n${articleUrl}?utm_source=whatsapp\n\n${brandName} లో చదవండి`;
 
   // Copy the URL the reader is actually on. navigator.clipboard only exists in
   // secure contexts (https / localhost) - on a plain-http LAN IP it's

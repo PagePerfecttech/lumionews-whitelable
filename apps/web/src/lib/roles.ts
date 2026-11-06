@@ -13,18 +13,17 @@
 
 export type Role = "ADMIN" | "EDITOR" | "SUB_EDITOR" | "REPORTER";
 
-// Where each role lands after login. Called from the login page and the
-// `/` root page (which redirects reporters away from the editorial dashboard).
+// Where each role lands after login. In the merged web app, staff dashboard lives under /admin.
 export function landingFor(role: Role | string | undefined): string {
   switch (role) {
     case "REPORTER":
-      return "/reporter";
+      return "/admin/reporter";
     case "SUB_EDITOR":
-      return "/review";
+      return "/admin/review";
     case "EDITOR":
     case "ADMIN":
     default:
-      return "/";
+      return "/admin";
   }
 }
 
@@ -32,13 +31,15 @@ export function landingFor(role: Role | string | undefined): string {
 // the root-page redirect. Doesn't replace API-level requireAuth - that
 // stays the source of truth for what mutations a role can perform.
 export function canVisit(role: Role | string | undefined, pathname: string): boolean {
-  // Every role can hit the forced-password-change page - it's the one
-  // route the middleware bounces stale-password users to regardless of
-  // role, so the role gate must not redirect them back out. Same goes
-  // for /logout: a force-logged-out reporter (deleted account, deactivated)
-  // must be able to reach the cookie-clearing handler before they're
-  // redirected anywhere.
-  if (normalized === "/change-password" || pathname === "/logout") return true;
+  const normalized = pathname.replace(/^\/admin/, "") || "/";
+  if (
+    normalized === "/change-password" ||
+    pathname === "/admin/change-password" ||
+    pathname === "/admin/logout" ||
+    pathname === "/logout"
+  ) {
+    return true;
+  }
   if (role === "ADMIN") return true;
   if (role === "REPORTER") {
     // Reporter web portal mirrors the Expo app - everything lives under

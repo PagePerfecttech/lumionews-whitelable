@@ -14,7 +14,8 @@ export function WhatsAppFloat() {
   const whatsappNumber = config.whatsapp_number;
   if (!whatsappNumber || dismissed) return null;
 
-  const waLink = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent("రాయలసీమ న్యూస్ వార్తలు కావాలి")}`;
+  const brandName = config.site_title_local || config.site_title || "వార్తలు";
+  const waLink = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`${brandName} వార్తలు కావాలి`)}`;
 
   return (
     <>

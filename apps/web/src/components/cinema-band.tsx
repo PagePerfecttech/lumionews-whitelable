@@ -140,7 +140,7 @@ export function CinemaBand({
               {viewLead.featuredImage ? (
                 <SmartImg src={viewLead.featuredImage} width={640} alt={viewLead.title} />
               ) : (
-                <div className="cb-noimg"><img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" loading="lazy" /></div>
+                <div className="cb-noimg"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
               )}
             </Link>
           </div>
@@ -157,7 +157,7 @@ export function CinemaBand({
                   {a.featuredImage ? (
                     <SmartImg src={a.featuredImage} width={256} alt={a.title} />
                   ) : (
-                    <div className="cb-noimg cb-noimg-sm"><img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" loading="lazy" /></div>
+                    <div className="cb-noimg cb-noimg-sm"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
                   )}
                 </div>
               </Link>

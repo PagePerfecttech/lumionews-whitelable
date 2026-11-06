@@ -6,6 +6,7 @@ import Image from "next/image";
 import { FeaturedCarousel } from "@/components/featured-carousel";
 import { RailAd } from "@/components/rail-ad";
 import { CardMeta } from "@/components/card-meta";
+import { getTenantConfig } from "@rayalaseema/config";
 
 interface AFArticle {
   id: string;
@@ -83,10 +84,7 @@ export function AboveFold({
 
           {/* DISTRICT GRID - 2x4, local-first */}
           <div className="af-dist-head">
-            {/* Mandi strip removed (owner 2026-08-10): prices live only in
-                their own boxes (daily band, /mandi-prices) - not scrolled
-                over the districts section. */}
-            రాయలసీమ జిల్లాలు <span aria-hidden="true">›</span>
+            {getTenantConfig().nameLocal ? `${getTenantConfig().nameLocal} జిల్లాలు` : "ప్రాంతీయ జిల్లాలు"} <span aria-hidden="true">›</span>
           </div>
           <div className="af-dist-grid">
             {districts.map((d) => {

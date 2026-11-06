@@ -101,9 +101,8 @@ export default function LoginPage() {
         }
         setLoading(false);
       } else if (result?.ok) {
-        // Middleware redirects to role-appropriate landing on the next page
-        // load - REPORTER → /reporter, SUB_EDITOR → /review, etc.
-        window.location.href = "/";
+        // Direct authenticated staff to /admin dashboard
+        window.location.href = "/admin";
       } else {
         toast.error("Login failed", { description: "Please try again." });
         setLoading(false);

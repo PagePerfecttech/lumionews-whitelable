@@ -12,6 +12,7 @@
 
 import { useRef, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
+import { getTenantConfig } from "@rayalaseema/config";
 
 const HTMLFlipBook = dynamic(
   () => import("react-pageflip").then((m) => m.default),
@@ -142,7 +143,9 @@ export function GalleryFlipbook({ photos, title }: Props) {
           padding: 24, color: "#fff", textAlign: "center",
           fontFamily: "var(--font-telugu-heading), serif",
         }}>
-          <div style={{ fontSize: 11, opacity: 0.85, letterSpacing: 2, marginBottom: 14 }}>రాయలసీమ న్యూస్</div>
+          <div style={{ fontSize: 11, opacity: 0.85, letterSpacing: 2, marginBottom: 14 }}>
+            {getTenantConfig().nameLocal || getTenantConfig().name}
+          </div>
           <h2 style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.3, marginBottom: 18 }}>{title}</h2>
           <div style={{ fontSize: 13, opacity: 0.9 }}>{photos.length} photos</div>
           <div style={{

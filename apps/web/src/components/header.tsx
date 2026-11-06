@@ -363,15 +363,21 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 />
               ) : (
                 <div className="flex items-center gap-2.5 py-1">
-                  <div className="flex items-center justify-center bg-red-600 text-white font-black text-xl md:text-2xl px-3 py-1.5 rounded-xl shadow-sm">
-                    {tenant.shortName || "LN"}
+                  <div
+                    className="flex items-center justify-center text-white font-black text-xl md:text-2xl px-3 py-1.5 rounded-xl shadow-sm"
+                    style={{ background: "var(--color-brand)" }}
+                  >
+                    {(config.site_title || tenant.name).split(/\s+/).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase() || "LN"}
                   </div>
                   <div className="flex flex-col">
                     <span className="font-extrabold text-2xl md:text-3xl text-gray-900 tracking-tight leading-none">
                       {config.site_title || tenant.name}
                     </span>
                     {(config.site_title_local || tenant.nameLocal) && (
-                      <span className="text-xs md:text-sm font-semibold text-red-600 tracking-wide mt-1">
+                      <span
+                        className="text-xs md:text-sm font-semibold tracking-wide mt-1"
+                        style={{ color: "var(--color-brand)" }}
+                      >
                         {config.site_title_local || tenant.nameLocal}
                       </span>
                     )}
@@ -615,7 +621,9 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
 
             {/* Districts - horizontal scroll chips */}
             <div className="px-3 py-2 border-b border-gray-100">
-              <p className="text-[10px] uppercase tracking-wider text-[var(--color-brand)] font-extrabold mb-2">రాయలసీమ జిల్లాలు</p>
+              <p className="text-[10px] uppercase tracking-wider text-[var(--color-brand)] font-extrabold mb-2">
+                {config.regional_label || (config.site_title_local ? `${config.site_title_local} జిల్లాలు` : "ప్రాంతీయ జిల్లాలు")}
+              </p>
               <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
                 {mobileDistricts.map((item, i) => (
                   <Link

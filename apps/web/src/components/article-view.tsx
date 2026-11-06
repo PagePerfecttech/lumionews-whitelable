@@ -13,6 +13,7 @@ import { TTSButton } from "@/components/tts-button";
 import { ReaderControls } from "@/components/reader-controls";
 import { CommentsSection } from "@/components/comments-section";
 import { ShareBar } from "@/components/share-bar";
+import { getTenantConfig } from "@rayalaseema/config";
 import { ArticleFooterStack } from "@/components/article-footer-stack";
 import { DistrictEditionBanner } from "@/components/district-edition-banner";
 import { DistrictLatestRail } from "@/components/district-latest-rail";
@@ -141,11 +142,11 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
     // schema; staff are sub-editors, not promoted authors. Falls back to the
     // publication itself when no desk row is linked, so the Person path in
     // the generator is never taken for articles.
-    desk: a.desk ?? { name: "రాయలసీమ న్యూస్", nameEn: "Rayalaseema News" },
+    desk: a.desk ?? { name: getTenantConfig().nameLocal || getTenantConfig().name, nameEn: getTenantConfig().name },
     publisher: {
       siteUrl,
-      publicationName: "Rayalaseema News",
-      publicationNameTe: "రాయలసీమ న్యూస్",
+      publicationName: getTenantConfig().name,
+      publicationNameTe: getTenantConfig().nameLocal || getTenantConfig().name,
       logoUrl: `${siteUrl}/logo.png`,
     } satisfies PublisherConfig,
     locationChain: a.constituency

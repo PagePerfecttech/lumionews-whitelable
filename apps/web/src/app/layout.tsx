@@ -210,9 +210,29 @@ export default async function RootLayout({
       verificationFactCheckingPolicy: `${siteUrl}/editorial-standards`,
     },
   });
+  const brandColor = config.brand_color || tenant.theme.brandColor || "#C41E3A";
+  const brandDark = config.brand_color_dark || "#1E40AF";
+  const brandSoft = `${brandColor}18`;
+
   return (
     <html lang="te" className={cn("font-sans", geist.variable, notoTelugu.variable)} suppressHydrationWarning>
       <head>
+        {/* Dynamic White-Label Brand Color Tokens */}
+        <style
+          id="tenant-brand-tokens"
+          dangerouslySetInnerHTML={{
+            __html: `
+              :root {
+                --brand: ${brandColor} !important;
+                --color-brand: ${brandColor} !important;
+                --brand-dark: ${brandDark} !important;
+                --brand-soft: ${brandSoft} !important;
+                --color-primary-500: ${brandColor} !important;
+                --color-primary-600: ${brandDark} !important;
+              }
+            `,
+          }}
+        />
         {/* No preconnects, deliberately. The ones that used to sit here
             (blob storage, i.ytimg.com) date from when the browser fetched
             images from those origins directly. Every image now routes through

@@ -10,6 +10,7 @@ import Link from "next/link";
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 const FOLLOW: { name: string; key: string }[] = [
   { name: "Facebook", key: "facebook_url" },
@@ -123,7 +124,7 @@ export async function ArticleFooterStack({
       >
         <strong>గమనిక:</strong> ఈ కథనంలోని అభిప్రాయాలు, వ్యాఖ్యలు సంబంధిత వ్యక్తులవి.
         ప్రకటనలు/వాణిజ్య సమాచారం విషయంలో పాఠకులు తగిన జాగ్రత్త వహించాలి; వాటి
-        నాణ్యత లేదా లోపాలకు రాయలసీమ న్యూస్ యాజమాన్యం బాధ్యత వహించదు. సవరణల కోసం{" "}
+        నాణ్యత లేదా లోపాలకు {config.site_title_local || config.site_title || getTenantConfig().nameLocal || getTenantConfig().name} యాజమాన్యం బాధ్యత వహించదు. సవరణల కోసం{" "}
         <Link href="/corrections-policy" style={{ color: "#8a5200", fontWeight: 700 }}>సవరణల విధానం</Link> చూడండి.
       </p>
     </div>

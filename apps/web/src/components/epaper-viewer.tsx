@@ -2,6 +2,7 @@
 
 import "@/styles/epaper-viewer.css";
 import React, { useState, useRef, useEffect } from "react";
+import { getTenantConfig } from "@rayalaseema/config";
 import { articleHref } from "@/lib/article-href";
 import { Button } from "@/components/ui/button";
 import {
@@ -278,7 +279,7 @@ export function EpaperViewer({
   };
 
   // Share targets for the finished clip (all need the uploaded public URL).
-  const clipText = "రాయలసీమ న్యూస్ ఈ-పేపర్";
+  const clipText = `${getTenantConfig().nameLocal || getTenantConfig().name} ఈ-పేపర్`;
   const shareLinks = clipUrl
     ? {
         wa: `https://wa.me/?text=${encodeURIComponent(clipText + " " + clipUrl)}`,

@@ -393,6 +393,48 @@ export async function completeSetup(params: SetupParams, explicitDbUrl?: string)
     }
 
     try {
+      const homeTemplate = await client.template.upsert({
+        where: { slug: "default-homepage" },
+        update: { name: `${siteTitle} Homepage` },
+        create: {
+          slug: "default-homepage",
+          name: `${siteTitle} Homepage`,
+          description: `Initial homepage layout generated during setup (${themeTemplate})`,
+          layout: {
+            version: 1,
+            blocks: [
+              { id: "b_af", type: "AboveFold", config: { districtCount: 8, latestCount: 8 }, mobileVariant: "show" },
+              { id: "b_vs", type: "VideoSection", config: { count: 6, featuredOnly: false }, mobileVariant: "show" },
+              { id: "b_cb", type: "CinemaBand", config: { leadCount: 1, gridCount: 4, reviewsCount: 8, includeMovieReviews: true }, mobileVariant: "show" },
+              { id: "b_sb", type: "SectionBand", config: { brand: "రాజకీయం", brandHref: "/category/politics", categorySlug: "politics", leadCount: 1, gridCount: 6, trendingCount: 5, tabs: [] }, mobileVariant: "show" },
+            ],
+          },
+          isPublished: true,
+          publishedAt: new Date(),
+          createdById: admin.id,
+        },
+      });
+
+      await client.templateAssignment.upsert({
+        where: {
+          pattern_templateId: {
+            pattern: "/",
+            templateId: homeTemplate.id,
+          },
+        },
+        update: { active: true },
+        create: {
+          pattern: "/",
+          templateId: homeTemplate.id,
+          priority: 100,
+          active: true,
+        },
+      });
+    } catch (tplErr: any) {
+      console.warn("[SetupService] Template bootstrap note:", tplErr?.message);
+    }
+
+    try {
       await client.auditLog.create({
         data: {
           actor: { connect: { id: admin.id } },

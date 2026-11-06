@@ -153,7 +153,7 @@ export function SectionBand({
               {viewLead.featuredImage ? (
                 <SmartImg src={viewLead.featuredImage} width={640} alt={viewLead.title} />
               ) : (
-                <div className="sb-noimg"><img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" loading="lazy" /></div>
+                <div className="sb-noimg"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
               )}
             </Link>
           </div>
@@ -169,7 +169,7 @@ export function SectionBand({
                   {a.featuredImage ? (
                     <SmartImg src={a.featuredImage} width={256} alt={a.title} />
                   ) : (
-                    <div className="sb-noimg sb-noimg-sm"><img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" loading="lazy" /></div>
+                    <div className="sb-noimg sb-noimg-sm"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
                   )}
                 </div>
               </Link>
