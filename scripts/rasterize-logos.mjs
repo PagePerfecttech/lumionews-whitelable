@@ -66,15 +66,12 @@ console.log("Light variant (Red & Black on white bg) → logo + logo-transparent
 await emit(SRC_LIGHT, [
   ["apps/web/public/logo.svg",              "apps/web/public/logo.png"],
   ["apps/web/public/logo-transparent.svg",  "apps/web/public/logo-transparent.png"],
-  ["apps/admin/public/logo.svg",            "apps/admin/public/logo.png"],
-  ["apps/admin/public/logo-transparent.svg", null],
   ["apps/reporter/assets/logo-transparent.svg", null],
 ]);
 
 console.log("Dark variant (White & Gray on dark bg) → logo-inverse:");
 await emit(SRC_DARK, [
   ["apps/web/public/logo-inverse.svg",   "apps/web/public/logo-inverse.png"],
-  ["apps/admin/public/logo-inverse.svg", "apps/admin/public/logo-inverse.png"],
 ]);
 
 // Clean up candidates folder - no longer needed once mapped to final names.

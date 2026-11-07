@@ -12,7 +12,7 @@
 // plumbing, not editorial changes, and dateModified must stay honest.
 
 import { prisma } from "@rayalaseema/db";
-import { injectInternalLinks } from "../apps/admin/src/lib/internal-linker";
+import { injectInternalLinks } from "../apps/web/src/lib/internal-linker";
 
 const MODE = process.env.MODE === "apply" ? "apply" : "dry";
 const BATCH = 200;

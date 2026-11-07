@@ -20,7 +20,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const ROOTS = ["apps/web/src", "apps/admin/src"];
+const ROOTS = ["apps/web/src"];
 const EXT = /\.(tsx|jsx)$/;
 const MARKER = "alt-decorative";
 

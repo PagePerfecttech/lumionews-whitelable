@@ -13,7 +13,7 @@
 // before the rest of the table partial-migrates.
 
 import { PrismaClient } from "@prisma/client";
-import { encrypt, isEncrypted } from "../../../apps/admin/src/lib/crypto/kyc";
+import { encrypt, isEncrypted } from "../../../apps/web/src/lib/crypto/kyc";
 
 const prisma = new PrismaClient();
 
