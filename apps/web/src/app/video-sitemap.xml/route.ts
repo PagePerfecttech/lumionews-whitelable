@@ -13,6 +13,7 @@
 export const revalidate = 300;
 
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 
 function escXml(s: string): string {
   return s
@@ -24,7 +25,7 @@ function escXml(s: string): string {
 }
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
   const rows = await prisma.content.findMany({
     where: {

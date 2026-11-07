@@ -11,13 +11,15 @@ import { getSiteConfig } from "@/lib/db-queries";
 import { getVideos, countVideos } from "@/lib/video-queries";
 import "@/styles/video-index.css";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 const PER_PAGE = 24;
 
 export const metadata: Metadata = {
   title: "వీడియోలు",
   description:
-    "రాయలసీమ న్యూస్ వీడియోలు - రోజువారీ బులెటిన్‌లు, గ్రౌండ్ రిపోర్ట్‌లు, ఇంటర్వ్యూలు, షార్ట్స్. కర్నూలు, నంద్యాల, అనంతపురం, కడప, తిరుపతి, చిత్తూరు జిల్లాల వార్తలు.",
+    "తాజా వీడియోలు - రోజువారీ బులెటిన్‌లు, గ్రౌండ్ రిపోర్ట్‌లు, ఇంటర్వ్యూలు, షార్ట్స్ మరియు ప్రత్యేక వార్తా కథనాలు.",
   alternates: { canonical: `${SITE_URL}/videos` },
 };
 

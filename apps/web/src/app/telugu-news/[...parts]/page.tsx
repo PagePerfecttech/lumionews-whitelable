@@ -14,8 +14,9 @@ import { ArticleView } from "@/components/article-view";
 import { buildArticleMetadata } from "@/lib/article-metadata";
 import { getArticleBySlug, getTrendingArticles, getArticlesByCategory, incrementViewCount } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
+import { getTenantConfig } from "@rayalaseema/config";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 type Params = Promise<{ parts: string[] }>;
 

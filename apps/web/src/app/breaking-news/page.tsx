@@ -15,10 +15,12 @@ import { getTrendingArticles } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
 
+import { getTenantConfig } from "@rayalaseema/config";
+
 // Breaking news changes fast - revalidate often.
 export const revalidate = 30;
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export const metadata: Metadata = {
   title: "బ్రేకింగ్ న్యూస్ | Breaking News",

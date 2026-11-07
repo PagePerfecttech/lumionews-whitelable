@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // Load config from DB + env (DB takes priority)
 async function getConfig(): Promise<Record<string, string>> {
@@ -16,7 +17,7 @@ function cfg(config: Record<string, string>, dbKey: string, envKey: string): str
 
 let _config: Record<string, string> = {};
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 // Telegram
 async function postTelegram(article: any) {

@@ -18,6 +18,7 @@
 // Perplexity-User is the on-demand fetcher).
 
 import type { MetadataRoute } from "next";
+import { getTenantConfig } from "@rayalaseema/config";
 
 const PUBLIC_DISALLOW = [
   "/api/",
@@ -62,7 +63,7 @@ const AI_SEARCH_BOTS = [
 ];
 
 export default function robots(): MetadataRoute.Robots {
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
   return {
     rules: [
       // Generic crawlers: allow with the usual exclusions.

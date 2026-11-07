@@ -7,17 +7,24 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getWebStoryBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const story = await getWebStoryBySlug(slug);
+  const [story, config] = await Promise.all([
+    getWebStoryBySlug(slug),
+    getSiteConfig().catch(() => ({} as any)),
+  ]);
   if (!story) return { title: "Not found" };
+  const tenant = getTenantConfig();
+  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
   const url = `${SITE_URL}/story/${slug}`;
   const firstSlideImage = story.slides[0] ? (story.slides[0] as { image: string }).image : null;
   const ogImage = story.imageUrl || firstSlideImage || story.featuredImage || `${SITE_URL}/api/og/${slug}`;
   return {
-    title: `${story.title} | రాయలసీమ న్యూస్`,
+    title: `${story.title} | ${siteName}`,
     description: story.summary || story.title,
     alternates: { canonical: url },
     openGraph: { title: story.title, url, type: "article", locale: "te_IN", images: ogImage ? [{ url: ogImage }] : undefined },

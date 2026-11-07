@@ -14,7 +14,9 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { buildBreadcrumbListSchema, buildLiveBlogPostingSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 type Params = Promise<{ examyear: string }>;
 
@@ -26,8 +28,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     select: { title: true, summary: true, featuredImage: true },
   });
   if (!content) return { title: "Exam results not found" };
+  const tenant = getTenantConfig();
   return {
-    title: `${content.title} | Rayalaseema News`,
+    title: `${content.title} | ${tenant.name}`,
     description: content.summary || content.title,
     alternates: { canonical: `${SITE_URL}/results/${examyear}` },
     openGraph: {

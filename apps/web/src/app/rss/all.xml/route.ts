@@ -11,6 +11,8 @@ export const revalidate = 300;
 
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 function escXml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -21,7 +23,14 @@ function cdata(s: string): string {
 }
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const [config, tenant] = await Promise.all([
+    getSiteConfig().catch(() => ({} as any)),
+    Promise.resolve(getTenantConfig()),
+  ]);
+  const siteUrl = process.env.SITE_URL || config.site_url || tenant.siteUrl || "https://lumionews.in";
+  const brand = config.site_title || tenant.name || "LumiNews";
+  const desc = config.site_description || tenant.description || "Latest Telugu News";
+
   const articles = await prisma.content.findMany({
     // BRIEF tier stays out: sitemap-index.xml references this feed as a
     // sitemap, so listing noindex diary items here would re-enter them into
@@ -29,8 +38,6 @@ export async function GET() {
     where: { type: "ARTICLE", status: "PUBLISHED", indexTier: { not: "BRIEF" } },
     select: {
       id: true, slug: true, title: true, summary: true, publishedAt: true,
-      // category keeps articleHref() canonical for non-geo articles (without
-      // it the /telugu-news/<slug> fallback is emitted, which 301s).
       category: { select: { slug: true } },
       constituency: { select: { slug: true, district: { select: { slug: true } } } },
     },
@@ -54,11 +61,11 @@ export async function GET() {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Rayalaseema News - All news</title>
+    <title>${escXml(brand)} - All news</title>
     <link>${siteUrl}</link>
     <atom:link href="${siteUrl}/rss/all.xml" rel="self" type="application/rss+xml" />
     <atom:link href="https://pubsubhubbub.appspot.com/" rel="hub" />
-    <description>Latest news from across the 8 districts of the Rayalaseema region.</description>
+    <description>${escXml(desc)}</description>
     <language>te</language>
     <lastBuildDate>${now}</lastBuildDate>
 ${items}

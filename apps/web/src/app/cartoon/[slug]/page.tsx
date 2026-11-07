@@ -8,16 +8,23 @@ import { SiteFooter } from "@/components/site-footer";
 import { ShareBar } from "@/components/share-bar";
 import { getCartoonBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const cartoon = await getCartoonBySlug(slug);
+  const [cartoon, config] = await Promise.all([
+    getCartoonBySlug(slug),
+    getSiteConfig().catch(() => ({} as any)),
+  ]);
   if (!cartoon) return { title: "Not found" };
+  const tenant = getTenantConfig();
+  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
   const url = `${SITE_URL}/cartoon/${slug}`;
   const ogImage = cartoon.imageUrl || cartoon.featuredImage || `${SITE_URL}/api/og/${slug}`;
   return {
-    title: `${cartoon.title} | రాయలసీమ న్యూస్`,
+    title: `${cartoon.title} | ${siteName}`,
     description: cartoon.caption || cartoon.title,
     alternates: { canonical: url },
     openGraph: { title: cartoon.title, description: cartoon.caption || undefined, url, type: "article", locale: "te_IN", images: ogImage ? [{ url: ogImage }] : undefined },

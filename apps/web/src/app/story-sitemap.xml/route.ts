@@ -3,13 +3,14 @@
 // story route serves. Referenced from sitemap-index.xml.
 
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const revalidate = 3600;
 
 const THIRTY_DAYS_MS = 30 * 24 * 3600e3;
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
   const rows = await prisma.content.findMany({
     where: {
       type: "ARTICLE",

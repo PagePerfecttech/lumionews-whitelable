@@ -9,13 +9,15 @@ import { getSiteConfig } from "@/lib/db-queries";
 import { getVideos, countVideos } from "@/lib/video-queries";
 import "@/styles/video-index.css";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 const PER_PAGE = 30;
 
 export const metadata: Metadata = {
   title: "షార్ట్స్",
   description:
-    "రాయలసీమ న్యూస్ షార్ట్స్ - ఒక్క నిమిషంలో జిల్లా వార్తలు, వీడియో క్లిప్‌లు.",
+    "తాజా షార్ట్స్ - ఒక్క నిమిషంలో ముఖ్యాంశాలు మరియు ముఖ్యమైన వీడియో క్లిప్‌లు.",
   alternates: { canonical: `${SITE_URL}/videos/shorts` },
 };
 

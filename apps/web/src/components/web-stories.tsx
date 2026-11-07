@@ -63,7 +63,7 @@ function StoryViewer({ story, onClose, onNext, onPrev, index, total }: {
 
         {/* Logo */}
         <div style={{ position: "absolute", top: 20, left: 12, zIndex: 20 }}>
-          <img src="/logo-inverse.png" alt="RSN" style={{ height: 18, opacity: 0.9, borderRadius: 3 }} />
+          <img src="/logo-inverse.png" alt="News" style={{ height: 18, opacity: 0.9, borderRadius: 3 }} />
         </div>
 
         {/* Pause */}

@@ -42,30 +42,42 @@ export function SmartImg({ src, alt, fallbackSrc, width = 640, quality, classNam
   // 0 = optimizer, 1 = raw original, 2 = logo placeholder.
   const [stage, setStage] = useState(0);
   const raw = (src || "").trim();
+  const isLegacyAsset =
+    raw.toLowerCase().includes("rsn") ||
+    raw === "/logo.png" ||
+    raw === "/logo-icon.png" ||
+    raw.includes("rsn-icon");
+  const cleanRaw = isLegacyAsset ? "" : raw;
 
   const siteLogo = typeof window !== "undefined" ? (window as any).__SITE_LOGO__ : "";
   const effectiveFallback =
     fallbackSrc ||
-    (siteLogo && typeof siteLogo === "string" && !siteLogo.includes("rsn") && siteLogo !== "/logo.png"
+    (siteLogo &&
+    typeof siteLogo === "string" &&
+    !siteLogo.toLowerCase().includes("rsn") &&
+    siteLogo !== "/logo.png" &&
+    siteLogo !== "/logo-icon.png"
       ? siteLogo
       : LOGO);
 
-  const isLogo = !raw || stage >= 2;
-  const currentSrc = !raw
+  const isLogo = !cleanRaw || stage >= 2;
+  const currentSrc = !cleanRaw
     ? effectiveFallback
     : stage === 0
-      ? proxyImg(raw, width, quality)
+      ? proxyImg(cleanRaw, width, quality)
       : stage === 1
-        ? raw
+        ? cleanRaw
         : effectiveFallback;
 
   // Retina srcset.
   const srcSet =
-    raw && stage === 0
-      ? `${proxyImg(raw, width, quality)} 1x, ${proxyImg(raw, width * 2, quality)} 2x`
+    cleanRaw && stage === 0
+      ? `${proxyImg(cleanRaw, width, quality)} 1x, ${proxyImg(cleanRaw, width * 2, quality)} 2x`
       : undefined;
 
-  const isPlaceholderSvg = typeof currentSrc === "string" && currentSrc.includes("placeholder-news");
+  const isPlaceholderSvg =
+    typeof currentSrc === "string" &&
+    (currentSrc.includes("placeholder-news") || currentSrc.endsWith(".svg"));
   const logoStyle: React.CSSProperties = isLogo
     ? isPlaceholderSvg
       ? { objectFit: "cover", background: "#f1f5f9" }

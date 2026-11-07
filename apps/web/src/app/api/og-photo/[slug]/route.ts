@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const runtime = "nodejs";
 
@@ -20,7 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
     select: { featuredImage: true },
   });
 
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
   if (!article?.featuredImage) {
     return NextResponse.redirect(`${siteUrl}/api/og/${slug}`, 302);
   }

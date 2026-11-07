@@ -24,6 +24,7 @@ import {
   getHubPageCount,
 } from "@/lib/hub-pagination";
 import { isJunkTagSlug } from "@/lib/tag-indexing";
+import { getTenantConfig } from "@rayalaseema/config";
 
 const DEFAULT_TOPIC_INDEX_THRESHOLD = 10;
 
@@ -43,7 +44,7 @@ const TRUST_PAGES = [
 ];
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
   const now = new Date().toISOString();
 
   const [categories, districts, constituencies, videos] = await Promise.all([

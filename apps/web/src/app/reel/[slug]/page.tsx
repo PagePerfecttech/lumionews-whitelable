@@ -8,16 +8,23 @@ import { SiteFooter } from "@/components/site-footer";
 import { ShareBar } from "@/components/share-bar";
 import { getReelBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const reel = await getReelBySlug(slug);
+  const [reel, config] = await Promise.all([
+    getReelBySlug(slug),
+    getSiteConfig().catch(() => ({} as any)),
+  ]);
   if (!reel) return { title: "Not found" };
+  const tenant = getTenantConfig();
+  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
   const url = `${SITE_URL}/reel/${slug}`;
   const ogImage = reel.thumbnailUrl || reel.featuredImage || `${SITE_URL}/api/og/${slug}`;
   return {
-    title: `${reel.title} | రాయలసీమ న్యూస్`,
+    title: `${reel.title} | ${siteName}`,
     description: reel.summary || reel.title,
     alternates: { canonical: url },
     openGraph: { title: reel.title, url, type: "video.other", locale: "te_IN", images: ogImage ? [{ url: ogImage }] : undefined },

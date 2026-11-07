@@ -9,18 +9,20 @@ import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
+import { getTenantConfig } from "@rayalaseema/config";
+
 export const revalidate = 1800; // 30 min - mandi prices update once or twice a day
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export const metadata: Metadata = {
   title: "Today's mandi prices",
   description:
-    "Latest commodity prices from Andhra Pradesh mandis. Chilli, cotton, turmeric, paddy, groundnut, maize, tomato, onion rates from major Rayalaseema markets. Updated daily.",
+    "Latest commodity prices from Andhra Pradesh and Telangana mandis. Chilli, cotton, turmeric, paddy, groundnut, maize, tomato, onion rates from major agricultural markets. Updated daily.",
   alternates: { canonical: `${SITE_URL}/mandi-prices` },
   openGraph: {
-    title: "Today's mandi prices | Rayalaseema News",
-    description: "Daily commodity rates from AP mandis.",
+    title: "Today's mandi prices",
+    description: "Daily commodity rates from agricultural mandis.",
     url: `${SITE_URL}/mandi-prices`,
     type: "website",
     locale: "te_IN",

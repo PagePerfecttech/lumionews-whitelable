@@ -11,19 +11,19 @@
 import type { Metadata } from "next";
 import { CategoryHubView } from "@/lib/category-render";
 
+import { getTenantConfig } from "@rayalaseema/config";
+
 export const revalidate = 600;
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export const metadata: Metadata = {
-  // absolute: the title carries its own suffix; the root template must not
-  // append a second "| Rayalaseema News".
-  title: { absolute: "Devotional news - Tirumala, Tirupati, AP temples | Rayalaseema News" },
+  title: "Devotional news - Tirumala, Tirupati, Temples",
   description:
-    "TTD news, seva bookings, festival schedules and devotional stories from AP temple towns - Tirumala, Tirupati, Srisailam, Kanipakam. భక్తి వార్తలు.",
+    "TTD news, seva bookings, festival schedules and devotional stories from temple towns - Tirumala, Tirupati, Srisailam, Kanipakam. భక్తి వార్తలు.",
   alternates: { canonical: `${SITE_URL}/devotional` },
   openGraph: {
-    title: "Devotional news | రాయలసీమ న్యూస్ - భక్తి",
+    title: "Devotional news - భక్తి వార్తలు",
     url: `${SITE_URL}/devotional`,
     type: "website",
     locale: "te_IN",

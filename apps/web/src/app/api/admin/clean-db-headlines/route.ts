@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
   try {
     // Find all published articles
     const articles = await prisma.content.findMany({
-      select: { id: true, title: true, summary: true },
+      select: { id: true, title: true, summary: true, featuredImage: true },
       take: 2000,
       orderBy: { createdAt: "desc" },
     });
@@ -17,13 +17,21 @@ export async function POST(req: NextRequest) {
     for (const a of articles) {
       const cleanTitle = cleanHeadline(a.title);
       const cleanSummary = a.summary ? cleanHeadline(a.summary) : a.summary;
+      const isLegacyImg =
+        a.featuredImage &&
+        (a.featuredImage.toLowerCase().includes("rsn") ||
+          a.featuredImage.includes("logo.png") ||
+          a.featuredImage.includes("logo-icon.png") ||
+          a.featuredImage.includes("rsn-icon"));
+      const cleanImg = isLegacyImg ? null : a.featuredImage;
 
-      if (cleanTitle !== a.title || cleanSummary !== a.summary) {
+      if (cleanTitle !== a.title || cleanSummary !== a.summary || cleanImg !== a.featuredImage) {
         await prisma.content.update({
           where: { id: a.id },
           data: {
             title: cleanTitle,
             summary: cleanSummary,
+            featuredImage: cleanImg,
           },
         });
         updatedCount++;

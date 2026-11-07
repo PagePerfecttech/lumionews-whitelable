@@ -13,15 +13,17 @@ import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 const PAGE_SIZE = 24;
 
 export const metadata: Metadata = {
   title: "ఫోటో గ్యాలరీ",
-  description: "రాయలసీమ ప్రాంత తాజా ఫోటో గ్యాలరీలు - రాజకీయాలు, క్రీడలు, సాంస్కృతిక కార్యక్రమాలు, వార్తలు.",
+  description: "తాజా ఫోటో గ్యాలరీలు - రాజకీయాలు, క్రీడలు, సాంస్కృతిక కార్యక్రమాలు, వార్తలు.",
   alternates: { canonical: `${SITE_URL}/gallery` },
   openGraph: {
-    title: "ఫోటో గ్యాలరీ - రాయలసీమ న్యూస్",
+    title: "ఫోటో గ్యాలరీ",
     url: `${SITE_URL}/gallery`,
     type: "website",
     locale: "te_IN",

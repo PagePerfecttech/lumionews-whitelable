@@ -13,16 +13,23 @@ import { ShareBar } from "@/components/share-bar";
 import { GalleryFlipbook } from "@/components/gallery-flipbook";
 import { getPhotoGalleryBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const gallery = await getPhotoGalleryBySlug(slug);
+  const [gallery, config] = await Promise.all([
+    getPhotoGalleryBySlug(slug),
+    getSiteConfig().catch(() => ({} as any)),
+  ]);
   if (!gallery) return { title: "Not found" };
+  const tenant = getTenantConfig();
+  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
   const url = `${SITE_URL}/gallery/${slug}`;
   const ogImage = gallery.coverImage || gallery.featuredImage || `${SITE_URL}/api/og/${slug}`;
   return {
-    title: `${gallery.title} | రాయలసీమ న్యూస్`,
+    title: `${gallery.title} | ${siteName}`,
     description: gallery.summary || `${gallery._count.photos} photos`,
     alternates: { canonical: url },
     openGraph: { title: gallery.title, url, type: "article", locale: "te_IN", images: ogImage ? [{ url: ogImage }] : undefined },

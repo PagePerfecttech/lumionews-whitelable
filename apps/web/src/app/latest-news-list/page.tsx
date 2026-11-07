@@ -13,7 +13,9 @@ import { cleanHeadline } from "@/lib/slug";
 
 export const revalidate = 60; // refresh the feed every minute
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export const metadata: Metadata = {
   title: "తాజా వార్తలు | Latest News",

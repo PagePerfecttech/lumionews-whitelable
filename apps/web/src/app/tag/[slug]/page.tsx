@@ -58,9 +58,10 @@ export default async function TagPage({ params }: Props) {
   ]);
 
   const indexable = await isTagIndexable(tag);
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteName = config.site_title || "LumiNews";
+  const siteUrl = process.env.SITE_URL || config.site_url || "https://lumionews.in";
   const pageUrl = `${siteUrl}/tag/${slug}`;
-  const description = tag.description || `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} గురించి అన్ని కథనాలు, తాజా వార్తలు, విశ్లేషణలు ఒకే చోట - Rayalaseema News topic page.`;
+  const description = tag.description || `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} గురించి అన్ని కథనాలు, తాజా వార్తలు, విశ్లేషణలు ఒకే చోట - ${siteName} topic page.`;
 
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [

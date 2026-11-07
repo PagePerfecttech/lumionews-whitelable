@@ -20,9 +20,10 @@ import { cleanHeadline } from "@/lib/slug";
 import { getVideoBySlug, getVideos, getRelatedArticlesForVideo, videoHref } from "@/lib/video-queries";
 import { buildVideoObjectSchema, buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { formatRelativeTelugu } from "@/lib/byline";
+import { getTenantConfig } from "@rayalaseema/config";
 import "@/styles/video-page.css";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export async function generateMetadata({
   params,

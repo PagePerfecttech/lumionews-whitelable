@@ -11,6 +11,7 @@
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { MONTH_PATTERN, currentMonth, escXml, monthRangeUtc } from "@/lib/sitemap-months";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const revalidate = 300;
 
@@ -25,7 +26,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ month: 
     return new Response("Not found", { status: 404 });
   }
 
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
   const { start, end } = monthRangeUtc(month);
 
   const articles = await prisma.content.findMany({

@@ -8,7 +8,9 @@ import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
 import { buildPersonSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 // Phase A2 (#193) - route now keys on User.publicProfileSlug, not User.id.
 // Old /author/<cuid> URLs return 404 (clean cutover; same approach as A0 article

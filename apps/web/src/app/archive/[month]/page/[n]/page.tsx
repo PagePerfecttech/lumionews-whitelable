@@ -7,6 +7,9 @@ import type { Metadata } from "next";
 import { ArchiveList } from "@/components/archive-list";
 import { MONTH_PATTERN, getMonthArticles, monthLabel } from "@/lib/archive";
 
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
+
 export const revalidate = 3600;
 
 type Params = { params: Promise<{ month: string; n: string }> };
@@ -21,9 +24,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { month, n } = await params;
   const page = parsePage(n);
   if (!MONTH_PATTERN.test(month) || page === null) return {};
+  const config = await getSiteConfig().catch(() => ({} as any));
+  const tenant = getTenantConfig();
+  const siteName = config.site_title || tenant.name || "LumiNews";
+  const siteNameLocal = config.site_title_local || tenant.nameLocal || siteName;
   return {
-    title: `${monthLabel(month)} వార్తలు - పేజీ ${page} | Rayalaseema News`,
-    description: `${monthLabel(month)} నెలలో రాయలసీమ న్యూస్ ప్రచురించిన కథనాలు, పేజీ ${page} - రాజకీయాలు, క్రీడలు, జిల్లా వార్తలు. Rayalaseema News archive ${month}, page ${page}.`,
+    title: `${monthLabel(month)} వార్తలు - పేజీ ${page} | ${siteName}`,
+    description: `${monthLabel(month)} నెలలో ${siteNameLocal} ప్రచురించిన కథనాలు, పేజీ ${page} - రాజకీయాలు, క్రీడలు, జిల్లా వార్తలు. ${siteName} archive ${month}, page ${page}.`,
     alternates: { canonical: `/archive/${month}/page/${page}` },
   };
 }

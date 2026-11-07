@@ -12,6 +12,8 @@
 
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const revalidate = 3600;
 
@@ -50,11 +52,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     return new Response("Not found", { status: 404 });
   }
 
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const [config, tenant] = await Promise.all([
+    getSiteConfig().catch(() => ({} as any)),
+    Promise.resolve(getTenantConfig()),
+  ]);
+
+  const siteUrl = process.env.SITE_URL || config.site_url || tenant.siteUrl || "https://lumionews.in";
+  const publisher = config.site_title || tenant.name || "LumiNews";
+  const logoUrl = config.site_logo_url || tenant.assets?.logoLightUrl || `${siteUrl}/placeholder-news.svg`;
   const storyUrl = `${siteUrl}/web-stories/${slug}`;
   const articleUrl = `${siteUrl}${articleHref({ slug, category: a.category, constituency: a.constituency })}`;
   const pages = textPages(a.summary ? `${a.summary} ${a.body ?? ""}` : a.body ?? "");
-  const publisher = "Rayalaseema News";
   const byline = a.desk?.name ?? publisher;
 
   const textPageMarkup = pages
@@ -83,7 +91,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     publisher: {
       "@type": "NewsMediaOrganization",
       name: publisher,
-      logo: { "@type": "ImageObject", url: tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || `${siteUrl}/logo.png` },
+      logo: { "@type": "ImageObject", url: logoUrl },
     },
     mainEntityOfPage: { "@type": "WebPage", "@id": storyUrl },
   };
@@ -134,7 +142,7 @@ ${textPageMarkup}
     </amp-story-grid-layer>
     <amp-story-grid-layer template="fill"><div class="scrim"></div></amp-story-grid-layer>
     <amp-story-grid-layer template="vertical" class="center">
-      <p class="body">పూర్తి కథనం రాయలసీమ న్యూస్‌లో చదవండి</p>
+      <p class="body">పూర్తి కథనం ${esc(config.site_title_local || publisher)}లో చదవండి</p>
     </amp-story-grid-layer>
     <amp-story-cta-layer>
       <a href="${articleUrl}" class="cta-inner">పూర్తి కథనం →</a>

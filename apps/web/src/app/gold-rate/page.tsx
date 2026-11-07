@@ -12,9 +12,11 @@ import { getSiteConfig } from "@/lib/db-queries";
 import { CITIES, CITY_OFFSETS } from "@/lib/jobs/fetch-precious-metals";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
+import { getTenantConfig } from "@rayalaseema/config";
+
 export const revalidate = 600; // 10 min - rates only update a few times a day
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
 export async function generateMetadata(): Promise<Metadata> {
   const config = await getSiteConfig();

@@ -11,6 +11,8 @@ export const revalidate = 300;
 
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 import { notFound } from "next/navigation";
 
 function escXml(s: string): string {
@@ -36,7 +38,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
   });
   if (!district) return notFound();
 
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const [config, tenant] = await Promise.all([
+    getSiteConfig().catch(() => ({} as any)),
+    Promise.resolve(getTenantConfig()),
+  ]);
+  const siteUrl = process.env.SITE_URL || config.site_url || tenant.siteUrl || "https://lumionews.in";
+  const brand = config.site_title || tenant.name || "LumiNews";
   const articles = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
@@ -67,7 +74,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title>Rayalaseema News - ${escXml(district.nameEn)} (${escXml(district.name)})</title>
+    <title>${escXml(brand)} - ${escXml(district.nameEn)} (${escXml(district.name)})</title>
     <link>${siteUrl}/district/${district.slug}</link>
     <atom:link href="${siteUrl}/rss/district/${district.slug}.xml" rel="self" type="application/rss+xml" />
     <description>News from ${escXml(district.nameEn)} district.</description>

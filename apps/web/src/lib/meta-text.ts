@@ -8,10 +8,12 @@
 // Market check of 8 Telugu outlets: brand ALWAYS suffixes the title (never
 // "Telugu News" as brand); keyword variants live in the title body.
 
+import { getTenantConfig } from "@rayalaseema/config";
+
 /** Canonical brand string - must match Publisher Center + NewsMediaOrganization
  *  schema exactly. Telugu form belongs in schema alternateName / og site_name,
  *  not the title suffix. */
-export const BRAND_SUFFIX = "Rayalaseema News";
+export const BRAND_SUFFIX = getTenantConfig().name || "LumiNews";
 
 /**
  * Title with brand suffix when it fits, bare (but capped) headline when not.
@@ -20,9 +22,9 @@ export const BRAND_SUFFIX = "Rayalaseema News";
  * loses more meaning than dropping the suffix does. Google re-appends the
  * site name itself in most SERPs, so a long headline alone is safe.
  */
-export function metaTitle(headline: string, max = 60): string {
+export function metaTitle(headline: string, max = 60, brand = BRAND_SUFFIX): string {
   const h = headline.trim();
-  if (h.length + BRAND_SUFFIX.length + 3 <= max + 10) return `${h} | ${BRAND_SUFFIX}`;
+  if (h.length + brand.length + 3 <= max + 10) return `${h} | ${brand}`;
   if (h.length <= max + 10) return h;
   // Cut on a word boundary, no ellipsis - a trailing "..." in a title reads
   // as truncation twice once Google adds its own.

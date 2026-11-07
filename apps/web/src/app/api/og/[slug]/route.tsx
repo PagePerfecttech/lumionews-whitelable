@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 import { prisma } from "@rayalaseema/db";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // GET /api/og/[slug] - 1200x630 branded OG image for an article.
 // Renders the headline + brand bar + category label using next/og's
@@ -12,11 +14,18 @@ export const runtime = "nodejs";
 
 export async function GET(_: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const article = await prisma.content.findUnique({
-    where: { slug },
-    select: { title: true, summary: true, type: true, category: { select: { name: true } } },
-  });
-  const title = article?.title || "రాయలసీమ న్యూస్";
+  const [article, config] = await Promise.all([
+    prisma.content.findUnique({
+      where: { slug },
+      select: { title: true, summary: true, type: true, category: { select: { name: true } } },
+    }),
+    getSiteConfig().catch(() => ({} as any)),
+  ]);
+  const tenant = getTenantConfig();
+  const brandName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
+  const tagline = config.site_tagline || tenant.tagline || "Digital News Network";
+  const domain = config.site_url ? new URL(config.site_url).hostname : (tenant.domain || "lumionews.in");
+  const title = article?.title || brandName;
   const category = article?.category?.name || "వార్తలు";
 
   return new ImageResponse(
@@ -32,7 +41,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ slug: stri
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <div style={{ width: 12, height: 56, background: "#E01B1B", borderRadius: 2 }} />
           <div style={{ fontSize: 28, fontWeight: 800, color: "#E01B1B", letterSpacing: 1 }}>
-            రాయలసీమ న్యూస్
+            {brandName}
           </div>
         </div>
 
@@ -54,8 +63,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ slug: stri
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 22, color: "#6b6155" }}>
-          <span>THE VOICE OF RAYALASEEMA</span>
-          <span style={{ fontWeight: 700 }}>rayalaseemanews.com</span>
+          <span>{tagline.toUpperCase()}</span>
+          <span style={{ fontWeight: 700 }}>{domain}</span>
         </div>
       </div>
     ),
