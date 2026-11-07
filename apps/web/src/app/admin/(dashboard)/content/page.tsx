@@ -202,7 +202,7 @@ export default function ContentListPage() {
     if (searchParams.get("kyc") === "blocked") {
       toast.error("Your KYC must be verified to create articles.", {
         description: "Upload your documents from the KYC page to unlock editorial actions.",
-        action: { label: "Complete KYC", onClick: () => router.push("/onboarding/kyc") },
+        action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
         duration: 8000,
       });
       const params = new URLSearchParams(Array.from(searchParams.entries()));
@@ -465,7 +465,7 @@ export default function ContentListPage() {
       const kycBlocked = responses.find(({ res, data }) => res.status === 403 && data?.kycRequired);
       if (kycBlocked) {
         toast.error(kycBlocked.data.error || "Your KYC must be verified to publish.", {
-          action: { label: "Complete KYC", onClick: () => router.push("/onboarding/kyc") },
+          action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
           duration: 8000,
         });
         return;
@@ -510,7 +510,7 @@ export default function ContentListPage() {
       const kycBlocked = responses.find(({ res, data }) => res.status === 403 && data?.kycRequired);
       if (kycBlocked) {
         toast.error(kycBlocked.data.error || "Your KYC must be verified to delete articles.", {
-          action: { label: "Complete KYC", onClick: () => router.push("/onboarding/kyc") },
+          action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
           duration: 8000,
         });
         setConfirmDelete(null);

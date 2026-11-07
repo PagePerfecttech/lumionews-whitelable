@@ -115,8 +115,8 @@ async function fetchGoogleNewsRss(query: string, language: string = "te"): Promi
       const pick = (re: RegExp) => { const x = block.match(re); return x ? x[1].trim() : ""; };
       const decode = (s: string) =>
         s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-         .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-         .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
+          .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+          .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
 
       const rawTitle = decode(pick(/<title>([\s\S]*?)<\/title>/));
       const title = cleanHeadline(rawTitle);

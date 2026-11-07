@@ -29,7 +29,7 @@ export default async function DashboardPage() {
     redirect("/logout?reason=revoked");
   }
   if (state.mustChangePassword) {
-    redirect("/change-password");
+    redirect("/admin/change-password");
   }
 
   const role = ((session.user as any)?.role as string | undefined) ?? state.role;

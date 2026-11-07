@@ -31,14 +31,14 @@ export default async function NotFound() {
   let brandNameLocal = tenant.nameLocal || "వార్తలు";
 
   try {
-    const settings = await prisma.siteConfig.findMany({
+    const settings = await prisma.setting.findMany({
       where: { key: { in: ["logo_url", "site_title", "site_title_local"] } },
     });
-    const map = Object.fromEntries(settings.map((s: { key: string; value: string }) => [s.key, s.value]));
+    const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));
     if (map.logo_url) brandLogo = map.logo_url;
     if (map.site_title) brandName = map.site_title;
     if (map.site_title_local) brandNameLocal = map.site_title_local;
-  } catch {}
+  } catch { }
   const tagline = tenant.taglineLocal || "తాజా వార్తలు ఎప్పటికప్పుడు";
 
   return (

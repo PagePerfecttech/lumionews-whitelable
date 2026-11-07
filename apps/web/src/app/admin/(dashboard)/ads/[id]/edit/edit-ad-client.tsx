@@ -36,7 +36,7 @@ export function EditAdClient({
       });
       if (!ok) return;
     }
-    router.push("/ads");
+    router.push("/admin/ads");
   }
 
   return (
@@ -61,7 +61,7 @@ export function EditAdClient({
         tileAds={tileAds}
         onCancel={leave}
         onSaved={() => {
-          router.push("/ads");
+          router.push("/admin/ads");
           router.refresh();
         }}
         onError={setError}

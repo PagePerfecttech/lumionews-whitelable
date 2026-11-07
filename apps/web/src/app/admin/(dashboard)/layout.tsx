@@ -59,10 +59,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // by middleware; fall back to a string match for safety.
   const suppressBanner =
     pathname.startsWith("/onboarding") ||
+    pathname.startsWith("/admin/onboarding") ||
     pathname.startsWith("/reporter") ||
+    pathname.startsWith("/admin/reporter") ||
     // Forced password change has the floor - KYC nudge would just be noise
     // on top of "you can't navigate elsewhere until you set a password".
-    pathname === "/change-password";
+    pathname === "/change-password" ||
+    pathname === "/admin/change-password";
 
   // Reporter portal has its own chrome (ReporterShell: red header + bottom
   // tab bar). The admin sidebar would just sit behind it as dead space -
@@ -70,7 +73,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Same suppression for /change-password where the user is locked to a
   // single screen.
   const suppressSidebar =
-    pathname.startsWith("/reporter") || pathname === "/change-password";
+    pathname.startsWith("/reporter") ||
+    pathname.startsWith("/admin/reporter") ||
+    pathname === "/change-password" ||
+    pathname === "/admin/change-password";
 
   // ADMINs are exempt from KYC server-side (see lib/kyc-guard.ts) - they
   // can publish without verification, so nagging them with a banner that

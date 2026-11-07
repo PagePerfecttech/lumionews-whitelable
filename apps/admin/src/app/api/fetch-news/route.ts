@@ -74,7 +74,7 @@ async function extractArticleBody(url: string): Promise<{ text: string; image?: 
     if (!res.ok) return null;
     const html = await res.text();
     const ogImg = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
-                  html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)?.[1];
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)?.[1];
     const cleaned = html
       .replace(/<script[\s\S]*?<\/script>/gi, "")
       .replace(/<style[\s\S]*?<\/style>/gi, "")
@@ -93,7 +93,7 @@ async function extractArticleBody(url: string): Promise<{ text: string; image?: 
         };
       }
     }
-  } catch {}
+  } catch { }
   return null;
 }
 
@@ -154,8 +154,8 @@ async function fetchGoogleNewsRssItems(query: string, language: string, size: nu
       const pick = (re: RegExp) => { const x = block.match(re); return x ? x[1].trim() : ""; };
       const decode = (s: string) =>
         s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-         .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-         .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
+          .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+          .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
       const rawTitle = decode(pick(/<title>([\s\S]*?)<\/title>/));
       const title = cleanHeadline(rawTitle);
       const link = decode(pick(/<link>([\s\S]*?)<\/link>/));
@@ -358,7 +358,7 @@ export async function GET(req: NextRequest) {
       const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
       const text = await res.text();
       let data: any = {};
-      try { data = JSON.parse(text); } catch {}
+      try { data = JSON.parse(text); } catch { }
 
       if (!res.ok || data.status !== "success" || !Array.isArray(data.results)) {
         console.warn("[fetch-news] NewsData failed or limit reached, falling back to Google News RSS");
@@ -495,7 +495,7 @@ export async function POST(req: NextRequest) {
 
     // Default image: use the site logo if no article image is available
     if (!hostedImage) {
-      const siteConfig = await prisma.siteConfig.findUnique({ where: { key: "logo_url" } }).catch(() => null);
+      const siteConfig = await prisma.setting.findUnique({ where: { key: "logo_url" } }).catch(() => null);
       hostedImage = siteConfig?.value || null;
     }
 
@@ -546,17 +546,17 @@ export async function POST(req: NextRequest) {
         // editor's Telugu rewrite pass.
         ...(sourceTag && ["pib", "rbi", "sebi"].includes(sourceTag)
           ? {
-              tags: {
-                create: [{
-                  tag: {
-                    connectOrCreate: {
-                      where: { slug: sourceTag },
-                      create: { name: sourceTag.toUpperCase(), slug: sourceTag },
-                    },
+            tags: {
+              create: [{
+                tag: {
+                  connectOrCreate: {
+                    where: { slug: sourceTag },
+                    create: { name: sourceTag.toUpperCase(), slug: sourceTag },
                   },
-                }],
-              },
-            }
+                },
+              }],
+            },
+          }
           : {}),
       },
     });
@@ -573,7 +573,7 @@ export async function POST(req: NextRequest) {
           mimeType: "image/webp",
           sizeBytes: 0,
         }).catch((e) => console.warn("[fetch-news] sp mirror enqueue failed:", e));
-      } catch {}
+      } catch { }
     }
 
     return NextResponse.json(content, { status: 201 });

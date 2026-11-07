@@ -6,13 +6,13 @@ export default async function AdminNotFound() {
   let siteTitle = "Admin Dashboard";
 
   try {
-    const settings = await prisma.siteConfig.findMany({
+    const settings = await prisma.setting.findMany({
       where: { key: { in: ["logo_url", "site_title"] } },
     });
-    const map = Object.fromEntries(settings.map((s: { key: string; value: string }) => [s.key, s.value]));
+    const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));
     if (map.logo_url) logoUrl = map.logo_url;
     if (map.site_title) siteTitle = map.site_title;
-  } catch {}
+  } catch { }
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 text-center">
@@ -39,4 +39,3 @@ export default async function AdminNotFound() {
     </div>
   );
 }
-

@@ -882,7 +882,7 @@ export default function ContentEditorPage() {
         // non-ADMIN users - data.error carries the action-specific message.
         if (data.kycRequired) {
           toast.error(data.error || "Your KYC must be verified to edit articles.", {
-            action: { label: "Complete KYC", onClick: () => router.push("/onboarding/kyc") },
+            action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
             duration: 8000,
           });
           setError("");
@@ -1018,7 +1018,7 @@ export default function ContentEditorPage() {
       <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
         {/* Header */}
         <div className="shadcn-scope mb-4 flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => router.push("/content")}>
+          <Button variant="outline" size="sm" onClick={() => router.push("/admin/content")}>
             <ArrowLeft size={14} aria-hidden className="-ms-1" />
             Back
           </Button>
