@@ -22,7 +22,7 @@ const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
 export const metadata: Metadata = {
   title: "బ్రేకింగ్ న్యూస్ | Breaking News",
   description:
-    "రాయలసీమ న్యూస్ తాజా బ్రేకింగ్ న్యూస్ అప్‌డేట్‌లు - రాయలసీమ, ఆంధ్రప్రదేశ్, జాతీయ ముఖ్యాంశాలు.",
+    "తాజా బ్రేకింగ్ న్యూస్ అప్‌డేట్‌లు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ ముఖ్యాంశాలు.",
   alternates: { canonical: `${SITE_URL}/breaking-news` },
 };
 
@@ -100,7 +100,7 @@ export default async function BreakingPage() {
                         {item.image ? (
                           <img src={item.image} alt={item.title} loading="lazy" />
                         ) : (
-                          <span className="bn-noimg"><img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" loading="lazy" /></span>
+                          <span className="bn-noimg"><img src="/logo.png" alt="News" loading="lazy" /></span>
                         )}
                       </span>
                       <span className="bn-body">

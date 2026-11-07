@@ -1,25 +1,18 @@
-const BRAND_TE = "రాయలసీమ న్యూస్";
-
 /**
- * Inline byline formatting for the Sakshi/Eenadu newspaper style:
- *   "రాయలసీమ న్యూస్, బనగానపల్లె: <body>"
- *   "రాయలసీమ న్యూస్, పొలిటికల్ డెస్క్: <body>"
+ * Inline byline formatting for newspaper style:
+ *   "బనగానపల్లె: <body>" or "పొలిటికల్ డెస్క్: <body>"
  *
- * The Desk table stores geographic desks with " - " ("రాయలసీమ న్యూస్ - బనగానపల్లె")
- * and topical/editorial desks with " " separators. For inline reading both should
- * read as "<brand>, <rest>" with a comma right after the brand. We:
- *  1. Swap any " - " for ", " (geographic).
- *  2. Insert ", " right after the "రాయలసీమ న్యూస్" prefix when the next char
- *     is a space (topical/editorial), unless a comma is already there.
+ * Strips legacy hardcoded brand prefixes ("రాయలసీమ న్యూస్ - ") so that
+ * white-label sites and imported feeds show clean local datelines without
+ * hardcoded regional branding. Returns "" if no desk or location is specified.
  */
 export function formatInlineByline(deskName: string | null | undefined): string {
-  if (!deskName) return BRAND_TE;
-  let s = deskName.replace(/ - /g, ", ");
-  // Insert comma right after the brand prefix if it isn't already followed by one.
-  if (s.startsWith(`${BRAND_TE} `) && !s.startsWith(`${BRAND_TE}, `)) {
-    s = `${BRAND_TE}, ${s.slice(BRAND_TE.length + 1)}`;
-  }
-  return s;
+  if (!deskName) return "";
+  let s = deskName.trim();
+  // Strip hardcoded legacy brand names if present
+  s = s.replace(/^రాయలసీమ\s*న్యూస్\s*[-–,:]*\s*/i, "");
+  s = s.replace(/ - /g, ", ");
+  return s.trim();
 }
 
 /**
@@ -107,8 +100,10 @@ export function injectInlineByline(
     });
   }
 
-  // 2. Inject byline.
+  // 2. Inject byline if a meaningful desk/dateline is present.
   const prefix = formatInlineByline(deskName);
+  if (!prefix) return body;
+
   const tag = `<b class="re-byline">${escapeHtml(prefix)}:</b> `;
   if (/^\s*<p[^>]*>/.test(body)) {
     return body.replace(/^(\s*<p[^>]*>)/, `$1${tag}`);

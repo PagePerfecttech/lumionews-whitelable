@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@rayalaseema/db";
 import { computePanchangam, getFestivals, computeMuhurthams } from "@/lib/panchang";
 
 // Fully offline panchangam feed - no third-party API, no keys, no credits.
@@ -16,13 +17,19 @@ export async function GET() {
     const { items: festivals } = getFestivals(now);
     const muhurthams = computeMuhurthams(now);
 
+    let brandLabel = "పంచాంగం";
+    try {
+      const s = await prisma.siteConfig.findFirst({ where: { key: "site_title_local" } });
+      if (s?.value) brandLabel = `${s.value} పంచాంగం`;
+    } catch {}
+
     return NextResponse.json(
       {
         today,
         festivals: { thisMonth: festivals, nextMonth: [] },
         muhurthams,
         monthName: now.toLocaleDateString("te-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
-        source: "రాయలసీమ న్యూస్ పంచాంగం",
+        source: brandLabel,
       },
       { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
     );

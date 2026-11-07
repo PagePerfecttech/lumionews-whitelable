@@ -45,16 +45,18 @@ export function LiveTVTrigger({
       <button
         type="button"
         onClick={handleClick}
-        className={`masthead-tile flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-red-500/30 bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer shadow-sm ${className}`}
+        className={`masthead-tile masthead-tile-live cursor-pointer ${className}`}
         aria-label="ప్రత్యక్ష ప్రసారం (Watch Live TV)"
         title="ప్రత్యక్ష ప్రసారం (Watch Live TV)"
       >
-        <span className="relative flex h-2 w-2">
-          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
-        </span>
-        <Radio className="size-3.5 text-white" />
-        <span className="text-[11px] font-bold tracking-tight text-white">LIVE TV</span>
+        <div className="relative flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
+          </span>
+          <Radio className="size-5 text-red-600" />
+        </div>
+        <span className="masthead-tile-label">Live</span>
       </button>
     );
   }

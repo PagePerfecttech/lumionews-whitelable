@@ -180,7 +180,7 @@ export function SectionHub({
                       {a.featuredImage ? (
                         <img src={a.featuredImage} alt={a.title} loading="lazy" />
                       ) : (
-                        <div className="hub-noimg-sm"><img src="/logo-icon.png" alt="Rayalaseema News" loading="lazy" /></div>
+                        <div className="hub-noimg-sm"><img src="/logo.png" alt="News" loading="lazy" /></div>
                       )}
                     </div>
                   </Link>

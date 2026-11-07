@@ -35,7 +35,7 @@ export function EditShell({
           }}
         >
           <Link
-            href="/profile"
+            href="/admin/profile"
             aria-label="Back to profile"
             style={{
               display: "inline-flex",

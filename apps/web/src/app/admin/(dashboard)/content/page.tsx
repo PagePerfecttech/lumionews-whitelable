@@ -803,7 +803,7 @@ export default function ContentListPage() {
               than the viewport (which clipped the right columns + the toolbar's
               "New Content" button). */}
           <div
-            className="overflow-x-auto rounded-md border bg-background"
+            className="overflow-x-auto rounded-md border bg-white shadow-sm"
             style={{ opacity: loading ? 0.6 : 1 }}
           >
             <Table className="table-fixed">

@@ -2,6 +2,7 @@ import "@/styles/route-not-found.css";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getTenantConfig } from "@rayalaseema/config";
+import { prisma } from "@rayalaseema/db";
 
 export const metadata: Metadata = {
   title: "404 - పేజీ కనిపించలేదు",
@@ -23,11 +24,21 @@ const QUICK_LINKS = [
   { label: "సినిమా", href: "/entertainment" },
 ];
 
-export default function NotFound() {
+export default async function NotFound() {
   const tenant = getTenantConfig();
-  const brandLogo = tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl;
-  const brandName = tenant.name || "LumiNews";
-  const brandNameLocal = tenant.nameLocal || "వార్తలు";
+  let brandLogo = tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || "/logo.png";
+  let brandName = tenant.name || "LumiNews";
+  let brandNameLocal = tenant.nameLocal || "వార్తలు";
+
+  try {
+    const settings = await prisma.siteConfig.findMany({
+      where: { key: { in: ["logo_url", "site_title", "site_title_local"] } },
+    });
+    const map = Object.fromEntries(settings.map((s: { key: string; value: string }) => [s.key, s.value]));
+    if (map.logo_url) brandLogo = map.logo_url;
+    if (map.site_title) brandName = map.site_title;
+    if (map.site_title_local) brandNameLocal = map.site_title_local;
+  } catch {}
   const tagline = tenant.taglineLocal || "తాజా వార్తలు ఎప్పటికప్పుడు";
 
   return (

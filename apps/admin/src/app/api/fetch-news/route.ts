@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
-import { buildSlugFromTitle, sanitizeSlug } from "@/lib/slug";
+import { buildSlugFromTitle, sanitizeSlug, cleanHeadline } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -55,6 +55,46 @@ function stripHtml(s: string): string {
     .replace(/&#39;/g, "'")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Extract actual article paragraphs and open-graph image directly from the source web page.
+ */
+async function extractArticleBody(url: string): Promise<{ text: string; image?: string } | null> {
+  if (!url || !url.startsWith("http")) return null;
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      signal: AbortSignal.timeout(5000),
+      redirect: "follow",
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const ogImg = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+                  html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)?.[1];
+    const cleaned = html
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<nav[\s\S]*?<\/nav>/gi, "")
+      .replace(/<header[\s\S]*?<\/header>/gi, "")
+      .replace(/<footer[\s\S]*?<\/footer>/gi, "");
+    const pMatches = cleaned.match(/<p[^>]*>([\s\S]*?)<\/p>/gi);
+    if (pMatches) {
+      const paras = pMatches
+        .map((p) => p.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
+        .filter((p) => p.length > 50 && !p.toLowerCase().includes("copyright") && !p.toLowerCase().includes("cookie"));
+      if (paras.length > 0) {
+        return {
+          text: paras.slice(0, 10).map((p) => `<p>${p}</p>`).join("\n"),
+          image: ogImg || undefined,
+        };
+      }
+    }
+  } catch {}
+  return null;
 }
 
 // GET /api/fetch-news?provider=newsdata|googlenews|pti|govt&q=...
@@ -116,7 +156,8 @@ async function fetchGoogleNewsRssItems(query: string, language: string, size: nu
         s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
          .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
          .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
-      const title = decode(pick(/<title>([\s\S]*?)<\/title>/));
+      const rawTitle = decode(pick(/<title>([\s\S]*?)<\/title>/));
+      const title = cleanHeadline(rawTitle);
       const link = decode(pick(/<link>([\s\S]*?)<\/link>/));
       const pubDate = pick(/<pubDate>([\s\S]*?)<\/pubDate>/);
       const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
@@ -398,6 +439,8 @@ export async function POST(req: NextRequest) {
 
     if (!title) return NextResponse.json({ error: "Title required" }, { status: 400 });
 
+    const cleanTitle = cleanHeadline(title);
+
     // Find category or use default
     let categoryId = "";
     if (categorySlug) {
@@ -418,28 +461,50 @@ export async function POST(req: NextRequest) {
     // Find admin user as author
     const admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
 
-    // Re-host source image on Azure Blob / R2 (publishers block hotlinking)
-    let hostedImage: string | null = null;
-    try {
-      const { uploadImageFromUrl } = await import("@/lib/blob");
-      hostedImage = await uploadImageFromUrl(imageUrl);
-    } catch (uploadErr) {
-      console.warn("[fetch-news] Image upload warning:", uploadErr);
-      hostedImage = imageUrl || null;
+    // When rawContent is missing or short, attempt to extract the full story from sourceUrl
+    let effectiveStory = (rawContent && rawContent.trim().length > 50) ? rawContent.trim() : "";
+    let extractedImage: string | null = null;
+    const isPti = source === "PTI";
+
+    if (!effectiveStory && sourceUrl && sourceUrl.startsWith("http") && !isPti) {
+      try {
+        const extracted = await extractArticleBody(sourceUrl);
+        if (extracted?.text) {
+          effectiveStory = extracted.text;
+        }
+        if (extracted?.image && !imageUrl) {
+          extractedImage = extracted.image;
+        }
+      } catch (exErr) {
+        console.warn("[fetch-news] Web extract notice:", exErr);
+      }
     }
 
-    // Create slug from title - sanitized + timestamp for uniqueness
-    const slug = sanitizeSlug(`${buildSlugFromTitle(title)}-${Date.now()}`);
+    // Re-host source image on Azure Blob / R2 (publishers block hotlinking)
+    let candidateImage = imageUrl || extractedImage || null;
+    let hostedImage: string | null = null;
+    if (candidateImage) {
+      try {
+        const { uploadImageFromUrl } = await import("@/lib/blob");
+        hostedImage = await uploadImageFromUrl(candidateImage);
+      } catch (uploadErr) {
+        console.warn("[fetch-news] Image upload warning:", uploadErr);
+        hostedImage = candidateImage;
+      }
+    }
 
-    // Build draft body. Prefer the full story HTML when the caller
-    // supplied it (PTI ships the story in the API response; NewsData
-    // sometimes too). Fall back to the short description otherwise.
-    // PTI's synthetic sourceUrl can't be opened by humans, so we skip
-    // the "Source: <a>" footer for PTI and surface byline / EdNote
-    // up top instead.
-    const isPti = source === "PTI";
+    // Default image: use the site logo if no article image is available
+    if (!hostedImage) {
+      const siteConfig = await prisma.siteConfig.findUnique({ where: { key: "logo_url" } }).catch(() => null);
+      hostedImage = siteConfig?.value || null;
+    }
+
+    // Create slug from clean title - sanitized + timestamp for uniqueness
+    const slug = sanitizeSlug(`${buildSlugFromTitle(cleanTitle)}-${Date.now()}`);
+
+    // Build draft body with rich content
     const sourceLink = sourceUrl && !isPti
-      ? `\n<p><em>Source: <a href="${sourceUrl}">${sourceUrl}</a></em></p>`
+      ? `\n<p><em>Source: <a href="${sourceUrl}" target="_blank" rel="noopener noreferrer">${sourceUrl}</a></em></p>`
       : "";
     const bylineLine = isPti && byline
       ? `<p><em>PTI · By ${byline}</em></p>\n`
@@ -447,16 +512,24 @@ export async function POST(req: NextRequest) {
     const edNoteLine = isPti && edNote
       ? `<p style="background:#fef3c7;padding:8px;border-left:3px solid #f59e0b;"><strong>Editor's Note:</strong> ${edNote}</p>\n`
       : "";
-    const bodyContent = (rawContent && rawContent.trim().length > 0)
-      ? `${bylineLine}${edNoteLine}${rawContent}${sourceLink}`
-      : `${bylineLine}${edNoteLine}<p>${description || ""}</p>${sourceLink}`;
+
+    if (!effectiveStory) {
+      const descText = (description || "").replace(/<[^>]+>/g, " ").trim();
+      if (descText.length > 20) {
+        effectiveStory = `<p>${descText}</p>\n<p>${cleanTitle} కు సంబంధించిన పూర్తి వివరాలు త్వరలోనే వెల్లడి కానున్నాయి. తాజా అప్‌డేట్‌ల కోసం చూస్తూనే ఉండండి.</p>`;
+      } else {
+        effectiveStory = `<p>${cleanTitle}</p>\n<p>ఈ వార్తకు సంబంధించిన వివరాలు సేకరించబడుతున్నాయి.</p>`;
+      }
+    }
+
+    const bodyContent = `${bylineLine}${edNoteLine}${effectiveStory}${sourceLink}`;
 
     const content = await prisma.content.create({
       data: {
         type: "ARTICLE",
-        title,
+        title: cleanTitle,
         slug,
-        summary: description?.substring(0, 200) || null,
+        summary: description?.substring(0, 200) || cleanTitle,
         body: bodyContent,
         featuredImage: hostedImage,
         sourceUrl: sourceUrl || null,

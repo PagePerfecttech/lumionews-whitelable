@@ -75,7 +75,7 @@ export function DistrictNews({ articles }: { articles: DistrictArticle[] }) {
               ) : (
                 <div className="w-full h-full bg-gray-50 flex items-center justify-center">
                   {/* No featured image - show the brand logo instead of "RE" text */}
-                  <img src="/logo-icon.png" alt="Rayalaseema News" className="h-9 w-auto object-contain opacity-60" loading="lazy" />
+                  <img src="/logo.png" alt="News" className="h-9 w-auto object-contain opacity-60" loading="lazy" />
                 </div>
               )}
             </div>

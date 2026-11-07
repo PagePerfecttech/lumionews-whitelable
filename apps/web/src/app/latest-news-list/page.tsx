@@ -17,7 +17,7 @@ const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
 export const metadata: Metadata = {
   title: "తాజా వార్తలు | Latest News",
   description:
-    "రాయలసీమ న్యూస్ తాజా వార్తలు - రాయలసీమ, ఆంధ్రప్రదేశ్, జాతీయ, అంతర్జాతీయ, క్రీడలు, సినిమా తాజా అప్‌డేట్‌లు.",
+    "తాజా వార్తలు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ, అంతర్జాతీయ, క్రీడలు, సినిమా తాజా అప్‌డేట్‌లు.",
   alternates: { canonical: `${SITE_URL}/latest-news-list` },
 };
 
@@ -56,7 +56,7 @@ export default async function LatestNewsListPage() {
                   {a.featuredImage ? (
                     <img src={a.featuredImage} alt={a.title} loading="lazy" />
                   ) : (
-                    <span className="lnl-noimg"><img src="/logo-icon.png" alt="రాయలసీమ న్యూస్" loading="lazy" /></span>
+                    <span className="lnl-noimg"><img src="/logo.png" alt="News" loading="lazy" /></span>
                   )}
                 </span>
                 <span className="lnl-body">

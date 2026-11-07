@@ -252,7 +252,7 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             below as a sibling so accidental link-fires don't log them out. */}
         <div style={{ padding: "12px 20px", borderTop: "1px solid #1f2937", fontSize: 12 }}>
           <Link
-            href="/profile"
+            href={pathname.startsWith("/admin") ? "/admin/profile" : "/profile"}
             onClick={close}
             style={{
               display: "flex",

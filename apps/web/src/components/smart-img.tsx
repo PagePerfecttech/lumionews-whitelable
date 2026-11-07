@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { proxyImg } from "@/lib/img";
 
-const LOGO = "/logo-icon.png";
+const LOGO = "/logo.png";
 
 // Same image, three delivery attempts - so the website shows whatever the
 // mobile app shows:

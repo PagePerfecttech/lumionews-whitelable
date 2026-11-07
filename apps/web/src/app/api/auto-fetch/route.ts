@@ -10,6 +10,7 @@ import {
   importOneArticle,
   loadImportPrelude,
 } from "@/lib/news-import";
+import { cleanHeadline } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -117,7 +118,8 @@ async function fetchGoogleNewsRss(query: string, language: string = "te"): Promi
          .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
          .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
 
-      const title = decode(pick(/<title>([\s\S]*?)<\/title>/));
+      const rawTitle = decode(pick(/<title>([\s\S]*?)<\/title>/));
+      const title = cleanHeadline(rawTitle);
       const link = decode(pick(/<link>([\s\S]*?)<\/link>/));
       const pubDate = pick(/<pubDate>([\s\S]*?)<\/pubDate>/);
       const descRaw = pick(/<description>([\s\S]*?)<\/description>/);

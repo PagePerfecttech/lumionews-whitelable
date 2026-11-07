@@ -148,6 +148,21 @@
   }
 }
 
+/* Ensure admin dashboard tables and controls always render crisp white with dark text */
+.admin-root, .admin-root .shadcn-scope {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  color: #111827;
+}
+
 /* ===== Project additions - brand-red palette + Telugu fonts ==================
    shadcn's `primary/secondary/accent` above are DEFAULT-only; this block adds
    the numbered scales (`bg-primary-500`, `text-secondary-100` etc.) the rest

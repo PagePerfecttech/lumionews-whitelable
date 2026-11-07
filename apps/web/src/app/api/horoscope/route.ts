@@ -72,8 +72,14 @@ export async function GET(req: NextRequest) {
     timeZone: "Asia/Kolkata",
   });
 
+  let brandLabel = "జ్యోతిష్యం";
+  try {
+    const s = await prisma.siteConfig.findFirst({ where: { key: "site_title_local" } });
+    if (s?.value) brandLabel = `${s.value} జ్యోతిష్యం`;
+  } catch {}
+
   return NextResponse.json(
-    { rashis: results, date: dateLabel, source: "రాయలసీమ న్యూస్ జ్యోతిష్యం" },
+    { rashis: results, date: dateLabel, source: brandLabel },
     { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
   );
 }

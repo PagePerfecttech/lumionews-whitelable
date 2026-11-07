@@ -37,31 +37,54 @@ const RETAIL_PREMIUM = {
   platinum: Number(process.env.PM_PREMIUM_PLATINUM) || 1.29,
 };
 
-const CITIES: { en: string; te: string }[] = [
-  { en: "Kurnool", te: "కర్నూలు" },
-  { en: "Nandyal", te: "నంద్యాల" },
-  { en: "Anantapuramu", te: "అనంతపురం" },
-  { en: "Kadapa", te: "కడప" },
-  { en: "Tirupati", te: "తిరుపతి" },
-  { en: "Chittoor", te: "చిత్తూరు" },
+export const CITIES: { en: string; te: string }[] = [
   { en: "Hyderabad", te: "హైదరాబాద్" },
   { en: "Vijayawada", te: "విజయవాడ" },
+  { en: "Visakhapatnam", te: "విశాఖపట్నం" },
+  { en: "Tirupati", te: "తిరుపతి" },
+  { en: "Guntur", te: "గుంటూరు" },
+  { en: "Kurnool", te: "కర్నూలు" },
+  { en: "Kadapa", te: "కడప" },
+  { en: "Anantapuramu", te: "అనంతపురం" },
+  { en: "Rajahmundry", te: "రాజమండ్రి" },
+  { en: "Kakinada", te: "కాకినాడ" },
   { en: "Nellore", te: "నెల్లూరు" },
+  { en: "Warangal", te: "వరంగల్" },
+  { en: "Karimnagar", te: "కరీంనగర్" },
+  { en: "Nizamabad", te: "నిజామాబాద్" },
+  { en: "Khammam", te: "ఖమ్మం" },
+  { en: "Eluru", te: "ఏలూరు" },
+  { en: "Ongole", te: "ఒంగోలు" },
+  { en: "Nandyal", te: "నంద్యాల" },
+  { en: "Chittoor", te: "చిత్తూరు" },
+  { en: "Vizianagaram", te: "విజయనగరం" },
+  { en: "Srikakulam", te: "శ్రీకాకుళం" },
+  { en: "Proddatur", te: "ప్రొద్దుటూరు" },
 ];
 
-// Per-gram ₹ offsets layered on top of the premium-adjusted base, so cities
-// differ plausibly instead of being identical. Editors override individual
-// rows in /precious-metals when the local actual price diverges.
-const CITY_OFFSETS: Record<string, { gold: number; silver: number; platinum: number }> = {
-  Hyderabad:    { gold:   0, silver: 0, platinum: 0 },
-  Vijayawada:   { gold:  10, silver: 0, platinum: 0 },
-  Kurnool:      { gold:   5, silver: 0, platinum: 0 },
-  Nandyal:      { gold:   8, silver: 0, platinum: 0 },
-  Anantapuramu: { gold:  -5, silver: 0, platinum: 0 },
-  Kadapa:       { gold:  -3, silver: 0, platinum: 0 },
-  Tirupati:     { gold:  25, silver: 1, platinum: 5 },
-  Chittoor:     { gold:  10, silver: 0, platinum: 0 },
-  Nellore:      { gold:   5, silver: 0, platinum: 0 },
+export const CITY_OFFSETS: Record<string, { gold: number; silver: number; platinum: number }> = {
+  Hyderabad:     { gold:   0, silver: 0, platinum: 0 },
+  Vijayawada:    { gold:  10, silver: 0, platinum: 0 },
+  Visakhapatnam: { gold:   8, silver: 0, platinum: 0 },
+  Tirupati:      { gold:  15, silver: 1, platinum: 5 },
+  Guntur:        { gold:   5, silver: 0, platinum: 0 },
+  Kurnool:       { gold:   5, silver: 0, platinum: 0 },
+  Kadapa:        { gold:  -3, silver: 0, platinum: 0 },
+  Anantapuramu:  { gold:  -5, silver: 0, platinum: 0 },
+  Rajahmundry:   { gold:   6, silver: 0, platinum: 0 },
+  Kakinada:      { gold:   7, silver: 0, platinum: 0 },
+  Nellore:       { gold:   5, silver: 0, platinum: 0 },
+  Warangal:      { gold:   3, silver: 0, platinum: 0 },
+  Karimnagar:    { gold:   2, silver: 0, platinum: 0 },
+  Nizamabad:     { gold:   4, silver: 0, platinum: 0 },
+  Khammam:       { gold:   2, silver: 0, platinum: 0 },
+  Eluru:         { gold:   6, silver: 0, platinum: 0 },
+  Ongole:        { gold:   4, silver: 0, platinum: 0 },
+  Nandyal:       { gold:   8, silver: 0, platinum: 0 },
+  Chittoor:      { gold:  10, silver: 0, platinum: 0 },
+  Vizianagaram:  { gold:   7, silver: 0, platinum: 0 },
+  Srikakulam:    { gold:   6, silver: 0, platinum: 0 },
+  Proddatur:     { gold:   2, silver: 0, platinum: 0 },
 };
 
 interface SpotRates {

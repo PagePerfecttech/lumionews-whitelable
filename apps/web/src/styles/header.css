@@ -101,6 +101,11 @@
         }
         .masthead-tile-breaking { border-color: #fecaca; background: #fff5f5; }
         .masthead-tile-breaking:hover { background: #fff1f1; border-color: #f87171; }
+        .masthead-tile-live { border-color: #fca5a5; background: #fef2f2; }
+        .masthead-tile-live:hover { background: #fee2e2; border-color: #ef4444; }
+        .masthead-tile-live .masthead-tile-label {
+          color: #dc2626;
+        }
         .masthead-tile-epaper {
           flex-direction: row;
           gap: 6px;

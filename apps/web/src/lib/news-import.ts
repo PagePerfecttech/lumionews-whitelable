@@ -9,7 +9,7 @@
  */
 
 import { prisma, deriveIndexTier } from "@rayalaseema/db";
-import { buildSlugFromTitle, uniqueSlug } from "./slug";
+import { buildSlugFromTitle, uniqueSlug, cleanHeadline } from "./slug";
 import { runPipeline } from "./ai/pipeline";
 import { AIContentFilterError } from "./ai/client";
 
@@ -63,8 +63,9 @@ export async function importOneArticle(
   adminId: string,
   forceReimport: boolean,
 ): Promise<boolean> {
-  const content = article.content || article.description || article.title || "";
-  if (!article.title || content.length < 20) return false;
+  const cleanTitle = cleanHeadline(article.title || "");
+  const content = article.content || article.description || cleanTitle || "";
+  if (!cleanTitle || content.length < 20) return false;
 
   // Dedup. Skip (default) or hard-delete + recreate (forceReimport).
   if (article.link && existingSourceSet.has(article.link)) {
@@ -82,12 +83,12 @@ export async function importOneArticle(
 
   // Eenadu-grade 3-step pipeline. body_html_te already opens with the
   // <p class="dek"> per compose's HTML rule, so no extra prepend.
-  const sourceForPipeline = `${article.title}\n\n${content}`;
+  const sourceForPipeline = `${cleanTitle}\n\n${content}`;
   let translated: { title: string; summary: string; body: string };
   try {
     const result = await runPipeline(sourceForPipeline);
     translated = {
-      title: result.article.title_te || article.title,
+      title: cleanHeadline(result.article.title_te || cleanTitle),
       summary: result.article.summary_te || content.substring(0, 200),
       body: result.article.body_html_te,
     };
@@ -100,9 +101,9 @@ export async function importOneArticle(
     // back to a minimal English-as-Telugu placeholder so the row at least
     // lands in DRAFT and the editor can fix it manually.
     console.error("[news-import] pipeline failed:", e);
-    translated = { title: article.title, summary: content.substring(0, 200), body: `<p>${content}</p>` };
+    translated = { title: cleanTitle, summary: content.substring(0, 200), body: `<p>${content}</p>` };
   }
-  const slug = generateSlug(article.title, existingSlugs);
+  const slug = generateSlug(cleanTitle, existingSlugs);
   // Skip tiny thumbnails as the hero - they look blurry shown large.
   let heroImg: { url: string; width: number; height: number } | null = null;
   if (article.image_url) {
@@ -114,7 +115,11 @@ export async function importOneArticle(
       heroImg = { url: article.image_url, width: 0, height: 0 };
     }
   }
-  const hostedImage = heroImg && (heroImg.width === 0 || heroImg.width >= 800) ? heroImg.url : null;
+  let hostedImage = heroImg?.url || null;
+  if (!hostedImage) {
+    const siteConfig = await prisma.siteConfig.findUnique({ where: { key: "logo_url" } }).catch(() => null);
+    hostedImage = siteConfig?.value || null;
+  }
 
   // Auto index tier from the translated Telugu title + category. Editors can
   // override in the content editor; FLAGSHIP is editor-only.

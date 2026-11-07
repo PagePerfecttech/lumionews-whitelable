@@ -107,3 +107,14 @@ export function uniqueSlug(base: string, existing: Set<string>): string {
   } while (existing.has(candidate));
   return candidate;
 }
+
+/**
+ * Strip trailing news publisher suffixes such as " - TV9 Telugu", " - Eenadu", " | Sakshi",
+ * " - Andhrajyothy", " - The Hindu", " - NDTV", etc. from aggregated feeds.
+ */
+export function cleanHeadline(title: string): string {
+  if (!title) return "";
+  let cleaned = title.trim();
+  cleaned = cleaned.replace(/\s+[-–—|]\s+[^-–—|]+$/, "").trim();
+  return cleaned || title.trim();
+}
