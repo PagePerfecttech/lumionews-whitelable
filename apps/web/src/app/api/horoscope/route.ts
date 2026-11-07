@@ -74,7 +74,7 @@ export async function GET(req: NextRequest) {
 
   let brandLabel = "జ్యోతిష్యం";
   try {
-    const s = await prisma.setting.findFirst({ where: { key: "site_title_local" } });
+    const s = await prisma.siteConfig.findFirst({ where: { key: "site_title_local" } });
     if (s?.value) brandLabel = `${s.value} జ్యోతిష్యం`;
   } catch { }
 

@@ -6,7 +6,7 @@ export default async function AdminNotFound() {
   let siteTitle = "Admin Dashboard";
 
   try {
-    const settings = await prisma.setting.findMany({
+    const settings = await prisma.siteConfig.findMany({
       where: { key: { in: ["logo_url", "site_title"] } },
     });
     const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));

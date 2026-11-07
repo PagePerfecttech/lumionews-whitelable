@@ -31,7 +31,7 @@ export default async function NotFound() {
   let brandNameLocal = tenant.nameLocal || "వార్తలు";
 
   try {
-    const settings = await prisma.setting.findMany({
+    const settings = await prisma.siteConfig.findMany({
       where: { key: { in: ["logo_url", "site_title", "site_title_local"] } },
     });
     const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));

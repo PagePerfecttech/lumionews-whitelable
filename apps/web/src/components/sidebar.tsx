@@ -93,7 +93,17 @@ const navItems: NavItem[] = [
   { name: "Settings", href: "/admin/settings", roles: ADMIN_ONLY, icon: "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z" },
 ];
 
-export function Sidebar({ initialRole }: { initialRole?: Role }) {
+export function Sidebar({
+  initialRole,
+  siteTitle,
+  logoUrl,
+  brandColor,
+}: {
+  initialRole?: Role;
+  siteTitle?: string;
+  logoUrl?: string;
+  brandColor?: string;
+}) {
   const tenant = getTenantConfig();
   const pathname = usePathname();
   // `initialRole` comes from the server (auth() in the dashboard layout)
@@ -111,9 +121,23 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
   }
   const clientRole = (session?.user as any)?.role as Role | undefined;
   const role = clientRole ?? initialRole;
+  const effectiveRole: Role = (role || initialRole || "ADMIN") as Role;
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const navRef = useRef<HTMLElement>(null);
+
+  // Dynamic branding computation: prefer live database siteConfig values
+  const displayName = siteTitle || tenant.name || "News";
+  const displayShortName =
+    displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 3)
+      .toUpperCase() || tenant.shortName || "LN";
+  const effectiveLogo = logoUrl || (tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? tenant.assets.logoHorizontalWhite : "");
+  const effectiveBrandColor = brandColor || "var(--color-brand, #dc2626)";
 
   // Lock background scroll while the mobile drawer is open
   useEffect(() => {
@@ -122,6 +146,21 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
       document.body.style.overflow = "";
     };
   }, [open]);
+
+  // Ensure the active nav item is centered smoothly on navigation
+  useEffect(() => {
+    try {
+      const n = navRef.current || document.getElementById(SIDEBAR_NAV_ID);
+      if (n) {
+        n.style.visibility = "visible";
+        const a = n.querySelector("[data-active-nav]") as HTMLElement | null;
+        if (a) {
+          const t = a.offsetTop - (n.clientHeight - a.clientHeight) / 2;
+          n.scrollTop = Math.max(0, t);
+        }
+      }
+    } catch {}
+  }, [pathname]);
 
   return (
     <>
@@ -136,14 +175,14 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        {tenant.assets.logoHorizontalRed && tenant.assets.logoHorizontalRed !== "/logo-horizontal-red.webp" ? (
-          <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} style={{ height: 26 }} />
+        {effectiveLogo ? (
+          <img src={effectiveLogo} alt={displayName} style={{ height: 26, objectFit: "contain" }} />
         ) : (
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <div style={{ background: "#dc2626", color: "#fff", fontWeight: 900, fontSize: 13, padding: "2px 6px", borderRadius: 4 }}>
-              {tenant.shortName || "LN"}
+            <div style={{ background: effectiveBrandColor, color: "#fff", fontWeight: 900, fontSize: 13, padding: "2px 6px", borderRadius: 4 }}>
+              {displayShortName}
             </div>
-            <span style={{ fontWeight: 800, fontSize: 16, color: "#111" }}>{tenant.name}</span>
+            <span style={{ fontWeight: 800, fontSize: 16, color: "#111" }}>{displayName}</span>
           </div>
         )}
       </header>
@@ -160,57 +199,34 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             by tapping the backdrop (admin-backdrop), so no explicit close
             button is rendered. */}
         <div style={{ padding: "18px 20px", borderBottom: "1px solid #1f2937", display: "flex", alignItems: "center" }}>
-          {tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? (
+          {effectiveLogo ? (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 44, width: "auto", display: "block" }} />
+            <img src={effectiveLogo} alt={displayName} style={{ height: 40, maxWidth: 190, objectFit: "contain", display: "block" }} />
           ) : (
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{ background: "var(--color-brand, #dc2626)", color: "#fff", fontWeight: 900, fontSize: 16, padding: "4px 8px", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                {tenant.shortName || "LN"}
+              <div style={{ background: effectiveBrandColor, color: "#fff", fontWeight: 900, fontSize: 16, padding: "4px 8px", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 36, minHeight: 36 }}>
+                {displayShortName}
               </div>
               <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontWeight: 800, fontSize: 16, color: "#fff", lineHeight: 1.2 }}>{tenant.name}</span>
+                <span style={{ fontWeight: 800, fontSize: 16, color: "#fff", lineHeight: 1.2 }}>{displayName}</span>
                 <span style={{ fontSize: 11, color: "#9ca3af", fontWeight: 500 }}>Admin CMS</span>
               </div>
             </div>
           )}
         </div>
 
-        {/* Nav - filtered by the signed-in user's role. The API-side
-            requireAuth([...]) check stays authoritative; this is just so a
-            user doesn't see a link that would 403 when clicked. */}
-        {/* `visibility: hidden` keeps the nav off-screen at the SSR/first
-            -paint stage. The inline script below sets scrollTop AND flips
-            visibility back to "visible" in the same synchronous block, so
-            the user never sees the nav at scrollTop=0 - it appears with
-            the active row already centred. The <noscript> fallback at the
-            bottom of this file re-shows it if JS is disabled so the nav
-            isn't permanently invisible in that case. */}
+        {/* Nav - filtered by the signed-in user's role. Always visible by default. */}
         <nav
           ref={navRef}
           id={SIDEBAR_NAV_ID}
           className="sidebar-nav"
-          // The inline script below mutates this element's scrollTop +
-          // visibility before React hydrates, so the runtime DOM no
-          // longer matches the SSR HTML. `suppressHydrationWarning`
-          // tells React not to diff the attributes of this node - which
-          // is exactly the behaviour we want: the script's mutation IS
-          // the source of truth post-load.
-          suppressHydrationWarning
-          style={{ flex: 1, overflowY: "auto", padding: "8px 0", visibility: "hidden" }}
+          style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}
         >
           {navItems.filter((item) => {
-            // `role` resolves from initialRole (SSR) → client useSession
-            // refinement, so SSR already filters the items by role and
-            // the nav doesn't flash an empty state on first paint.
-            if (!role) return false;
             // Feature flag gate - if the tenant disables a module, hide it cleanly
             if (item.feature && tenant.features && tenant.features[item.feature] === false) return false;
-            // KYC gate is enforced by the proxy + dashboard banner - the
-            // sidebar always shows every item the role normally sees so an
-            // unverified editor knows what's coming once they're approved.
-            // Clicking a locked item bounces to /onboarding/kyc.
-            return item.roles.includes(role);
+            // Always display items matching effectiveRole
+            return item.roles.includes(effectiveRole);
           }).map((item) => {
             // Exact-match OR child-route match. The trailing slash on the
             // prefix check is what stops sibling paths like /epaper-analytics
@@ -223,15 +239,12 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
                 key={item.href}
                 href={item.href}
                 onClick={close}
-                // `data-active-nav` is read by the inline scroll script
-                // below - it finds this element and scrolls the nav so
-                // the active row is centred, all before first paint.
                 data-active-nav={isActive ? "" : undefined}
                 style={{
                   display: "flex", alignItems: "center", gap: 10,
                   padding: "10px 20px", fontSize: 13, fontWeight: 600,
                   color: isActive ? "#fff" : "#9ca3af",
-                  background: isActive ? "#FF2C2C" : "transparent",
+                  background: isActive ? effectiveBrandColor : "transparent",
                   textDecoration: "none",
                   borderLeft: isActive ? "3px solid #fff" : "3px solid transparent",
                 }}
@@ -245,10 +258,7 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
           })}
         </nav>
 
-        {/* User - clicking the avatar + name strip opens the profile page.
-            Reporters get routed to /reporter/profile by the page itself; for
-            everyone else it shows the editor-style profile. Sign Out stays
-            below as a sibling so accidental link-fires don't log them out. */}
+        {/* User - clicking the avatar + name strip opens the profile page. */}
         <div style={{ padding: "12px 20px", borderTop: "1px solid #1f2937", fontSize: 12 }}>
           <Link
             href={pathname.startsWith("/admin") ? "/admin/profile" : "/profile"}
@@ -268,12 +278,12 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
             title="View profile"
           >
-            <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#FF2C2C", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, color: "#fff" }}>
+            <div style={{ width: 32, height: 32, borderRadius: "50%", background: effectiveBrandColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, color: "#fff" }}>
               {session?.user?.name?.[0] || "A"}
             </div>
             <div>
               <p style={{ color: "#fff", fontWeight: 600 }}>{session?.user?.name || "Admin"}</p>
-              <p style={{ color: "#6b7280", fontSize: 11 }}>{(session?.user as any)?.role || "ADMIN"}</p>
+              <p style={{ color: "#6b7280", fontSize: 11 }}>{(session?.user as any)?.role || effectiveRole}</p>
             </div>
           </Link>
           <button
@@ -284,34 +294,6 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
           </button>
         </div>
       </aside>
-
-      {/* Auto-scroll the active nav item into view BEFORE first paint,
-          THEN unhide the nav. The nav is rendered with visibility:hidden
-          so nothing paints until this script flips it back - that's
-          what kills the last nano-second flicker (modern browsers can
-          paint mid-parse, so a no-hide version still flashes scrollTop=0
-          for one frame on fast machines). The script is a plain inline
-          <script> rendered into the SSR HTML; browsers run inline
-          scripts synchronously during parsing, so the reveal happens
-          before the first paint commits.
-          `suppressHydrationWarning` is needed because React diffs the
-          script body byte-for-byte and would otherwise warn even
-          though the markup is identical on every render. */}
-      <script
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{
-          __html:
-            "(function(){var n=document.getElementById('" +
-            SIDEBAR_NAV_ID +
-            "');if(!n)return;try{var a=n.querySelector('[data-active-nav]');if(a){var t=a.offsetTop-(n.clientHeight-a.clientHeight)/2;n.scrollTop=Math.max(0,t);}}catch(e){}n.style.visibility='visible';})();",
-        }}
-      />
-      {/* Defensive: if JS is disabled the inline script above never
-          runs, so make sure the nav is still visible by overriding the
-          inline `visibility: hidden` with a higher-specificity rule. */}
-      <noscript>
-        <style>{`#${SIDEBAR_NAV_ID}{visibility:visible !important}`}</style>
-      </noscript>
     </>
   );
 }

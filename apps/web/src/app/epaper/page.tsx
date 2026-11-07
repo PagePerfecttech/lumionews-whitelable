@@ -182,7 +182,7 @@ export default async function EpaperPage({
             // viewer (pages, PDF link, back to page 1) instead of reusing the
             // previous edition's client state.
             key={selected.id}
-            pages={selected.pages.map((p) => ({
+            pages={selected.pages.map((p: any) => ({
               pageNumber: p.pageNumber,
               label: p.label,
               imageUrl: p.imageUrl,

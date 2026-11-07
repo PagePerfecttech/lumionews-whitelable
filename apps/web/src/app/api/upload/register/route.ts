@@ -91,7 +91,7 @@ export async function decodeAndValidateImage(
     const expectedFormat = EXT_BY_TYPE[claimedMime];
     const isJpegMatch =
       (expectedFormat === "jpg" || expectedFormat === "jpeg") &&
-      (meta.format === "jpeg" || meta.format === "jpg");
+      ((meta.format as string) === "jpeg" || (meta.format as string) === "jpg");
     if (meta.format !== expectedFormat && !isJpegMatch) {
       return {
         valid: false,

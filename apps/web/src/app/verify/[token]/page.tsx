@@ -68,7 +68,7 @@ export default async function PressCardVerifyPage({ params }: { params: Promise<
   const brand = config.site_title || tenant.name;
   const publisherName = config.publisher_brand_name || tenant.organization.publisherName || brand;
   const legalName = config.publisher_legal_name || tenant.organization.legalName || publisherName;
-  const cin = config.publisher_cin || tenant.organization.cin || "";
+  const cin = config.publisher_cin || (tenant.organization as any).cin || "";
   const reportEmail = config.contact_email || config.editorial_email || tenant.organization.contactEmail || "editor@example.com";
 
   const live = computePressCardStatus(card);

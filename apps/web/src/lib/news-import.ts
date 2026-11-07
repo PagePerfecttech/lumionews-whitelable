@@ -179,7 +179,7 @@ export async function importOneArticle(
         mimeType: "image/webp",
         sizeBytes: 0,
       }).catch((e) => console.warn("[news-import] sp mirror enqueue failed:", e));
-    } catch {}
+    } catch { }
   }
   return created;
 }
@@ -207,6 +207,7 @@ export async function loadImportPrelude(): Promise<{
           email: "editor@lumionews.local",
           name: "LumiNews Editor",
           role: "ADMIN",
+          passwordHash: "",
         },
       });
     } catch {

@@ -59,7 +59,24 @@ export async function GET(req: NextRequest) {
       },
     };
 
-    return NextResponse.json({ success: true, status: enhancedStatus });
+    let branding = { siteTitle: "", logoUrl: "", brandColor: "" };
+    if (status.tablesExist) {
+      try {
+        const { prisma } = await import("@rayalaseema/db");
+        const configs = await prisma.siteConfig.findMany({
+          where: { key: { in: ["site_title", "site_title_local", "logo_url", "brand_color"] } },
+        });
+        const map: Record<string, string> = {};
+        configs.forEach((c) => (map[c.key] = c.value));
+        branding = {
+          siteTitle: map.site_title || map.site_title_local || "",
+          logoUrl: map.logo_url || "",
+          brandColor: map.brand_color || "",
+        };
+      } catch {}
+    }
+
+    return NextResponse.json({ success: true, status: enhancedStatus, branding });
   } catch (error: any) {
     return NextResponse.json(
       {

@@ -133,7 +133,7 @@ export function DateTimePicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">
-        <Calendar selected={parsed} onSelect={onDateSelect} />
+        <Calendar mode="single" selected={parsed} onSelect={onDateSelect as any} />
         <div className="flex items-center gap-2 border-t p-3">
           <span className="text-xs font-medium text-muted-foreground">Time</span>
           <Input

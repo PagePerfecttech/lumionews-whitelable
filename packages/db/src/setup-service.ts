@@ -113,15 +113,29 @@ export async function getSetupStatus(explicitDbUrl?: string): Promise<SetupStatu
     );
 
     const checkPromise = (async (): Promise<SetupStatus> => {
-      const tables: any[] = await client.$queryRaw`
-        SELECT table_name 
-        FROM information_schema.tables 
-        WHERE table_schema = 'public' 
-          AND table_name = 'User'
-        LIMIT 1;
-      `;
+      let tablesExist = false;
+      try {
+        const tables: any[] = await client.$queryRaw`
+          SELECT table_name 
+          FROM information_schema.tables 
+          WHERE table_schema = 'public' 
+            AND LOWER(table_name) IN ('users', 'user', 'site_configs', 'contents')
+          LIMIT 1;
+        `;
+        tablesExist = tables.length > 0;
+      } catch {
+        tablesExist = false;
+      }
 
-      const tablesExist = tables.length > 0;
+      // Fallback check by attempting a direct prisma query
+      if (!tablesExist) {
+        try {
+          await client.user.count();
+          tablesExist = true;
+        } catch {
+          tablesExist = false;
+        }
+      }
 
       if (!tablesExist) {
         return {
@@ -134,12 +148,17 @@ export async function getSetupStatus(explicitDbUrl?: string): Promise<SetupStatu
         };
       }
 
-      const adminCount = await client.user.count({
-        where: {
-          role: "ADMIN",
-          active: true,
-        },
-      });
+      let adminCount = 0;
+      try {
+        adminCount = await client.user.count({
+          where: {
+            role: "ADMIN",
+            active: true,
+          },
+        });
+      } catch (countErr) {
+        console.warn("[SetupService] Error counting admin users:", countErr);
+      }
 
       const hasAdmin = adminCount > 0;
 

@@ -375,9 +375,6 @@ export async function POST(req: NextRequest) {
         link: item.link,
         categoryName: assignedCat?.name,
       });
-        featuredImage: record.featuredImage,
-        link: item.link,
-      });
     }
 
     return NextResponse.json({

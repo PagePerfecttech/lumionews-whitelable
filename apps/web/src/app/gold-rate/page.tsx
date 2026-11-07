@@ -71,13 +71,13 @@ export default async function GoldRatePage() {
   const hydRow = dbRows.find((r) => r.city === "Hyderabad" && r.metal === "GOLD" && r.purity === "24K");
   if (hydRow) {
     baseGold24 = hydRow.pricePerGram;
-    rateSource = hydRow.source;
+    rateSource = hydRow.source || "Editorial Desk / Spot";
     latestDate = hydRow.date;
   } else if (dbRows.length > 0) {
     const firstGold = dbRows.find((r) => r.metal === "GOLD" && r.purity === "24K");
     if (firstGold) {
       baseGold24 = firstGold.pricePerGram;
-      rateSource = firstGold.source;
+      rateSource = firstGold.source || "Editorial Desk / Spot";
       latestDate = firstGold.date;
     }
   }

@@ -74,12 +74,15 @@ export function DatePicker({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-0">
         <Calendar
+          mode="single"
           selected={date}
-          fromYear={fromYear}
-          toYear={toYear}
-          maxDate={maxDate}
-          minDate={minDate}
-          onSelect={(d) => {
+          {...({
+            fromYear,
+            toYear,
+            maxDate,
+            minDate,
+          } as any)}
+          onSelect={(d: any) => {
             onChange(toISO(d));
             setOpen(false);
           }}

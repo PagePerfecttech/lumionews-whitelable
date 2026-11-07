@@ -504,7 +504,7 @@ export async function POST(req: NextRequest) {
 
     // Default image: use the site logo if no article image is available
     if (!hostedImage) {
-      const siteConfig = await prisma.setting.findUnique({ where: { key: "logo_url" } }).catch(() => null);
+      const siteConfig = await prisma.siteConfig.findUnique({ where: { key: "logo_url" } }).catch(() => null);
       hostedImage = siteConfig?.value || null;
     }
 

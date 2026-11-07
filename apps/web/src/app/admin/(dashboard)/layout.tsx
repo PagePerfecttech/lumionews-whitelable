@@ -17,6 +17,7 @@ import { KycSessionRefresher } from "@/components/kyc-session-refresher";
 import { Sidebar } from "@/components/sidebar";
 import { AdminProviders } from "@/components/admin-providers";
 import { canVisit, landingFor, type Role } from "@/lib/roles";
+import { getSiteConfig } from "@/lib/db-queries";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -85,13 +86,26 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // them on VERIFIED.
   const suppressKycForRole = initialRole === "ADMIN";
 
+  // Fetch client publication branding from DB
+  const siteConfig: Record<string, string> = await getSiteConfig().catch(() => ({}));
+  const siteTitle = siteConfig.site_title || siteConfig.site_title_local || "";
+  const logoUrl = siteConfig.logo_url || "";
+  const brandColor = siteConfig.brand_color || "";
+
   return (
     <AdminProviders session={session}>
       {/* Re-reads kycStatus from the DB into the JWT so a user verified by
           an admin sees the gate clear without logging out. Self-gates to
           non-verified non-admins; inert otherwise. */}
       <KycSessionRefresher />
-      {!suppressSidebar && <Sidebar initialRole={initialRole} />}
+      {!suppressSidebar && (
+        <Sidebar
+          initialRole={initialRole}
+          siteTitle={siteTitle}
+          logoUrl={logoUrl}
+          brandColor={brandColor}
+        />
+      )}
       {/* The KYC banner does its own prisma.findUnique on every render,
           which used to block the WHOLE layout from streaming on every
           soft-nav between dashboard pages - that delay is what made the

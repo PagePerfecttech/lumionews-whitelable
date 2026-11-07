@@ -274,23 +274,21 @@ export function BlockSettingsDialog({ open, onOpenChange, initialStyle, onSave, 
               </SelectTrigger>
               <SelectContent
                 className="max-h-72"
-                hideScrollButtons
-                header={
-                  /* Fixed search box ABOVE the scrolling list (outside the
-                     viewport) so items never peek above it. Key events are
-                     stopped from bubbling so Radix's typeahead/arrow nav doesn't
-                     steal them while the operator types a query. */
-                  <div className="border-b p-2">
-                    <Input
-                      autoFocus
-                      value={fontQuery}
-                      onChange={(e) => setFontQuery(e.target.value)}
-                      onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}
-                      placeholder="Search fonts…"
-                      className="h-8"
-                    />
-                  </div>
-                }
+                {...({
+                  hideScrollButtons: true,
+                  header: (
+                    <div className="border-b p-2">
+                      <Input
+                        autoFocus
+                        value={fontQuery}
+                        onChange={(e) => setFontQuery(e.target.value)}
+                        onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}
+                        placeholder="Search fonts…"
+                        className="h-8"
+                      />
+                    </div>
+                  ),
+                } as any)}
               >
                 {!q && <SelectItem value={DEFAULT_FONT}>Default</SelectItem>}
                 {favoriteFonts.length > 0 && (

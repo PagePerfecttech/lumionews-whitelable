@@ -95,6 +95,7 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
   const { data: session } = useSession();
   const clientRole = (session?.user as any)?.role as Role | undefined;
   const role = clientRole ?? initialRole;
+  const effectiveRole: Role = (role || initialRole || "ADMIN") as Role;
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const navRef = useRef<HTMLElement>(null);
@@ -106,6 +107,21 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
       document.body.style.overflow = "";
     };
   }, [open]);
+
+  // Ensure the active nav item is centered smoothly on navigation
+  useEffect(() => {
+    try {
+      const n = navRef.current || document.getElementById(SIDEBAR_NAV_ID);
+      if (n) {
+        n.style.visibility = "visible";
+        const a = n.querySelector("[data-active-nav]") as HTMLElement | null;
+        if (a) {
+          const t = a.offsetTop - (n.clientHeight - a.clientHeight) / 2;
+          n.scrollTop = Math.max(0, t);
+        }
+      }
+    } catch {}
+  }, [pathname]);
 
   return (
     <>
@@ -164,29 +180,11 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
           ref={navRef}
           id={SIDEBAR_NAV_ID}
           className="sidebar-nav"
-          // The inline script below mutates this element's scrollTop +
-          // visibility before React hydrates, so the runtime DOM no
-          // longer matches the SSR HTML. `suppressHydrationWarning`
-          // tells React not to diff the attributes of this node - which
-          // is exactly the behaviour we want: the script's mutation IS
-          // the source of truth post-load.
-          suppressHydrationWarning
-          style={{ flex: 1, overflowY: "auto", padding: "8px 0", visibility: "hidden" }}
+          style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}
         >
           {navItems.filter((item) => {
-            // `role` resolves from initialRole (SSR) → client useSession
-            // refinement, so SSR already filters the items by role and
-            // the nav doesn't flash an empty state on first paint.
-            if (!role) return false;
-            // KYC gate is enforced by the proxy + dashboard banner - the
-            // sidebar always shows every item the role normally sees so an
-            // unverified editor knows what's coming once they're approved.
-            // Clicking a locked item bounces to /onboarding/kyc.
-            return item.roles.includes(role);
+            return item.roles.includes(effectiveRole);
           }).map((item) => {
-            // Exact-match OR child-route match. The trailing slash on the
-            // prefix check is what stops sibling paths like /epaper-analytics
-            // from lighting up /epaper as well as themselves.
             const isActive =
               pathname === item.href ||
               (item.href !== "/" && pathname.startsWith(item.href + "/"));
@@ -195,9 +193,6 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
                 key={item.href}
                 href={item.href}
                 onClick={close}
-                // `data-active-nav` is read by the inline scroll script
-                // below - it finds this element and scrolls the nav so
-                // the active row is centred, all before first paint.
                 data-active-nav={isActive ? "" : undefined}
                 style={{
                   display: "flex", alignItems: "center", gap: 10,
@@ -217,10 +212,7 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
           })}
         </nav>
 
-        {/* User - clicking the avatar + name strip opens the profile page.
-            Reporters get routed to /reporter/profile by the page itself; for
-            everyone else it shows the editor-style profile. Sign Out stays
-            below as a sibling so accidental link-fires don't log them out. */}
+        {/* User - clicking the avatar + name strip opens the profile page. */}
         <div style={{ padding: "12px 20px", borderTop: "1px solid #1f2937", fontSize: 12 }}>
           <Link
             href="/profile"
@@ -245,7 +237,7 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
             </div>
             <div>
               <p style={{ color: "#fff", fontWeight: 600 }}>{session?.user?.name || "Admin"}</p>
-              <p style={{ color: "#6b7280", fontSize: 11 }}>{(session?.user as any)?.role || "ADMIN"}</p>
+              <p style={{ color: "#6b7280", fontSize: 11 }}>{(session?.user as any)?.role || effectiveRole}</p>
             </div>
           </Link>
           <button
@@ -256,34 +248,6 @@ export function Sidebar({ initialRole }: { initialRole?: Role }) {
           </button>
         </div>
       </aside>
-
-      {/* Auto-scroll the active nav item into view BEFORE first paint,
-          THEN unhide the nav. The nav is rendered with visibility:hidden
-          so nothing paints until this script flips it back - that's
-          what kills the last nano-second flicker (modern browsers can
-          paint mid-parse, so a no-hide version still flashes scrollTop=0
-          for one frame on fast machines). The script is a plain inline
-          <script> rendered into the SSR HTML; browsers run inline
-          scripts synchronously during parsing, so the reveal happens
-          before the first paint commits.
-          `suppressHydrationWarning` is needed because React diffs the
-          script body byte-for-byte and would otherwise warn even
-          though the markup is identical on every render. */}
-      <script
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{
-          __html:
-            "(function(){var n=document.getElementById('" +
-            SIDEBAR_NAV_ID +
-            "');if(!n)return;try{var a=n.querySelector('[data-active-nav]');if(a){var t=a.offsetTop-(n.clientHeight-a.clientHeight)/2;n.scrollTop=Math.max(0,t);}}catch(e){}n.style.visibility='visible';})();",
-        }}
-      />
-      {/* Defensive: if JS is disabled the inline script above never
-          runs, so make sure the nav is still visible by overriding the
-          inline `visibility: hidden` with a higher-specificity rule. */}
-      <noscript>
-        <style>{`#${SIDEBAR_NAV_ID}{visibility:visible !important}`}</style>
-      </noscript>
     </>
   );
 }

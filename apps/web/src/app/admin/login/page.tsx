@@ -68,6 +68,7 @@ export default function LoginPage() {
   // Check if system setup has already been completed. Once setup is done,
   // the setup wizard link is completely hidden from the login screen.
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
+  const [siteBranding, setSiteBranding] = useState<{ siteTitle?: string; logoUrl?: string; brandColor?: string }>({});
 
   useEffect(() => {
     let active = true;
@@ -75,6 +76,9 @@ export default function LoginPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
+        if (data?.branding?.siteTitle) {
+          setSiteBranding(data.branding);
+        }
         if (data?.success && (data.status?.setupComplete || data.status?.hasAdmin)) {
           setSetupDone(true);
         } else {
@@ -171,18 +175,32 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-4">
         <Card className="w-full">
         <CardHeader className="text-center items-center gap-2">
-          {tenant.assets.logoHorizontalRed && tenant.assets.logoHorizontalRed !== "/logo-horizontal-red.webp" ? (
+          {siteBranding.logoUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={siteBranding.logoUrl} alt={siteBranding.siteTitle || tenant.name} className="h-12 mx-auto object-contain" />
+          ) : tenant.assets.logoHorizontalRed && tenant.assets.logoHorizontalRed !== "/logo-horizontal-red.webp" ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={tenant.assets.logoHorizontalRed} alt={tenant.name} className="h-12 mx-auto object-contain" />
           ) : (
             <div className="flex items-center justify-center gap-2 mb-1">
-              <div className="flex items-center justify-center bg-red-600 text-white font-black text-xl px-3.5 py-1.5 rounded-xl shadow-sm">
-                {tenant.shortName || "LN"}
+              <div
+                className="flex items-center justify-center text-white font-black text-xl px-3.5 py-1.5 rounded-xl shadow-sm"
+                style={{ backgroundColor: siteBranding.brandColor || "#dc2626" }}
+              >
+                {siteBranding.siteTitle
+                  ? siteBranding.siteTitle
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .map((w) => w[0])
+                      .join("")
+                      .slice(0, 3)
+                      .toUpperCase()
+                  : tenant.shortName || "LN"}
               </div>
             </div>
           )}
-          <CardTitle className="text-xl">{tenant.shortName} Admin CMS</CardTitle>
-          <CardDescription>Sign in to manage {tenant.name} content</CardDescription>
+          <CardTitle className="text-xl">{siteBranding.siteTitle || tenant.name} Admin CMS</CardTitle>
+          <CardDescription>Sign in to manage {siteBranding.siteTitle || tenant.name} content</CardDescription>
         </CardHeader>
 
         <CardContent>

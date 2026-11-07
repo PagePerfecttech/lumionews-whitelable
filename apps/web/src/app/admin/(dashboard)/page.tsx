@@ -9,6 +9,7 @@ import { auth } from "@/lib/auth";
 import { validateActiveSession } from "@/lib/session-guard";
 import { landingFor } from "@/lib/roles";
 import { prisma } from "@rayalaseema/db";
+import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
 
 export default async function DashboardPage() {
@@ -70,9 +71,9 @@ export default async function DashboardPage() {
 
   const [stats, siteConfig] = await Promise.all([
     getDashboardStats(),
-    prisma.siteConfig.findFirst().catch(() => null),
+    getSiteConfig().catch(() => ({} as Record<string, string>)),
   ]);
-  const siteName = siteConfig?.site_title || tenant.name;
+  const siteName = (siteConfig as Record<string, string>)?.site_title || (siteConfig as Record<string, string>)?.site_title_local || tenant.name;
 
   const statCards = [
     { label: "Published", value: stats.publishedArticles, color: "#16a34a", href: "/admin/content?status=PUBLISHED", icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" },

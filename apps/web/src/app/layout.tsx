@@ -208,7 +208,7 @@ export default async function RootLayout({
       verificationFactCheckingPolicy: `${siteUrl}/editorial-standards`,
     },
   });
-  const brandColor = config.brand_color || tenant.theme.brandColor || "#C41E3A";
+  const brandColor = config.brand_color || (tenant.theme as any).brandColor || (tenant.theme as any).primary || "#C41E3A";
   const brandDark = config.brand_color_dark || "#1E40AF";
   const brandSoft = `${brandColor}18`;
   const faviconUrl = (config as any)?.favicon_url || tenant.assets?.faviconUrl || "/favicon.ico";
