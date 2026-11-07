@@ -20,6 +20,7 @@ interface SmartImgProps {
   /** Raw (un-proxied) image URL. */
   src: string | null | undefined;
   alt: string;
+  fallbackSrc?: string;
   /** Target render width - mirrors proxyImg's width arg. */
   width?: number;
   /** Optimizer quality - mirrors proxyImg's quality arg. */
@@ -37,19 +38,21 @@ interface SmartImgProps {
   decoding?: "async" | "sync" | "auto";
 }
 
-export function SmartImg({ src, alt, width = 640, quality, className, style, loading = "lazy", imgWidth, imgHeight, fetchPriority, decoding, sizes }: SmartImgProps) {
+export function SmartImg({ src, alt, fallbackSrc, width = 640, quality, className, style, loading = "lazy", imgWidth, imgHeight, fetchPriority, decoding, sizes }: SmartImgProps) {
   // 0 = optimizer, 1 = raw original, 2 = logo placeholder.
   const [stage, setStage] = useState(0);
   const raw = (src || "").trim();
 
+  const effectiveFallback = fallbackSrc || (typeof window !== "undefined" && (window as any).__SITE_LOGO__) || LOGO;
+
   const isLogo = !raw || stage >= 2;
   const currentSrc = !raw
-    ? LOGO
+    ? effectiveFallback
     : stage === 0
       ? proxyImg(raw, width, quality)
       : stage === 1
         ? raw
-        : LOGO;
+        : effectiveFallback;
 
   // Retina srcset. Without this the card shipped ONE fixed-width file, so on a
   // DPR2/DPR3 phone a 256px image filling a ~130px slot had to be stretched to

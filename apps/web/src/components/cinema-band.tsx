@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { BandEmpty } from "@/components/band-empty";
 import { RailAd } from "@/components/rail-ad";
+import { cleanHeadline } from "@/lib/slug";
 
 interface CinemaArticle {
   id: string;
@@ -123,25 +124,21 @@ export function CinemaBand({
             <div className="cb-lead-text">
               {viewLead.label && <span className="cb-kicker">{viewLead.label}</span>}
               <Link href={articleHref(viewLead)} className="cb-lead-link">
-                <h3 className="cb-lead-title">{viewLead.title}</h3>
+                <h3 className="cb-lead-title">{cleanHeadline(viewLead.title)}</h3>
               </Link>
-              {viewLead.summary && <p className="cb-lead-dek">{viewLead.summary}</p>}
+              {viewLead.summary && <p className="cb-lead-dek">{cleanHeadline(viewLead.summary)}</p>}
               {viewMore && viewMore.length > 0 && (
                 <ul className="cb-lead-more">
                   {viewMore.map((a) => (
                     <li key={a.id}>
-                      <Link href={articleHref(a)}>{a.title}</Link>
+                      <Link href={articleHref(a)}>{cleanHeadline(a.title)}</Link>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <Link href={articleHref(viewLead)} className="cb-lead-img" aria-label={viewLead.title}>
-              {viewLead.featuredImage ? (
-                <SmartImg src={viewLead.featuredImage} width={640} alt={viewLead.title} />
-              ) : (
-                <div className="cb-noimg"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
-              )}
+            <Link href={articleHref(viewLead)} className="cb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
+              <SmartImg src={viewLead.featuredImage} width={640} alt={cleanHeadline(viewLead.title)} />
             </Link>
           </div>
 
@@ -151,14 +148,10 @@ export function CinemaBand({
               <Link key={a.id} href={articleHref(a)} className="cb-grid-item">
                 <div className="cb-grid-text">
                   {a.label && <span className="cb-kicker">{a.label}</span>}
-                  <h4 className="cb-grid-title">{a.title}</h4>
+                  <h4 className="cb-grid-title">{cleanHeadline(a.title)}</h4>
                 </div>
                 <div className="cb-grid-thumb">
-                  {a.featuredImage ? (
-                    <SmartImg src={a.featuredImage} width={256} alt={a.title} />
-                  ) : (
-                    <div className="cb-noimg cb-noimg-sm"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
-                  )}
+                  <SmartImg src={a.featuredImage} width={256} alt={cleanHeadline(a.title)} />
                 </div>
               </Link>
             ))}

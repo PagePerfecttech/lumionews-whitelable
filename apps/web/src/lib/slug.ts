@@ -115,6 +115,17 @@ export function uniqueSlug(base: string, existing: Set<string>): string {
 export function cleanHeadline(title: string): string {
   if (!title) return "";
   let cleaned = title.trim();
-  cleaned = cleaned.replace(/\s+[-–—|]\s+[^-–—|]+$/, "").trim();
+
+  // Known news outlet names in English and Telugu
+  const SOURCE_PATTERN =
+    /(?:[\s\-–—|·]+)(?:TV9(?:\s+Telugu)?|Eenadu|Sakshi|Andhra\s*jyoth[iy]|ABP(?:\s+Desam|\s+Live)?|NTV(?:\s+Telugu)?|News18(?:\s+Telugu)?|Namasthe\s+Telangana|V6\s+News|Vaartha|Mana\s+Telangana|10TV|Asianet(?:\s+News)?|Zee\s+News(?:\s+Telugu)?|The\s+Hindu|Indian\s+Express|NDTV|Hindustan\s+Times|Times\s+of\s+India|TOI|Deccan\s+Chronicle|గూగుల్\s*న్యూస్|ఈనాడు|సాక్షి|ఆంధ్రజ్యోతి|టీవీ9)\s*$/i;
+
+  // General trailing source pattern (e.g. " - Some Publisher", " | Provider")
+  const GENERAL_PATTERN = /\s+[-–—|·]\s+[^-–—|·]+$/;
+
+  cleaned = cleaned.replace(SOURCE_PATTERN, "").trim();
+  cleaned = cleaned.replace(GENERAL_PATTERN, "").trim();
+  cleaned = cleaned.replace(/\s*[-–—|·]\s*$/, "").trim();
+
   return cleaned || title.trim();
 }

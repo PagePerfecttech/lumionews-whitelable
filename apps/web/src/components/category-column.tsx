@@ -3,6 +3,7 @@ import { articleHref } from "@/lib/article-href";
 import { SmartImg } from "@/components/smart-img";
 import { categoryHref } from "@/lib/category-href";
 import { BullionStrip, ForexStrip } from "@/components/market-strips-server";
+import { cleanHeadline } from "@/lib/slug";
 import Link from "next/link";
 import { Children } from "react";
 
@@ -55,15 +56,11 @@ export function CategoryColumn({
       </div>
 
       {/* LEAD - image on top, headline below (vertical card for 4-up rows) */}
-      <Link href={articleHref(lead)} className="cc-lead-img" aria-label={lead.title}>
-        {lead.featuredImage ? (
-          <SmartImg src={lead.featuredImage} width={640} alt={lead.title} />
-        ) : (
-          <div className="cc-noimg"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
-        )}
+      <Link href={articleHref(lead)} className="cc-lead-img" aria-label={cleanHeadline(lead.title)}>
+        <SmartImg src={lead.featuredImage} width={640} alt={cleanHeadline(lead.title)} />
       </Link>
       <Link href={articleHref(lead)} className="cc-lead-link">
-        <h3 className="cc-lead-title">{lead.title}</h3>
+        <h3 className="cc-lead-title">{cleanHeadline(lead.title)}</h3>
       </Link>
 
       {/* 2x2 text headlines */}
@@ -71,7 +68,7 @@ export function CategoryColumn({
         <div className="cc-grid">
           {items.map((a) => (
             <Link key={a.id} href={articleHref(a)} className="cc-grid-item">
-              {a.title}
+              {cleanHeadline(a.title)}
             </Link>
           ))}
         </div>

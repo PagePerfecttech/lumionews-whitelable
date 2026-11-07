@@ -310,6 +310,12 @@ export default async function RootLayout({
           </>
         )}
 
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__SITE_LOGO__ = ${JSON.stringify((config as any)?.logo_url || (config as any)?.footer_logo_url || "/logo.png")};`,
+          }}
+        />
+
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}
           {!isBackstageRoute && (

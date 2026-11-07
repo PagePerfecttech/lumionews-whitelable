@@ -25,6 +25,7 @@ import { injectInlineByline, formatRelativeTelugu } from "@/lib/byline";
 import { sanitizeArticleHtml } from "@/lib/sanitize";
 import { categoryHref } from "@/lib/category-href";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 import { buildNewsArticleSchema, buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
@@ -237,7 +238,7 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                 textAlign: article.constituency ? "center" : "left",
               }}
             >
-              {article.title}
+              {cleanHeadline(article.title)}
             </h1>
 
             {/* Byline strip - desk name + (published / updated) timestamps. */}
@@ -300,13 +301,13 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                       }
                 }
               >
-                {article.summary}
+                {cleanHeadline(article.summary)}
               </p>
             )}
 
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, padding: "8px 0" }}>
               <TTSButton text={article.body || ""} />
-              <ReaderControls title={article.title} articleUrl={canonical} />
+              <ReaderControls title={cleanHeadline(article.title)} articleUrl={canonical} />
             </div>
             <ShareBar
               title={article.title}

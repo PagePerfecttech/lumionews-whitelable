@@ -6,6 +6,7 @@ import { SmartImg } from "@/components/smart-img";
 import Link from "next/link";
 import { articleHref } from "@/lib/article-href";
 import { categoryHref } from "@/lib/category-href";
+import { cleanHeadline } from "@/lib/slug";
 
 interface SliderItem {
   id: string;
@@ -46,6 +47,8 @@ export function NewsSlider({ items }: { items: SliderItem[] }) {
   if (!items.length) return null;
 
   const item = items[current];
+  const displayTitle = cleanHeadline(item.title);
+  const displaySummary = cleanHeadline(item.summary);
 
   return (
     <div
@@ -55,24 +58,18 @@ export function NewsSlider({ items }: { items: SliderItem[] }) {
     >
       {/* Image area */}
       <div className="news-slider-img">
-        {item.featuredImage ? (
-          <SmartImg
-            key={item.id}
-            src={item.featuredImage}
-            width={1080}
-            alt={item.title}
-            imgWidth={1280}
-            imgHeight={720}
-            loading={current === 0 ? "eager" : "lazy"}
-            fetchPriority={current === 0 ? "high" : "auto"}
-            decoding="async"
-            style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-          />
-        ) : (
-          <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg, #1a1a2e, #16213e)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <img src="/logo-inverse.png" alt="News" style={{ width: 140, height: "auto", objectFit: "contain", opacity: 0.85 }} loading="lazy" />
-          </div>
-        )}
+        <SmartImg
+          key={item.id}
+          src={item.featuredImage}
+          width={1080}
+          alt={displayTitle}
+          imgWidth={1280}
+          imgHeight={720}
+          loading={current === 0 ? "eager" : "lazy"}
+          fetchPriority={current === 0 ? "high" : "auto"}
+          decoding="async"
+          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+        />
 
         {/* Dark overlay */}
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.2) 50%, transparent 100%)" }} />
@@ -101,11 +98,11 @@ export function NewsSlider({ items }: { items: SliderItem[] }) {
           </Link>
           <Link href={articleHref(item)} style={{ textDecoration: "none" }}>
             <h2 className="news-slider-title">
-              <span className="news-slider-title-highlight">{item.title.split(" ").slice(0, 3).join(" ")}</span>{" "}
-              {item.title.split(" ").slice(3).join(" ")}
+              <span className="news-slider-title-highlight">{displayTitle.split(" ").slice(0, 3).join(" ")}</span>{" "}
+              {displayTitle.split(" ").slice(3).join(" ")}
             </h2>
           </Link>
-          <p className="news-slider-summary">{item.summary}</p>
+          <p className="news-slider-summary">{displaySummary}</p>
           <div className="news-slider-meta">
             <span>{item.desk?.name ?? item.author.name}</span>
             <span style={{ opacity: 0.4 }}>|</span>

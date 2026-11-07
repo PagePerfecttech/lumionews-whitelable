@@ -1,7 +1,6 @@
 "use client";
 
 import { openLiveTV } from "./live-tv-player";
-import { Radio } from "lucide-react";
 
 interface LiveTVTriggerProps {
   className?: string;
@@ -33,7 +32,13 @@ export function LiveTVTrigger({
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
           </span>
-          <Radio className="w-5 h-5 text-red-600" />
+          <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+            <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+            <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+            <circle cx="12" cy="12" r="2" fill="#dc2626" />
+            <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+            <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+          </svg>
         </div>
         <span className="text-[10px] font-bold text-red-600">Live TV</span>
       </button>
@@ -114,7 +119,13 @@ export function LiveTVTrigger({
         <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75"></span>
         <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
       </span>
-      <Radio className="size-3.5" />
+      <svg className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+        <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+        <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+        <circle cx="12" cy="12" r="2" fill="currentColor" />
+        <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+        <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+      </svg>
       <span className="text-[11px] font-bold tracking-tight">LIVE TV</span>
     </button>
   );

@@ -3,6 +3,7 @@ import { SmartImg } from "@/components/smart-img";
 import { Badge } from "@rayalaseema/ui";
 import { articleHref } from "@/lib/article-href";
 import { categoryHref } from "@/lib/category-href";
+import { cleanHeadline } from "@/lib/slug";
 
 interface Article {
   id: string;
@@ -51,28 +52,25 @@ function byline(a: Article): string {
 }
 
 function ArticleCardLarge({ article, color }: { article: Article; color: string }) {
+  const displayTitle = cleanHeadline(article.title);
+  const displaySummary = cleanHeadline(article.summary);
+
   return (
     <Link href={articleHref(article)} className="group block">
       <div className="relative aspect-[16/10] rounded-xl overflow-hidden mb-3">
-        {article.featuredImage ? (
-          <SmartImg
-            src={article.featuredImage}
-            width={640}
-            alt={article.title}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center">
-            <img src="/logo-icon.png" alt="News" className="h-12 w-auto object-contain opacity-50" loading="lazy" />
-          </div>
-        )}
+        <SmartImg
+          src={article.featuredImage}
+          width={640}
+          alt={displayTitle}
+          className="w-full h-full object-cover"
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
       </div>
       <h3 className="text-telugu-lg font-bold text-gray-900 font-telugu line-clamp-2 group-hover:text-primary-500 transition-colors">
-        {article.title}
+        {displayTitle}
       </h3>
       <p className="text-telugu-sm text-gray-500 font-telugu line-clamp-2 mt-1.5">
-        {article.summary}
+        {displaySummary}
       </p>
       <div className="flex items-center gap-2 mt-2 text-xs text-gray-400 font-telugu">
         <span>{byline(article)}</span>
@@ -88,27 +86,24 @@ function ArticleCardLarge({ article, color }: { article: Article; color: string 
 }
 
 function ArticleCardSmall({ article, color }: { article: Article; color: string }) {
+  const displayTitle = cleanHeadline(article.title);
+  const displaySummary = cleanHeadline(article.summary);
+
   return (
     <Link href={articleHref(article)} className="group block">
       <div className="relative aspect-video rounded-lg overflow-hidden mb-2.5">
-        {article.featuredImage ? (
-          <SmartImg
-            src={article.featuredImage}
-            width={640}
-            alt={article.title}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center">
-            <img src="/logo-icon.png" alt="News" className="h-9 w-auto object-contain opacity-50" loading="lazy" />
-          </div>
-        )}
+        <SmartImg
+          src={article.featuredImage}
+          width={640}
+          alt={displayTitle}
+          className="w-full h-full object-cover"
+        />
       </div>
       <h3 className="text-telugu-base font-semibold text-gray-900 font-telugu line-clamp-2 group-hover:text-primary-500 transition-colors">
-        {article.title}
+        {displayTitle}
       </h3>
       <p className="text-telugu-sm text-gray-500 font-telugu line-clamp-2 mt-1">
-        {article.summary}
+        {displaySummary}
       </p>
       <span className="text-xs text-gray-400 mt-1.5 block font-telugu">
         {byline(article)}
@@ -118,31 +113,28 @@ function ArticleCardSmall({ article, color }: { article: Article; color: string 
 }
 
 function ArticleCardList({ article, color }: { article: Article; color: string }) {
+  const displayTitle = cleanHeadline(article.title);
+  const displaySummary = cleanHeadline(article.summary);
+
   return (
     <Link
       href={articleHref(article)}
       className="group flex gap-4 py-4 border-b border-gray-100 last:border-0"
     >
       <div className="w-36 h-24 shrink-0 rounded-lg overflow-hidden">
-        {article.featuredImage ? (
-          <SmartImg
-            src={article.featuredImage}
-            width={640}
-            alt={article.title}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <div className="w-full h-full bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center rounded-lg">
-            <img src="/logo-icon.png" alt="News" className="h-8 w-auto object-contain opacity-50" loading="lazy" />
-          </div>
-        )}
+        <SmartImg
+          src={article.featuredImage}
+          width={640}
+          alt={displayTitle}
+          className="w-full h-full object-cover"
+        />
       </div>
       <div className="flex-1 min-w-0">
         <h3 className="text-telugu-base font-semibold text-gray-900 font-telugu line-clamp-2 group-hover:text-primary-500 transition-colors">
-          {article.title}
+          {displayTitle}
         </h3>
         <p className="text-telugu-sm text-gray-500 font-telugu line-clamp-1 mt-1">
-          {article.summary}
+          {displaySummary}
         </p>
         <div className="flex items-center gap-2 mt-1.5 text-xs text-gray-400 font-telugu">
           <span>{byline(article)}</span>

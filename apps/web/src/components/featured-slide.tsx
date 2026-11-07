@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { articleHref } from "@/lib/article-href";
 import { CardMeta } from "@/components/card-meta";
+import { cleanHeadline } from "@/lib/slug";
 
 export interface FeaturedArticle {
   id: string;
@@ -65,21 +66,20 @@ export function FeaturedSlide({
             fetchPriority={priority ? "high" : "auto"}
           />
         ) : (
-          // alt-decorative: brand mark standing in for a missing photo.
           <div className="af-noimg">
-            <Image src="/logo-icon.png" alt="" width={128} height={128} sizes="128px" quality={70} />
+            <SmartImg src={null} alt="" width={128} height={128} className="w-full h-full object-contain p-4" />
           </div>
         )}
       </Link>
       <div className="af-lead-text">
-        <Link href={articleHref(article)} className="af-lead-link" aria-label={article.title}>
+        <Link href={articleHref(article)} className="af-lead-link" aria-label={cleanHeadline(article.title)}>
           {/* Visible headline capped at 80 chars; the full title stays on the
               link's aria-label for a11y/SEO. */}
-          <h2 className="af-lead-title" title={article.title}>
-            {article.title.length > 80 ? `${article.title.slice(0, 80).trimEnd()}…` : article.title}
+          <h2 className="af-lead-title" title={cleanHeadline(article.title)}>
+            {cleanHeadline(article.title).length > 80 ? `${cleanHeadline(article.title).slice(0, 80).trimEnd()}…` : cleanHeadline(article.title)}
           </h2>
         </Link>
-        {article.summary && <p className="af-lead-dek">{article.summary}</p>}
+        {article.summary && <p className="af-lead-dek">{cleanHeadline(article.summary)}</p>}
         <CardMeta dateline={article.dateline} publishedAt={article.publishedAt} />
       </div>
     </div>

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { BandEmpty } from "@/components/band-empty";
 import { RailAd } from "@/components/rail-ad";
 import { CardMeta } from "@/components/card-meta";
+import { cleanHeadline } from "@/lib/slug";
 
 interface BandArticle {
   id: string;
@@ -135,26 +136,22 @@ export function SectionBand({
           <div className="sb-lead">
             <div className="sb-lead-text">
               <Link href={articleHref(viewLead)} className="sb-lead-link">
-                <h3 className="sb-lead-title">{viewLead.title}</h3>
+                <h3 className="sb-lead-title">{cleanHeadline(viewLead.title)}</h3>
               </Link>
-              {viewLead.summary && <p className="sb-lead-dek">{viewLead.summary}</p>}
+              {viewLead.summary && <p className="sb-lead-dek">{cleanHeadline(viewLead.summary)}</p>}
               <CardMeta dateline={viewLead.dateline} publishedAt={viewLead.publishedAt} />
               {viewMore && viewMore.length > 0 && (
                 <ul className="sb-lead-more">
                   {viewMore.map((a) => (
                     <li key={a.id}>
-                      <Link href={articleHref(a)}>{a.title}</Link>
+                      <Link href={articleHref(a)}>{cleanHeadline(a.title)}</Link>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <Link href={articleHref(viewLead)} className="sb-lead-img" aria-label={viewLead.title}>
-              {viewLead.featuredImage ? (
-                <SmartImg src={viewLead.featuredImage} width={640} alt={viewLead.title} />
-              ) : (
-                <div className="sb-noimg"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
-              )}
+            <Link href={articleHref(viewLead)} className="sb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
+              <SmartImg src={viewLead.featuredImage} width={640} alt={cleanHeadline(viewLead.title)} />
             </Link>
           </div>
 
@@ -162,15 +159,11 @@ export function SectionBand({
             {viewGrid.map((a) => (
               <Link key={a.id} href={articleHref(a)} className="sb-grid-item">
                 <div className="sb-grid-text">
-                  <h4 className="sb-grid-title">{a.title}</h4>
+                  <h4 className="sb-grid-title">{cleanHeadline(a.title)}</h4>
                   <CardMeta dateline={a.dateline} publishedAt={a.publishedAt} />
                 </div>
                 <div className="sb-grid-thumb">
-                  {a.featuredImage ? (
-                    <SmartImg src={a.featuredImage} width={256} alt={a.title} />
-                  ) : (
-                    <div className="sb-noimg sb-noimg-sm"><img src="/logo-icon.png" alt="News" loading="lazy" /></div>
-                  )}
+                  <SmartImg src={a.featuredImage} width={256} alt={cleanHeadline(a.title)} />
                 </div>
               </Link>
             ))}

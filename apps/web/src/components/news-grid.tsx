@@ -1,6 +1,7 @@
 import { articleHref } from "@/lib/article-href";
 import { SmartImg } from "@/components/smart-img";
 import { CardMeta } from "@/components/card-meta";
+import { cleanHeadline } from "@/lib/slug";
 import Link from "next/link";
 
 interface NewsGridItem {
@@ -30,18 +31,12 @@ export function NewsGrid({ items }: { items: NewsGridItem[] }) {
           >
             {/* Thumbnail */}
             <div className="w-[130px] h-[90px] shrink-0 overflow-hidden rounded">
-              {item.featuredImage ? (
-                <SmartImg
-                  src={item.featuredImage}
-                  width={384}
-                  alt={item.title}
-                  className="w-full h-full object-cover news-card-img transition-transform duration-300"
-                />
-              ) : (
-                <div className="w-full h-full bg-gray-50 flex items-center justify-center">
-                  <img src="/logo-icon.png" alt="News" className="h-8 w-auto object-contain opacity-50" loading="lazy" />
-                </div>
-              )}
+              <SmartImg
+                src={item.featuredImage}
+                width={384}
+                alt={cleanHeadline(item.title)}
+                className="w-full h-full object-cover news-card-img transition-transform duration-300"
+              />
             </div>
 
             {/* Content */}
@@ -65,7 +60,7 @@ export function NewsGrid({ items }: { items: NewsGridItem[] }) {
                 className="leading-[1.55] line-clamp-3 group-hover:text-[#FF2C2C] transition-colors"
                 style={{ fontSize: "var(--fs-body)", color: "#000" }}
               >
-                {item.title}
+                {cleanHeadline(item.title)}
               </h3>
               <p
                 className="leading-[1.6] mt-1 line-clamp-1"

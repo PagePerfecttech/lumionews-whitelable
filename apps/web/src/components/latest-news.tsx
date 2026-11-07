@@ -6,6 +6,7 @@
 import "@/styles/latest-news.css";
 import Link from "next/link";
 import { SmartImg } from "@/components/smart-img";
+import { cleanHeadline } from "@/lib/slug";
 
 export interface LatestNewsArticle {
   id: string;
@@ -34,18 +35,14 @@ export function LatestNews({ articles }: { articles: LatestNewsArticle[] }) {
         {articles.map((a) => (
           <Link key={a.id} href={a.href} className="ln-card">
             <span className="ln-thumb">
-              {a.featuredImage ? (
-                <SmartImg src={a.featuredImage} width={256} alt={a.title} />
-              ) : (
-                <span className="ln-noimg">RN</span>
-              )}
+              <SmartImg src={a.featuredImage} width={256} alt={cleanHeadline(a.title)} />
             </span>
             <span className="ln-body">
               <span className="ln-meta">
                 {a.categoryName && <span className="ln-cat">{a.categoryName}</span>}
                 {a.publishedAtIso && <span className="ln-time">{timeAgo(a.publishedAtIso)}</span>}
               </span>
-              <span className="ln-title">{a.title}</span>
+              <span className="ln-title">{cleanHeadline(a.title)}</span>
             </span>
           </Link>
         ))}

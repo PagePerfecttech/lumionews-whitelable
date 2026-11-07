@@ -7,6 +7,7 @@ import { FeaturedCarousel } from "@/components/featured-carousel";
 import { RailAd } from "@/components/rail-ad";
 import { CardMeta } from "@/components/card-meta";
 import { getTenantConfig } from "@rayalaseema/config";
+import { cleanHeadline } from "@/lib/slug";
 
 interface AFArticle {
   id: string;
@@ -116,29 +117,23 @@ export function AboveFold({
                           />
                         ) : (
                           <div className="af-dist-thumb af-dist-fallback">
-                            {/* alt-decorative: brand mark standing in for a
-                                missing photo - it says nothing about the story,
-                                so a screen reader should skip it. */}
-                            <Image
-                              src="/logo-icon.png"
+                            <SmartImg
+                              src={null}
                               alt=""
                               width={120}
                               height={120}
-                              sizes="120px"
-                              quality={60}
-                              loading="lazy"
                               className="af-dist-fallback-img"
                             />
                           </div>
                         )}
-                        <h3>{top.title}</h3>
+                        <h3>{cleanHeadline(top.title)}</h3>
                       </Link>
                       {/* 5 sub-headlines under the lead card (owner 2026-08-10:
                           "per district 5 news" - the lead image card doesn't
                           count toward the five). */}
                       {d.articles.slice(1, 6).map((a) => (
                         <Link key={a.id} href={articleHref(a)} className="af-dist-sub">
-                          {a.title}
+                          {cleanHeadline(a.title)}
                         </Link>
                       ))}
                     </>
