@@ -76,7 +76,7 @@ export function PressCardDialog({ user, onClose }: { user: { id: string; name: s
             {card && (
               <div className="flex gap-4 rounded-md border p-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={card.photoUrl} alt="" className="h-24 w-[72px] rounded object-cover border" />
+                <img src={card.photoUrl} alt={card.cardNo || "Press card"} className="h-24 w-[72px] rounded object-cover border" />
                 <div className="text-sm space-y-1">
                   <div className="flex items-center gap-2"><span className="font-semibold">{card.cardNo}</span><Badge className={CHIP[card.liveStatus]}>{card.liveStatus}</Badge></div>
                   <div>{card.designation}</div>

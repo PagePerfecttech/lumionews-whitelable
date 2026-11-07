@@ -123,7 +123,6 @@ export function AboveFold({
                               src={null}
                               alt=""
                               width={120}
-                              height={120}
                               className="af-dist-fallback-img"
                             />
                           </div>

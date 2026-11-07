@@ -45,9 +45,8 @@ const navItems: NavItem[] = [
   // Videos, Photo Gallery, Web Stories, Reels, Cartoons, News Feed. Type filter
   // chips on the /content page let editors narrow to one content type.
   { name: "Content", href: "/admin/content", roles: ALL, icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" },
-  // News Feed (restored after H1 #131 cleanup). External news sources
-  // (NewsData.io + Google News RSS) - import-as-draft per article.
-  { name: "News Feed", href: "/admin/news-feed", roles: EDITORIAL, icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2zM9 8h6M9 12h6M9 16h4" },
+  // RSS & Media Wire Import - import articles with media directly into CMS
+  { name: "RSS Import", href: "/admin/rss-import", roles: EDITORIAL, icon: "M6 5c7.18 0 13 5.82 13 13M6 11a7 7 0 017 7m-6 0a1 1 0 11-2 0 1 1 0 012 0z" },
   // YouTube studio (spec 2026-10-22): our channel catalog with scores,
   // upload → Video IQ → publish, article created afterwards on demand.
   { name: "YouTube", href: "/admin/youtube", roles: ALL, feature: "enableYouTubeSync", icon: "M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" },

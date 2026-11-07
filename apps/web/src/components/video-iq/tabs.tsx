@@ -144,6 +144,7 @@ export function ThumbnailTab({ row, chosen, edit, push }: { row: any; chosen: Ch
           const selected = chosen.thumbnailIndex === i;
           return (
             <div key={i} onClick={() => edit({ thumbnailIndex: i, thumbnailUrl: t.renderedUrl ?? t.frameUrl })} style={{ border: "2px solid " + (selected ? "#dc2626" : "#e5e7eb"), borderRadius: 8, overflow: "hidden", cursor: "pointer" }}>
+              {/* alt-decorative: candidate video thumbnail preview */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url} alt="" style={{ width: "100%", display: "block", aspectRatio: "16/9", objectFit: "cover" }} />
               <div style={{ ...muted, padding: 6 }}>{t.renderedUrl ? "branded" : "raw frame"} · {mmss(row.frames?.[i]?.t ?? 0)}{t.error ? ` · render failed: ${t.error}` : ""}</div>
@@ -152,6 +153,7 @@ export function ThumbnailTab({ row, chosen, edit, push }: { row: any; chosen: Ch
         })}
         {chosen.thumbnailIndex === null && chosen.thumbnailUrl && (
           <div style={{ border: "2px solid #dc2626", borderRadius: 8, overflow: "hidden" }}>
+            {/* alt-decorative: custom thumbnail preview */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={chosen.thumbnailUrl} alt="" style={{ width: "100%", display: "block", aspectRatio: "16/9", objectFit: "cover" }} />
             <div style={{ ...muted, padding: 6 }}>custom upload</div>

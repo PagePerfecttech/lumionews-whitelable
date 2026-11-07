@@ -67,6 +67,7 @@ export function canVisit(role: Role | string | undefined, pathname: string): boo
       "/reels",
       "/cartoons",
       "/news-feed",
+      "/rss-import",
       "/mandi",
       "/polls",
       "/comments",

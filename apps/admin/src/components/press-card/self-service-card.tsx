@@ -32,7 +32,7 @@ export async function SelfServiceCard({ userId, kycHref }: { userId: string; kyc
         <>
           <div style={{ display: "flex", gap: 14, background: "#fff", border: "1px solid #eee", borderRadius: 12, padding: 14 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={card.photoUrl} alt="" style={{ width: 84, height: 112, objectFit: "cover", borderRadius: 8, border: "2px solid #D50000" }} />
+            <img src={card.photoUrl} alt={card.name || "Press card photo"} style={{ width: 84, height: 112, objectFit: "cover", borderRadius: 8, border: "2px solid #D50000" }} />
             <div style={{ fontSize: 14 }}>
               <div style={{ fontWeight: 800, fontSize: 16 }}>{card.name}</div>
               <div style={{ color: "#D50000", fontWeight: 700 }}>{card.designation}</div>

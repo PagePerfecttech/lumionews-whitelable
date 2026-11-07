@@ -69,7 +69,7 @@ export function FeaturedSlide({
         ) : (
           <div className="af-noimg">
             {/* alt-decorative: editorial logo placeholder for slide without image */}
-            <SmartImg src={null} alt="" width={128} height={128} className="w-full h-full object-contain p-4" />
+            <SmartImg src={null} alt="" width={128} className="w-full h-full object-contain p-4" />
           </div>
         )}
       </Link>

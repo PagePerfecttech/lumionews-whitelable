@@ -56,6 +56,7 @@
     "class-variance-authority": "^0.7.1",
     "classnames": "^2.5.1",
     "clsx": "^2.1.1",
+    "fast-xml-parser": "^5.0.0",
     "framer-motion": "^12.40.0",
     "grapesjs": "^0.23.2",
     "grapesjs-preset-webpage": "^1.0.3",

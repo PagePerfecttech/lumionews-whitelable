@@ -318,6 +318,7 @@ export function RunWorkspace({ runId }: { runId: string }) {
             <h2 style={h2}>Thumbnails {row.frames?.length ? <span style={muted}>· {row.frames.length} frames</span> : null}</h2>
             {ready && chosen ? <ThumbnailTab row={row} chosen={chosen} edit={edit} push={push} /> : row.frames?.length ? (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 8 }}>
+                {/* alt-decorative: video cut frames */}
                 {row.frames.map((f: any, i: number) => /* eslint-disable-next-line @next/next/no-img-element */ <img key={i} src={f.url} alt="" style={{ width: "100%", aspectRatio: "16/9", objectFit: "cover", borderRadius: 6, opacity: 0.7 }} />)}
                 <div style={{ ...muted, gridColumn: "1 / -1" }}>{thumbsOrFrames ? "" : "Frames cut; branded thumbnails render after the titles."}</div>
               </div>
