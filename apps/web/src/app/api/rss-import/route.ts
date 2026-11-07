@@ -35,8 +35,8 @@ export const RSS_PRESETS = [
     name: "Google News TG",
     url: "https://news.google.com/rss/search?q=Telangana+when:2d&hl=te&gl=IN&ceid=IN:te",
     language: "Telugu",
-    category: "రాష్ట్రీయం",
-    categorySlug: "andhra-pradesh",
+    category: "తెలంగాణ",
+    categorySlug: "telangana",
   },
   {
     id: "google-news-politics",
@@ -107,8 +107,8 @@ export const RSS_PRESETS = [
     name: "The Hindu TG",
     url: "https://www.thehindu.com/news/national/telangana/feeder/default.rss",
     language: "English",
-    category: "రాష్ట్రీయం",
-    categorySlug: "andhra-pradesh",
+    category: "తెలంగాణ",
+    categorySlug: "telangana",
   },
 ];
 
