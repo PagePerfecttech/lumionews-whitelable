@@ -4,63 +4,111 @@ import { auth } from "@/lib/auth";
 import { parseRssFeed, extractArticleFromWeb, stripHtml } from "@/lib/rss-parser";
 import { buildSlugFromTitle, sanitizeSlug, cleanHeadline } from "@/lib/slug";
 
-// Preset popular news feeds for 1-click exploration
+// Preset popular news feeds for 1-click exploration mapped to CMS categories
 export const RSS_PRESETS = [
   {
     id: "tv9-telugu",
     name: "TV9 Telugu",
     url: "https://tv9telugu.com/feed",
     language: "Telugu",
-    category: "State / Top",
+    category: "రాష్ట్రీయం",
+    categorySlug: "andhra-pradesh",
   },
   {
     id: "sakshi-main",
     name: "Sakshi News",
     url: "https://www.sakshi.com/rss.xml",
     language: "Telugu",
-    category: "Top Stories",
+    category: "రాష్ట్రీయం",
+    categorySlug: "andhra-pradesh",
   },
   {
     id: "google-news-ap",
     name: "Google News AP",
     url: "https://news.google.com/rss/search?q=Andhra+Pradesh+when:2d&hl=te&gl=IN&ceid=IN:te",
     language: "Telugu",
-    category: "Andhra Pradesh",
+    category: "రాష్ట్రీయం",
+    categorySlug: "andhra-pradesh",
   },
   {
     id: "google-news-tg",
     name: "Google News TG",
     url: "https://news.google.com/rss/search?q=Telangana+when:2d&hl=te&gl=IN&ceid=IN:te",
     language: "Telugu",
-    category: "Telangana",
+    category: "రాష్ట్రీయం",
+    categorySlug: "andhra-pradesh",
+  },
+  {
+    id: "google-news-politics",
+    name: "Google News Politics",
+    url: "https://news.google.com/rss/search?q=Telugu+Politics+when:2d&hl=te&gl=IN&ceid=IN:te",
+    language: "Telugu",
+    category: "రాజకీయాలు",
+    categorySlug: "politics",
   },
   {
     id: "google-news-cinema",
     name: "Google News Cinema",
     url: "https://news.google.com/rss/search?q=Telugu+Cinema+when:2d&hl=te&gl=IN&ceid=IN:te",
     language: "Telugu",
-    category: "Cinema / Tollywood",
+    category: "సినిమా",
+    categorySlug: "entertainment",
+  },
+  {
+    id: "google-news-crime",
+    name: "Google News Crime",
+    url: "https://news.google.com/rss/search?q=Crime+AP+Telangana+when:2d&hl=te&gl=IN&ceid=IN:te",
+    language: "Telugu",
+    category: "క్రైమ్",
+    categorySlug: "crime",
+  },
+  {
+    id: "google-news-sports",
+    name: "Google News Sports",
+    url: "https://news.google.com/rss/search?q=Cricket+Telugu+when:2d&hl=te&gl=IN&ceid=IN:te",
+    language: "Telugu",
+    category: "క్రీడలు",
+    categorySlug: "sports",
+  },
+  {
+    id: "google-news-business",
+    name: "Google News Business",
+    url: "https://news.google.com/rss/search?q=Business+Economy+Telugu+when:2d&hl=te&gl=IN&ceid=IN:te",
+    language: "Telugu",
+    category: "బిజినెస్",
+    categorySlug: "business",
+  },
+  {
+    id: "google-news-national",
+    name: "Google News National",
+    url: "https://news.google.com/rss/search?q=National+India+Telugu+when:2d&hl=te&gl=IN&ceid=IN:te",
+    language: "Telugu",
+    category: "జాతీయం",
+    categorySlug: "national",
   },
   {
     id: "oneindia-telugu",
     name: "OneIndia Telugu",
     url: "https://telugu.oneindia.com/rss/telugu-news-fb.xml",
     language: "Telugu",
-    category: "General News",
+    category: "రాష్ట్రీయం",
+    categorySlug: "andhra-pradesh",
   },
   {
     id: "the-hindu-ap",
     name: "The Hindu AP",
     url: "https://www.thehindu.com/news/national/andhra-pradesh/feeder/default.rss",
     language: "English",
-    category: "Andhra Pradesh",
+    category: "రాష్ట్రీయం",
+    categorySlug: "andhra-pradesh",
   },
   {
     id: "the-hindu-tg",
     name: "The Hindu TG",
     url: "https://www.thehindu.com/news/national/telangana/feeder/default.rss",
     language: "English",
-    category: "Telangana",
+    category: "రాష్ట్రీయం",
+    categorySlug: "andhra-pradesh",
   },
 ];
 
@@ -243,9 +291,13 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // 4. Resolve Category
-      let chosenCategoryId = defaultCatId;
-      if (Array.isArray(item.categories)) {
+      // 4. Resolve Category:
+      // If targetCategoryId was provided by the user, EVERY article imported in this batch
+      // is included in that exact same category so they group together in the CMS and category hubs!
+      let chosenCategoryId = targetCategoryId || null;
+
+      // Only if targetCategoryId was not chosen, try to map item.categories tags or fallback to defaultCatId
+      if (!chosenCategoryId && Array.isArray(item.categories)) {
         for (const catName of item.categories) {
           const matchId = catMapByName.get(String(catName).toLowerCase().trim());
           if (matchId) {
@@ -255,13 +307,21 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // 5. Wrap story HTML neatly
+      if (!chosenCategoryId) {
+        chosenCategoryId = defaultCatId;
+      }
+
+      // 5. Wrap story HTML neatly WITHOUT any external source citation link
       if (!effectiveBody.includes("<p>")) {
         effectiveBody = `<p>${effectiveBody}</p>`;
       }
 
-      const sourceCredit = `\n<p class="rss-source-credit"><em>Source: <a href="${item.link}" target="_blank" rel="noopener noreferrer">${item.sourceName || "Original Feed"}</a></em></p>`;
-      const finalBody = `${effectiveBody}${sourceCredit}`;
+      // Strip any source credits, wire suffixes, or tracking paragraphs from body
+      const finalBody = effectiveBody
+        .replace(/<p[^>]*class=["']rss-source-credit["'][^>]*>[\s\S]*?<\/p>/gi, "")
+        .replace(/<p[^>]*>\s*<em>\s*Source:[\s\S]*?<\/em>\s*<\/p>/gi, "")
+        .replace(/<p[^>]*>\s*Source:\s*<a[\s\S]*?<\/p>/gi, "")
+        .trim();
 
       // 6. Generate unique slug
       const rawSlug = buildSlugFromTitle(cleanTitle);

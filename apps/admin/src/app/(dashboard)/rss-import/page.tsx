@@ -69,6 +69,7 @@ interface FeedPreset {
   url: string;
   language: string;
   category: string;
+  categorySlug?: string;
 }
 
 interface CategoryOption {
@@ -112,13 +113,22 @@ export default function RssImportPage() {
       .then((data) => {
         if (Array.isArray(data)) {
           setCategories(data);
-          if (data.length > 0 && !targetCategoryId) {
-            setTargetCategoryId(data[0].id);
+          // Default to State / Andhra Pradesh category or first available
+          const defaultCat =
+            data.find((c: CategoryOption) => c.slug === "andhra-pradesh") ||
+            data.find((c: CategoryOption) => c.slug === "politics") ||
+            data[0];
+          if (defaultCat && !targetCategoryId) {
+            setTargetCategoryId(defaultCat.id);
           }
         }
       })
       .catch((err) => console.error("Failed to load categories:", err));
   }, []);
+
+  const selectedCategory = useMemo(() => {
+    return categories.find((c) => c.id === targetCategoryId) || null;
+  }, [categories, targetCategoryId]);
 
   // 2. Fetch Feed Data
   const loadFeed = useCallback(
@@ -172,6 +182,25 @@ export default function RssImportPage() {
     } else {
       setImportLanguage("ENGLISH");
     }
+
+    // Automatically synchronize target category to match this preset!
+    if (categories.length > 0) {
+      const match = categories.find((c) => {
+        if (preset.categorySlug && c.slug.toLowerCase() === preset.categorySlug.toLowerCase()) return true;
+        if (preset.category && c.name.toLowerCase() === preset.category.toLowerCase()) return true;
+        if (preset.id.includes("cinema") && (c.slug === "entertainment" || c.name.includes("సినిమా"))) return true;
+        if (preset.id.includes("politics") && (c.slug === "politics" || c.name.includes("రాజకీయ"))) return true;
+        if (preset.id.includes("sports") && (c.slug === "sports" || c.name.includes("క్రీడ"))) return true;
+        if (preset.id.includes("crime") && (c.slug === "crime" || c.name.includes("క్రైమ్"))) return true;
+        if (preset.id.includes("business") && (c.slug === "business" || c.name.includes("బిజినెస్"))) return true;
+        if (preset.id.includes("national") && (c.slug === "national" || c.name.includes("జాతీయం"))) return true;
+        return false;
+      });
+      if (match) {
+        setTargetCategoryId(match.id);
+      }
+    }
+
     loadFeed(preset.url);
   };
 
@@ -402,16 +431,15 @@ export default function RssImportPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
           {/* Target Category */}
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Target Category</label>
+            <label className="text-xs font-medium text-muted-foreground">Target Category (Import Destination)</label>
             <select
               value={targetCategoryId}
               onChange={(e) => setTargetCategoryId(e.target.value)}
-              className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring"
+              className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm font-medium focus:outline-none focus:ring-1 focus:ring-ring"
             >
-              <option value="">Auto / Default Category</option>
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
-                  {cat.name} {cat.nameTe ? `(${cat.nameTe})` : ""}
+                  {cat.name} {cat.nameTe ? `(${cat.nameTe})` : `(${cat.slug})`}
                 </option>
               ))}
             </select>
@@ -507,7 +535,7 @@ export default function RssImportPage() {
             ) : (
               <>
                 <Download className="h-4 w-4" />
-                Import Selected ({selectedItemIds.size})
+                Import Selected ({selectedItemIds.size}) to {selectedCategory?.name || "Category"}
               </>
             )}
           </Button>
@@ -632,27 +660,29 @@ export default function RssImportPage() {
                     )}
                   </div>
 
-                  {/* Source chip at bottom left of image */}
-                  <div className="absolute bottom-2 left-2">
-                    <span className="inline-block px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md text-[10px] font-medium text-white shadow-sm">
-                      {item.sourceName || "Wire Feed"}
-                    </span>
-                  </div>
+                  {/* Target category chip at bottom left of image */}
+                  {selectedCategory && (
+                    <div className="absolute bottom-2 left-2">
+                      <span className="inline-block px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-[10px] font-semibold text-white shadow-sm">
+                        {selectedCategory.name}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Content Details */}
                 <div className="p-4 flex flex-col flex-1 justify-between space-y-3">
                   <div className="space-y-2">
-                    {/* Timestamp & Categories */}
+                    {/* Timestamp & Category */}
                     <div className="flex items-center justify-between text-[11px] text-muted-foreground gap-2">
                       <span className="flex items-center gap-1">
                         <Calendar className="h-3 w-3" />
                         {item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : "Recent"}
                       </span>
-                      {item.categories && item.categories.length > 0 && (
-                        <span className="truncate max-w-[120px] text-right font-medium text-foreground/80">
-                          {item.categories[0]}
-                        </span>
+                      {selectedCategory && (
+                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-medium border-primary/30 text-primary bg-primary/5">
+                          {selectedCategory.name}
+                        </Badge>
                       )}
                     </div>
 
@@ -711,7 +741,7 @@ export default function RssImportPage() {
                           ) : (
                             <Download className="h-3 w-3" />
                           )}
-                          Import
+                          Import to {selectedCategory?.name || "CMS"}
                         </Button>
                       )}
                     </div>
@@ -730,9 +760,11 @@ export default function RssImportPage() {
             <>
               <DialogHeader>
                 <div className="flex items-center gap-2 mb-1">
-                  <Badge variant="outline" className="text-xs">
-                    {previewItem.sourceName || "Wire Feed"}
-                  </Badge>
+                  {selectedCategory && (
+                    <Badge variant="outline" className="text-xs border-primary/30 text-primary bg-primary/5">
+                      {selectedCategory.name}
+                    </Badge>
+                  )}
                   {previewItem.publishedAt && (
                     <span className="text-xs text-muted-foreground">
                       {new Date(previewItem.publishedAt).toLocaleString()}
@@ -748,15 +780,15 @@ export default function RssImportPage() {
                   {previewItem.title}
                 </DialogTitle>
                 <DialogDescription asChild>
-                  <div className="text-xs text-muted-foreground flex items-center gap-2 pt-1">
-                    <span>Source:</span>
+                  <div className="text-xs text-muted-foreground flex items-center justify-between pt-1">
+                    <span>Category: <strong className="text-foreground">{selectedCategory?.name || "News"}</strong></span>
                     <a
                       href={previewItem.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-primary hover:underline inline-flex items-center gap-1 truncate max-w-sm"
+                      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[11px]"
                     >
-                      {previewItem.link} <ExternalLink className="h-3 w-3" />
+                      Original Wire Story <ExternalLink className="h-3 w-3" />
                     </a>
                   </div>
                 </DialogDescription>
@@ -807,7 +839,10 @@ export default function RssImportPage() {
                   {previewItem.content ? (
                     <div
                       dangerouslySetInnerHTML={{
-                        __html: previewItem.content,
+                        __html: previewItem.content
+                          .replace(/<p[^>]*class=["']rss-source-credit["'][^>]*>[\s\S]*?<\/p>/gi, "")
+                          .replace(/<p[^>]*>\s*<em>\s*Source:[\s\S]*?<\/em>\s*<\/p>/gi, "")
+                          .replace(/<p[^>]*>\s*Source:\s*<a[\s\S]*?<\/p>/gi, ""),
                       }}
                       className="prose prose-sm dark:prose-invert max-w-none"
                     />
@@ -838,7 +873,7 @@ export default function RssImportPage() {
                       ) : (
                         <Download className="h-4 w-4" />
                       )}
-                      Import as {importStatus === "PUBLISHED" ? "Published" : "Draft"}
+                      Import to {selectedCategory?.name || "Category"}
                     </Button>
                   ) : (
                     <Button asChild>
