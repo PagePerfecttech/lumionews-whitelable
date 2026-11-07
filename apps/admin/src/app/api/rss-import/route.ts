@@ -118,6 +118,15 @@ export const RSS_PRESETS = [
  */
 export async function GET(req: NextRequest) {
   try {
+    const session = await auth();
+    const role = (session?.user as any)?.role;
+    if (!role || !["ADMIN", "EDITOR", "SUB_EDITOR"].includes(role)) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized: Administrator or Editor session required." },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(req.url);
     const feedUrl = searchParams.get("url")?.trim();
 
@@ -206,17 +215,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
-    let authorId = session?.user?.id;
+    const role = (session?.user as any)?.role;
+    const authorId = session?.user?.id;
 
-    if (!authorId) {
-      const defaultAdmin = await prisma.user.findFirst({
-        where: { role: { in: ["ADMIN", "EDITOR"] } },
-        select: { id: true },
-      });
-      authorId = defaultAdmin?.id;
-    }
-
-    if (!authorId) {
+    if (!authorId || !role || !["ADMIN", "EDITOR", "SUB_EDITOR"].includes(role)) {
       return NextResponse.json(
         { error: "Unauthorized. An authenticated editor or admin account is required." },
         { status: 401 }

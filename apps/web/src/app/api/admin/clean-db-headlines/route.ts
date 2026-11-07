@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { cleanHeadline } from "@/lib/slug";
+import { requireAuth, isAuthError } from "@/lib/api-utils";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const session = await requireAuth(["ADMIN"]);
+  if (isAuthError(session)) return session;
+
   try {
     // Find all published articles
     const articles = await prisma.content.findMany({

@@ -63,7 +63,7 @@ export async function importOneArticle(
   adminId: string,
   forceReimport: boolean,
 ): Promise<boolean> {
-  const cleanTitle = cleanHeadline(article.title);
+  const cleanTitle = cleanHeadline(article.title || "");
   const content = article.content || article.description || cleanTitle || "";
   if (!cleanTitle || content.length < 20) return false;
 
@@ -117,7 +117,7 @@ export async function importOneArticle(
   }
   let hostedImage = heroImg?.url || null;
   if (!hostedImage) {
-    const siteConfig = await prisma.setting.findUnique({ where: { key: "logo_url" } }).catch(() => null);
+    const siteConfig = await prisma.siteConfig.findUnique({ where: { key: "logo_url" } }).catch(() => null);
     hostedImage = siteConfig?.value || null;
   }
 

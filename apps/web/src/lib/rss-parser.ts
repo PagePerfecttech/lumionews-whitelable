@@ -107,9 +107,64 @@ function normalizeDate(raw?: string | number): string {
 }
 
 /**
+ * SSRF Guard: Validates that an outbound target URL is a safe public HTTP/HTTPS endpoint,
+ * blocking internal IP ranges, cloud metadata services, and local loopbacks.
+ */
+export function assertSafeUrl(urlString: string): void {
+  if (!urlString || typeof urlString !== "string") {
+    throw new Error("Invalid URL target");
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(urlString);
+  } catch {
+    throw new Error("Malformed URL target");
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Only HTTP and HTTPS protocols are permitted");
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+
+  // Block localhost, link-local, loopback, and metadata
+  if (
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "0.0.0.0" ||
+    hostname === "::1" ||
+    hostname === "169.254.169.254" || // AWS / Azure / GCP IMDS
+    hostname === "metadata.google.internal" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal")
+  ) {
+    throw new Error("Access to internal, loopback, or cloud metadata endpoints is prohibited");
+  }
+
+  // Block private RFC 1918 IPv4 ranges
+  const ipv4Regex = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+  const match = hostname.match(ipv4Regex);
+  if (match) {
+    const [, o1, o2] = match.map(Number);
+    if (
+      o1 === 10 || // 10.0.0.0/8
+      o1 === 127 || // 127.0.0.0/8
+      (o1 === 172 && o2 >= 16 && o2 <= 31) || // 172.16.0.0/12
+      (o1 === 192 && o2 === 168) || // 192.168.0.0/16
+      (o1 === 169 && o2 === 254) || // 169.254.0.0/16
+      o1 === 0 // 0.0.0.0/8
+    ) {
+      throw new Error("Access to private network address ranges is prohibited");
+    }
+  }
+}
+
+/**
  * Fetch and parse any RSS 2.0, Atom, or Media RSS feed into structured items.
  */
 export async function parseRssFeed(feedUrl: string): Promise<ParsedRssFeed> {
+  assertSafeUrl(feedUrl);
   const res = await fetch(feedUrl, {
     headers: {
       "User-Agent":
@@ -300,6 +355,7 @@ export async function parseRssFeed(feedUrl: string): Promise<ParsedRssFeed> {
 export async function extractArticleFromWeb(url: string): Promise<{ text: string; image?: string } | null> {
   if (!url || !url.startsWith("http")) return null;
   try {
+    assertSafeUrl(url);
     const res = await fetch(url, {
       headers: {
         "User-Agent":

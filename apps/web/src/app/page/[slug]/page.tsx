@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@rayalaseema/db";
 import { expandDynamicBlocks } from "@/lib/visual-dynamic-blocks";
+import { sanitizeArticleHtml } from "@/lib/sanitize";
 
 export const revalidate = 60;
 
@@ -36,7 +37,7 @@ export default async function VisualPageRender({ params }: { params: Promise<{ s
           Style-Manager edits override the defaults. */}
       {dynamicCss ? <style dangerouslySetInnerHTML={{ __html: dynamicCss }} /> : null}
       {page.css ? <style dangerouslySetInnerHTML={{ __html: page.css }} /> : null}
-      <div dangerouslySetInnerHTML={{ __html: html }} />
+      <div dangerouslySetInnerHTML={{ __html: sanitizeArticleHtml(html) }} />
     </>
   );
 }

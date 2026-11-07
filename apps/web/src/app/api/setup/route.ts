@@ -76,6 +76,20 @@ export async function GET(req: NextRequest) {
       } catch {}
     }
 
+    // Security Hardening: Once setup is completed, redact internal database hostnames,
+    // bucket names, and environment variable details from unauthenticated inspection.
+    if (status.setupComplete || status.hasAdmin) {
+      return NextResponse.json({
+        success: true,
+        status: {
+          setupComplete: true,
+          hasAdmin: true,
+          databaseConnected: true,
+        },
+        branding,
+      });
+    }
+
     return NextResponse.json({ success: true, status: enhancedStatus, branding });
   } catch (error: any) {
     return NextResponse.json(
@@ -135,9 +149,21 @@ const completeSetupSchema = z.object({
  */
 export async function POST(req: NextRequest) {
   try {
+    // 0. Global Lock: reject all setup actions and uploads if an admin account already exists
+    const currentStatus = await getSetupStatus();
+    if (currentStatus.hasAdmin) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Setup is permanently locked. An administrator account already exists.",
+        },
+        { status: 403 }
+      );
+    }
+
     const contentType = req.headers.get("content-type") || "";
 
-    // 1. Direct Logo File Upload Handler
+    // 1. Direct Logo File Upload Handler (First-time setup only)
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
       const file = formData.get("file") as File | null;
@@ -149,6 +175,16 @@ export async function POST(req: NextRequest) {
       const buffer = Buffer.from(bytes);
       const ext = file.name.split(".").pop()?.toLowerCase() || "png";
       const mime = file.type || "image/png";
+
+      // File extension and MIME validation
+      const allowedMimes = ["image/png", "image/jpeg", "image/webp", "image/avif"];
+      const allowedExts = ["png", "jpg", "jpeg", "webp", "avif"];
+      if (!allowedMimes.includes(mime) || !allowedExts.includes(ext)) {
+        return NextResponse.json(
+          { success: false, error: "Only image files (PNG, JPEG, WebP, AVIF) are allowed." },
+          { status: 400 }
+        );
+      }
 
       if (buffer.length > 5 * 1024 * 1024) {
         return NextResponse.json({ success: false, error: "File exceeds 5MB limit." }, { status: 400 });
@@ -177,17 +213,6 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const action = body?.action;
     const dbUrl = body?.databaseUrl?.trim() || undefined;
-
-    const currentStatus = await getSetupStatus(dbUrl);
-    if (currentStatus.hasAdmin) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Setup is permanently locked. An administrator account already exists.",
-        },
-        { status: 403 }
-      );
-    }
 
     if (action === "test-connection") {
       const testUrl = dbUrl;
