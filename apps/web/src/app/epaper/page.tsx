@@ -9,20 +9,26 @@ import { EpaperSearchInline } from "@/components/epaper-search-inline";
 import { EpaperDatePicker } from "@/components/epaper-date-picker";
 import { getSiteConfig } from "@/lib/db-queries";
 
+export const dynamic = "force-dynamic";
+
 // Share card shows the CURRENT front page, not a generic logo tile - a
 // WhatsApp/Facebook share of /epaper sells today's actual paper. Falls back
 // to the site-wide OG image (resolved via metadataBase) when nothing is
 // published yet.
 export async function generateMetadata(): Promise<Metadata> {
-  const latest = await prisma.epaperEdition.findFirst({
-    where: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
-    orderBy: { date: "desc" },
-    select: { pages: { where: { pageNumber: 1 }, select: { imageUrl: true }, take: 1 } },
-  }).catch(() => null);
+  const [latest, config] = await Promise.all([
+    prisma.epaperEdition.findFirst({
+      where: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
+      orderBy: { date: "desc" },
+      select: { pages: { where: { pageNumber: 1 }, select: { imageUrl: true }, take: 1 } },
+    }).catch(() => null),
+    getSiteConfig().catch(() => ({} as Record<string, string>)),
+  ]);
   const front = latest?.pages[0]?.imageUrl;
+  const brandTitle = config.site_title || "LumiNews";
   return {
     title: "ఈ-పేపర్",
-    description: "రాయలసీమ న్యూస్ ఈ-పేపర్ - ప్రధాన + జిల్లా ఎడిషన్లు.",
+    description: `${brandTitle} ఈ-పేపర్ - ప్రధాన + జిల్లా ఎడిషన్లు.`,
     ...(front ? { openGraph: { images: [front] }, twitter: { card: "summary_large_image", images: [front] } } : {}),
   };
 }
@@ -35,9 +41,10 @@ const EDITION_NAMES: Record<string, string> = {
 };
 
 function teluguDate(d: Date): string {
-  const months = ["జనవరి","ఫిబ్రవరి","మార్చి","ఏప్రిల్","మే","జూన్","జులై","ఆగస్టు","సెప్టెంబర్","అక్టోబర్","నవంబర్","డిసెంబర్"];
-  const days = ["ఆదివారం","సోమవారం","మంగళవారం","బుధవారం","గురువారం","శుక్రవారం","శనివారం"];
-  return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${days[d.getUTCDay()]}`;
+  if (!d || isNaN(d.getTime())) d = new Date();
+  const months = ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జులై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"];
+  const days = ["ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం"];
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()] || ""} ${d.getUTCFullYear()}, ${days[d.getUTCDay()] || ""}`;
 }
 
 
@@ -46,22 +53,30 @@ export default async function EpaperPage({
 }: {
   searchParams: Promise<{ date?: string; edition?: string }>;
 }) {
-  const { date, edition } = await searchParams;
-  const config = await getSiteConfig();
+  const { date, edition } = await searchParams.catch(() => ({} as { date?: string; edition?: string }));
+  const config = await getSiteConfig().catch(() => ({}));
   const editionKey = edition || "main";
 
   // On the epaper.* subdomain the /epaper subtree is served at the root, so
   // emit root-relative links instead of "/epaper..." to keep URLs clean.
-  const host = ((await headers()).get("host") || "").toLowerCase();
+  let host = "";
+  try {
+    host = ((await headers()).get("host") || "").toLowerCase();
+  } catch { }
   const onSub = host.startsWith("epaper.");
 
   // Ready editions, newest first. Explicitly exclude KILLED workflow state.
-  const editions = await prisma.epaperEdition.findMany({
-    where: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
-    orderBy: { date: "desc" },
-    select: { id: true, date: true, edition: true },
-    take: 200,
-  });
+  let editions: Array<{ id: string; date: Date; edition: string }> = [];
+  try {
+    editions = await prisma.epaperEdition.findMany({
+      where: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
+      orderBy: { date: "desc" },
+      select: { id: true, date: true, edition: true },
+      take: 200,
+    });
+  } catch (dbErr) {
+    console.error("[epaper] Failed to fetch editions:", dbErr);
+  }
 
   const dates = [...new Set(editions.map((e) => e.date.toISOString().slice(0, 10)))];
   const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -69,25 +84,45 @@ export default async function EpaperPage({
   // is often not rendered yet, which would leave the reader on an empty date.
   const selDate = (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) ? date : (dates[0] ?? todayStr);
 
-  const selected = selDate
-    ? await prisma.epaperEdition.findFirst({
+  let selected: any = null;
+  if (selDate) {
+    try {
+      selected = await prisma.epaperEdition.findFirst({
         where: {
-          date: new Date(selDate),
+          date: new Date(`${selDate}T00:00:00.000Z`),
           edition: editionKey,
           status: "ready",
           active: true,
           NOT: { workflowState: "KILLED" },
         },
         include: { pages: { orderBy: { pageNumber: "asc" } } },
-      })
-    : null;
+      });
+      // Fallback: if exact UTC midnight wasn't found, try finding by date range
+      if (!selected) {
+        const start = new Date(`${selDate}T00:00:00.000Z`);
+        const end = new Date(start.getTime() + 86400000);
+        selected = await prisma.epaperEdition.findFirst({
+          where: {
+            date: { gte: start, lt: end },
+            edition: editionKey,
+            status: "ready",
+            active: true,
+            NOT: { workflowState: "KILLED" },
+          },
+          include: { pages: { orderBy: { pageNumber: "asc" } } },
+        });
+      }
+    } catch (selErr) {
+      console.error("[epaper] Failed to load selected edition:", selErr);
+    }
+  }
 
   // District editions available for the selected date (excluding "main")
   const districtEditions = selDate
     ? editions
-        .filter((e) => e.date.toISOString().slice(0, 10) === selDate)
-        .map((e) => e.edition)
-        .filter((ek) => ek !== "main")
+      .filter((e) => e.date.toISOString().slice(0, 10) === selDate)
+      .map((e) => e.edition)
+      .filter((ek) => ek !== "main")
     : [];
 
   const hasViewer = !!(selected && selected.pages.length > 0);

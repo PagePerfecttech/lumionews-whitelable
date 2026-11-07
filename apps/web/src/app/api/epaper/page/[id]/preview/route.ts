@@ -14,7 +14,12 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   try {
     const { id } = await params;
     const page = await prisma.epaperPage.findUnique({ where: { id }, select: { id: true } });
-    if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+    if (!page) {
+      return new NextResponse(
+        `<!DOCTYPE html><html><body style="font-family:sans-serif;padding:30px;text-align:center;color:#666;"><h3>Page not found</h3></body></html>`,
+        { status: 404, headers: { "Content-Type": "text/html; charset=utf-8" } }
+      );
+    }
 
     let html = await renderEpaperPageById(id);
     const url = new URL(_.url);
@@ -35,7 +40,15 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
         "Cache-Control": "no-store",
       },
     });
-  } catch (e) {
-    return apiError(e);
+  } catch (e: any) {
+    console.error("[epaper-preview-error]", e);
+    const errorHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>body{font-family:system-ui,sans-serif;padding:30px;background:#f9fafb;display:flex;align-items:center;justify-content:center;min-height:80vh}.card{background:#fff;border:1px solid #fee2e2;border-radius:12px;padding:24px;max-width:440px;text-align:center;box-shadow:0 4px 12px rgba(0,0,0,0.05)}h3{color:#dc2626;margin:0 0 10px;font-size:16px}p{color:#4b5563;font-size:13px;line-height:1.5;margin:0}</style></head><body><div class="card"><h3>Preview Rendering Notice</h3><p>${e?.message || "Generating preview layout..."}</p></div></body></html>`;
+    return new NextResponse(errorHtml, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
   }
 }

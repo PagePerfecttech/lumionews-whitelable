@@ -52,8 +52,8 @@ export function LiveTVTrigger({
         onClick={handleClick}
         className={`masthead-tile masthead-tile-live cursor-pointer ${className}`}
         style={{
-          background: "#fef2f2",
-          borderColor: "#fca5a5",
+          background: "#fff5f5",
+          borderColor: "#fecaca",
           color: "#dc2626",
           display: "flex",
           flexDirection: "column",
@@ -61,23 +61,25 @@ export function LiveTVTrigger({
           justifyContent: "center",
           gap: "2px",
           width: "74px",
-          padding: "4px 10px",
+          minHeight: "44px",
+          padding: "4px 8px",
           borderRadius: "6px",
-          border: "1px solid #fca5a5",
+          border: "1px solid #fecaca",
+          visibility: "visible",
+          opacity: 1,
         }}
         aria-label="ప్రత్యక్ష ప్రసారం (Watch Live TV)"
         title="ప్రత్యక్ష ప్రసారం (Watch Live TV)"
       >
-        <div className="relative flex items-center justify-center" style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <span className="absolute -top-1 -right-1 flex h-2 w-2" style={{ position: "absolute", top: "-3px", right: "-4px", display: "flex", width: 8, height: 8 }}>
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
+        <div className="relative flex items-center justify-center" style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", width: "20px", height: "20px" }}>
+          <span style={{ position: "absolute", top: "-2px", right: "-3px", display: "flex", width: 8, height: 8 }}>
+            <span className="animate-ping" style={{ position: "absolute", display: "inline-flex", height: "100%", width: "100%", borderRadius: "9999px", background: "#f87171", opacity: 0.75 }}></span>
+            <span style={{ position: "relative", display: "inline-flex", borderRadius: "9999px", height: 8, width: 8, background: "#dc2626" }}></span>
           </span>
           <svg
-            className="size-5 text-red-600"
             style={{ width: "20px", height: "20px", color: "#dc2626" }}
             fill="none"
-            stroke="currentColor"
+            stroke="#dc2626"
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -99,6 +101,9 @@ export function LiveTVTrigger({
             fontWeight: 700,
             letterSpacing: "0.02em",
             lineHeight: 1.2,
+            display: "block",
+            visibility: "visible",
+            opacity: 1,
           }}
         >
           Live

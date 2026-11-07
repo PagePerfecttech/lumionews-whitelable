@@ -150,6 +150,7 @@ export default function SetupWizardPage() {
   const [telegramUrl, setTelegramUrl] = useState<string>("");
 
   // Step 6: APIs & Integrations
+  const [geminiApiKey, setGeminiApiKey] = useState<string>("");
   const [googleAdSenseId, setGoogleAdSenseId] = useState<string>("");
   const [adsenseEnabled, setAdsenseEnabled] = useState<boolean>(false);
   const [onesignalAppId, setOnesignalAppId] = useState<string>("");
@@ -433,6 +434,7 @@ export default function SetupWizardPage() {
             instagramUrl: instagramUrl.trim() || undefined,
             whatsappNumber: whatsappNumber.trim() || undefined,
             telegramUrl: telegramUrl.trim() || undefined,
+            geminiApiKey: geminiApiKey.trim() || undefined,
             googleAdSenseId: googleAdSenseId.trim() || undefined,
             adsenseEnabled,
             onesignalAppId: onesignalAppId.trim() || undefined,
@@ -1438,6 +1440,28 @@ export default function SetupWizardPage() {
               </CardHeader>
 
               <CardContent className="space-y-4 pt-5">
+                {/* Google Gemini AI API Key */}
+                <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="geminiApiKey" className="text-slate-200 font-semibold text-xs flex items-center gap-2">
+                      <Sparkles className="size-4 text-emerald-400" />
+                      Google Gemini AI API Key
+                    </Label>
+                    <span className="text-[11px] text-emerald-400 font-medium">Recommended for AI Headlines & Summaries</span>
+                  </div>
+                  <Input
+                    id="geminiApiKey"
+                    type="password"
+                    value={geminiApiKey}
+                    onChange={(e) => setGeminiApiKey(e.target.value)}
+                    placeholder="AIzaSy... (From Google AI Studio)"
+                    className="bg-slate-900 border-slate-800 text-white font-mono text-xs"
+                  />
+                  <p className="text-[11px] text-slate-400">
+                    Powers automatic article translation, Telugu broadcast-quality headline rewriting, and automated summaries. Get free at aistudio.google.com.
+                  </p>
+                </div>
+
                 {/* Google AdSense Section */}
                 <div className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3">
                   <div className="flex items-center justify-between">

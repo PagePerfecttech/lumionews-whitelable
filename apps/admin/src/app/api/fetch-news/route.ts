@@ -521,8 +521,9 @@ export async function POST(req: NextRequest) {
       ? `<p style="background:#fef3c7;padding:8px;border-left:3px solid #f59e0b;"><strong>Editor's Note:</strong> ${edNote}</p>\n`
       : "";
 
+    const cleanDesc = cleanHeadline(description || "");
     if (!effectiveStory) {
-      const descText = (description || "").replace(/<[^>]+>/g, " ").trim();
+      const descText = cleanDesc.replace(/<[^>]+>/g, " ").trim();
       if (descText.length > 20) {
         effectiveStory = `<p>${descText}</p>\n<p>${cleanTitle} కు సంబంధించిన పూర్తి వివరాలు త్వరలోనే వెల్లడి కానున్నాయి. తాజా అప్‌డేట్‌ల కోసం చూస్తూనే ఉండండి.</p>`;
       } else {
@@ -537,7 +538,7 @@ export async function POST(req: NextRequest) {
         type: "ARTICLE",
         title: cleanTitle,
         slug,
-        summary: description?.substring(0, 200) || cleanTitle,
+        summary: cleanDesc?.substring(0, 200) || cleanTitle,
         body: bodyContent,
         featuredImage: hostedImage,
         sourceUrl: sourceUrl || null,

@@ -39,15 +39,24 @@ function toIso(d: Date): string {
   ].join("-");
 }
 
-/** Telugu formatted date label from a local Date */
-function teluguDateLocal(d: Date): string {
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${DAYS[d.getDay()]}`;
+/** Parse "YYYY-MM-DD" as a LOCAL Date (no UTC shift) */
+function parseLocalDate(iso: string | null | undefined): Date {
+  if (!iso || typeof iso !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    return new Date();
+  }
+  const parts = iso.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) {
+    return new Date();
+  }
+  return new Date(parts[0], parts[1] - 1, parts[2]);
 }
 
-/** Parse "YYYY-MM-DD" as a LOCAL Date (no UTC shift) */
-function parseLocalDate(iso: string): Date {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
+/** Telugu formatted date label from a local Date */
+function teluguDateLocal(d: Date): string {
+  if (!d || isNaN(d.getTime())) d = new Date();
+  const m = MONTHS[d.getMonth()] || "";
+  const day = DAYS[d.getDay()] || "";
+  return `${d.getDate()} ${m} ${d.getFullYear()}, ${day}`;
 }
 
 interface Props {

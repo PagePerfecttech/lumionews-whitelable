@@ -8,6 +8,9 @@ import { buildContinuations } from "@/lib/epaper/continuation";
 import { createSnapshot } from "@/lib/epaper/snapshots";
 import { computeVolumeIssue } from "@/lib/epaper/numbering";
 
+export const maxDuration = 300;
+export const dynamic = "force-dynamic";
+
 // POST /api/epaper/generate-edition
 // Body: { date: "YYYY-MM-DD" }
 //
@@ -37,7 +40,7 @@ export async function POST(req: NextRequest) {
     if (block) return block;
   }
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const dateStr = (body?.date as string) || new Date().toISOString().slice(0, 10);
     const date = new Date(`${dateStr}T00:00:00.000Z`);
     if (isNaN(date.getTime())) {
@@ -124,7 +127,7 @@ export async function POST(req: NextRequest) {
       const t = templates[i];
       let rawLayout = t.layout;
       if (typeof rawLayout === "string") {
-        try { rawLayout = JSON.parse(rawLayout); } catch {}
+        try { rawLayout = JSON.parse(rawLayout); } catch { }
       }
       const rawBlocks = (rawLayout as any)?.blocks;
       const blocks: BlockSlot[] = Array.isArray(rawBlocks) ? rawBlocks : [];
@@ -185,7 +188,7 @@ export async function POST(req: NextRequest) {
     for (const p of pagesForTopUp) {
       let rawLayout = p.layout;
       if (typeof rawLayout === "string") {
-        try { rawLayout = JSON.parse(rawLayout); } catch {}
+        try { rawLayout = JSON.parse(rawLayout); } catch { }
       }
       const blocks: BlockSlot[] = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
       if (!blocks.some((b) => STORY.has(b.type) && !b.articleId && !b.locked)) continue;
@@ -224,7 +227,7 @@ export async function POST(req: NextRequest) {
       .filter((p) => {
         let rawLayout = p.layout;
         if (typeof rawLayout === "string") {
-          try { rawLayout = JSON.parse(rawLayout); } catch {}
+          try { rawLayout = JSON.parse(rawLayout); } catch { }
         }
         const blocks: BlockSlot[] = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
         return blocks.some((b) => STORY.has(b.type) && !b.articleId && !b.locked);

@@ -426,9 +426,8 @@ function masthead(b: Block, opts: { dateLabel: string; totalPages: number; meta?
   const iss = meta.issueNumber ?? 1;
   const priceRupees = Math.floor((meta.priceInPaise ?? 400) / 100);
   const pricePaise = ((meta.priceInPaise ?? 400) % 100).toString().padStart(2, "0");
-  // New horizontal wordmark (map + RSN + మన గళం మన కలం). logo.png is the
-  // retired pre-2026-08 mark - never fall back to it.
-  const logoSrc = meta.logoUrl || `${SITE_URL}/logo-horizontal-red.webp`;
+  // New horizontal wordmark. Falls back to /logo.png
+  const logoSrc = meta.logoUrl || `${SITE_URL}/logo.png`;
   const leftAd = meta.sideAdLeft;
   const rightAd = meta.sideAdRight;
 
@@ -442,38 +441,39 @@ function masthead(b: Block, opts: { dateLabel: string; totalPages: number; meta?
     ? `<a href="${esc(rightAd.href || "#")}" class="mast-adslot"><img src="${esc(rightAd.imageUrl)}" alt="Sponsor"/></a>`
     : `<div class="mast-adslot empty">${emptyAdContent}</div>`;
 
+  const siteDomain = SITE_URL.replace(/^https?:\/\//, "");
+
   return `<div class="masthead" style="${blockStyle(b)}">
     <div class="mast-row">
       ${leftSlot}
       <div class="mast-center">
-        <img class="mast-logo-img" src="${esc(logoSrc)}" alt="రాయలసీమ న్యూస్"
-          onerror="this.outerHTML='<div class=\\'mast-logo\\'>రాయలసీమ న్యూస్</div>'"/>
-        <div class="mast-tag">THE VOICE OF RAYALASEEMA - Largest circulated Rayalaseema daily</div>
+        <img class="mast-logo-img" src="${esc(logoSrc)}" alt="ఈ-పేపర్"
+          onerror="this.outerHTML='<div class=\\'mast-logo\\'>ఈ-పేపర్</div>'"/>
+        <div class="mast-tag">దినపత్రిక - తాజా వార్తలు మరియు విశ్లేషణలు</div>
       </div>
       ${rightSlot}
     </div>
     <div class="mast-bib">
-      <span class="mast-bib-left">కర్నూలు · ${esc(opts.dateLabel)}${day ? ` · ${esc(day)}` : ""} · సంపుటి ${vol} · సంచిక ${iss}</span>
-      <span class="mast-bib-right">రూ. ${priceRupees}-${pricePaise} · పేజీలు ${opts.totalPages} · www.rayalaseemanews.com</span>
+      <span class="mast-bib-left">${esc(opts.dateLabel)}${day ? ` · ${esc(day)}` : ""} · సంపుటి ${vol} · సంచిక ${iss}</span>
+      <span class="mast-bib-right">రూ. ${priceRupees}-${pricePaise} · పేజీలు ${opts.totalPages} · ${esc(siteDomain)}</span>
     </div>
-    <div class="mast-cities">హైదరాబాద్ · కర్నూలు · నంద్యాల · అనంతపురం · శ్రీసత్యసాయి · వైఎస్సార్ కడప · అన్నమయ్య · తిరుపతి · చిత్తూర్</div>
+    <div class="mast-cities">ప్రధాన ఎడిషన్ · జిల్లా ఎడిషన్లు · నిరంతర వార్తా సమాచారం</div>
   </div>`;
 }
 
 
 function sectionBand(b: Block, label: string, opts: { dateLabel: string; pageNumber: number; day?: string }): string {
-  // Inner-page header (Andhra-Prabha style): page number + section/city on the
-  // left, the masthead logo CENTERED, date on the right - white band, rule
-  // below. 3-column grid so the logo stays optically centered on the page.
-  const logoSrc = `${SITE_URL}/logo-horizontal-red.webp`;
+  // Inner-page header: page number + section/city on the
+  // left, the masthead logo CENTERED, date on the right.
+  const logoSrc = `${SITE_URL}/logo.png`;
   return `<div class="secbar" style="${blockStyle(b)}">
     <div class="secbar-left">
       <span class="secbar-pageno">${opts.pageNumber}</span>
       <span class="secbar-place">${esc(label)}</span>
     </div>
     <div class="secbar-center">
-      <img class="secbar-logo" src="${esc(logoSrc)}" alt="రాయలసీమ న్యూస్"
-        onerror="this.outerHTML='<span class=\\'secbar-logo-txt\\'>రాయలసీమ న్యూస్</span>'"/>
+      <img class="secbar-logo" src="${esc(logoSrc)}" alt="ఈ-పేపర్"
+        onerror="this.outerHTML='<span class=\\'secbar-logo-txt\\'>ఈ-పేపర్</span>'"/>
     </div>
     <span class="secbar-right">${opts.day ? `<b class="secbar-day">${esc(opts.day)}</b> · ` : ""}${esc(opts.dateLabel)}</span>
   </div>`;
@@ -1767,7 +1767,7 @@ export async function renderEpaperPageById(pageId: string, opts?: { withMargin?:
   let mastheadLeft: { imageUrl: string; href?: string | null } | undefined;
   let mastheadRight: { imageUrl: string; href?: string | null } | undefined;
   try {
-    const editionAds = ((page.edition as any).mastheadAds as Record<string, string> | null) || {};
+    const editionAds = (((page.edition as any)?.mastheadAds as Record<string, string> | null) || {});
     const explicitIds = Array.from(new Set([editionAds["ad-left"], editionAds["ad-right"]].filter((x): x is string => !!x)));
     const explicitMap = new Map<string, { imageUrl: string; href: string | null }>();
     if (explicitIds.length > 0) {
@@ -1852,20 +1852,23 @@ export async function renderEpaperPageById(pageId: string, opts?: { withMargin?:
     blocks: [...masterBlocks, ...pageBlocksOut],
   };
 
+  const editionDate = page.edition?.date ? new Date(page.edition.date) : new Date();
+  const validDate = isNaN(editionDate.getTime()) ? new Date() : editionDate;
+
   return renderLayoutToHtml({
     pageNumber: page.pageNumber,
     totalPages: pageCount,
     label: page.label,
     templateSlug: page.templateSlug,
-    dateLabel: page.edition.date.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" }),
+    dateLabel: validDate.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" }),
     layout: mergedLayout as { blocks: Block[] },
     ads: adsByBlockId,
     mastheadInfo: {
-      dayLabel: days[page.edition.date.getUTCDay()],
-      volumeNumber: (page.edition as any).volumeNumber ?? undefined,
-      issueNumber: (page.edition as any).issueNumber ?? undefined,
-      priceInPaise: (page.edition as any).priceInPaise ?? undefined,
-      logoUrl: `${SITE_URL}/logo-horizontal-red.webp`,
+      dayLabel: days[validDate.getUTCDay()] || days[0],
+      volumeNumber: (page.edition as any)?.volumeNumber ?? undefined,
+      issueNumber: (page.edition as any)?.issueNumber ?? undefined,
+      priceInPaise: (page.edition as any)?.priceInPaise ?? undefined,
+      logoUrl: `${SITE_URL}/logo.png`,
       sideAdLeft: mastheadLeft,
       sideAdRight: mastheadRight,
     },

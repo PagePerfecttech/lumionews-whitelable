@@ -45,6 +45,7 @@ export interface SetupParams {
   telegramUrl?: string;
 
   // APIs & Integrations
+  geminiApiKey?: string;
   googleAdSenseId?: string;
   adsenseEnabled?: boolean | string;
   onesignalAppId?: string;
@@ -450,6 +451,7 @@ export async function completeSetup(params: SetupParams, explicitDbUrl?: string)
       { key: "instagram_url", value: params.instagramUrl?.trim() || "", description: "Instagram profile URL" },
       { key: "whatsapp_number", value: params.whatsappNumber?.trim() || params.phone?.trim() || "", description: "WhatsApp number / link" },
       { key: "telegram_url", value: params.telegramUrl?.trim() || "", description: "Telegram channel URL" },
+      { key: "gemini_api_key", value: params.geminiApiKey?.trim() || "", description: "Google Gemini AI API Key" },
       { key: "google_adsense_id", value: params.googleAdSenseId?.trim() || "", description: "Google AdSense Publisher ID" },
       { key: "adsense_enabled", value: params.adsenseEnabled === true || params.adsenseEnabled === "true" ? "true" : "false", description: "AdSense script enabled" },
       { key: "onesignal_app_id", value: params.onesignalAppId?.trim() || "", description: "OneSignal App ID" },

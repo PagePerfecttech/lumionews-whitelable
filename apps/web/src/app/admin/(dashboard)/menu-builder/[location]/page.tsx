@@ -37,42 +37,56 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
   const location = parseLocation(slug);
   if (!location) notFound();
 
-  // Upsert-on-load so the editor never sees a 404 for an unseeded location.
-  // Empty items array is a valid published menu (renders nothing); the seed
-  // script can backfill richer defaults later.
-  const menu = await prisma.menu.upsert({
-    where: { location },
-    create: {
-      location,
-      name: LOCATION_LABELS[slug] || slug,
-      items: [],
-      isPublished: false,
-    },
-    update: {},
-    include: {
-      _count: { select: { versions: true } },
-    },
-  });
+  let menu: any;
+  let rawCategories: any[] = [];
+  let recentContent: any[] = [];
+  let rawDistricts: any[] = [];
 
-  // Categories + districts + recent Content for the per-item target pickers.
-  const [rawCategories, recentContent, rawDistricts] = await Promise.all([
-    prisma.category.findMany({
-      where: { active: true },
-      select: { slug: true, name: true, nameEn: true },
-      orderBy: { sortOrder: "asc" },
-    }),
-    prisma.content.findMany({
-      where: { status: "PUBLISHED" },
-      select: { id: true, type: true, title: true, slug: true },
-      orderBy: { publishedAt: "desc" },
-      take: 200,
-    }),
-    prisma.district.findMany({
-      where: { active: true },
-      select: { slug: true, name: true, nameEn: true },
-      orderBy: { name: "asc" },
-    }),
-  ]);
+  try {
+    menu = await prisma.menu.upsert({
+      where: { location },
+      create: {
+        location,
+        name: LOCATION_LABELS[slug] || slug,
+        items: [],
+        isPublished: false,
+      },
+      update: {},
+      include: {
+        _count: { select: { versions: true } },
+      },
+    });
+
+    [rawCategories, recentContent, rawDistricts] = await Promise.all([
+      prisma.category.findMany({
+        where: { active: true },
+        select: { slug: true, name: true, nameEn: true },
+        orderBy: { sortOrder: "asc" },
+      }).catch(() => []),
+      prisma.content.findMany({
+        where: { status: "PUBLISHED" },
+        select: { id: true, type: true, title: true, slug: true },
+        orderBy: { publishedAt: "desc" },
+        take: 200,
+      }).catch(() => []),
+      prisma.district.findMany({
+        where: { active: true },
+        select: { slug: true, name: true, nameEn: true },
+        orderBy: { name: "asc" },
+      }).catch(() => []),
+    ]);
+  } catch (err: any) {
+    console.error("[menu-builder] Error loading menu:", err);
+    return (
+      <div className="p-8 max-w-lg mx-auto mt-12 bg-white rounded-xl border border-red-200 shadow-sm text-center">
+        <h2 className="text-lg font-bold text-gray-900 mb-2">Menu Builder Temporarily Unavailable</h2>
+        <p className="text-sm text-gray-600 mb-4">{err?.message || "Failed to initialize menu."}</p>
+        <a href="/admin/menu-builder/header" className="inline-block px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700">
+          Retry Loading Menu
+        </a>
+      </div>
+    );
+  }
   const categories = rawCategories.map((c) => ({ slug: c.slug, name: c.name, nameEn: c.nameEn ?? c.name }));
   // Districts reuse the {slug,name,nameEn} picker shape. The District palette
   // picker fills an editable bare /<slug> internal link.
@@ -152,7 +166,7 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
         publishedItems={safePublishedItems}
         isPublished={menu.isPublished}
         hasUnpublishedDraft={menu.draftItems !== null && menu.draftItems !== undefined}
-        versionCount={menu._count.versions}
+        versionCount={menu._count?.versions ?? 0}
         categories={categories}
         districts={districts}
         recentContent={JSON.parse(JSON.stringify(recentContent))}
