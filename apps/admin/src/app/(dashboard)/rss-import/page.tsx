@@ -79,7 +79,7 @@ interface FeedPreset {
 interface CategoryOption {
   id: string;
   name: string;
-  nameTe?: string | null;
+  nameEn?: string | null;
   slug: string;
 }
 
@@ -468,7 +468,7 @@ export default function RssImportPage() {
               <optgroup label="Or Force All Stories to One Category">
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
-                    {cat.name} {cat.nameTe ? `(${cat.nameTe})` : `(${cat.slug})`}
+                    {cat.name} {cat.nameEn ? `(${cat.nameEn})` : `(${cat.slug})`}
                   </option>
                 ))}
               </optgroup>
@@ -725,7 +725,7 @@ export default function RssImportPage() {
                         >
                           {categories.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.name} {c.nameTe ? `(${c.nameTe})` : `(${c.slug})`}
+                              {c.name} {c.nameEn ? `(${c.nameEn})` : `(${c.slug})`}
                             </option>
                           ))}
                         </select>

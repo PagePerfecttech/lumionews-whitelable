@@ -71,7 +71,7 @@ export async function POST(req: Request) {
       const newCat = await prisma.category.create({
         data: {
           name: "వీడియోలు",
-          nameTe: "వీడియోలు",
+          nameEn: "Videos",
           slug: "videos",
         },
       });

@@ -154,7 +154,7 @@ export async function GET(req: NextRequest) {
     // Preload platform categories to map each story into its exact matching category
     const allCategories = await prisma.category.findMany({
       where: { active: true },
-      select: { id: true, name: true, slug: true, nameEn: true, nameTe: true },
+      select: { id: true, name: true, slug: true, nameEn: true },
       orderBy: { sortOrder: "asc" },
     });
 
@@ -240,7 +240,7 @@ export async function POST(req: NextRequest) {
     // Preload categories to map feed category tags or item categories to actual DB categories
     const allCategories = await prisma.category.findMany({
       where: { active: true },
-      select: { id: true, name: true, slug: true, nameEn: true, nameTe: true },
+      select: { id: true, name: true, slug: true, nameEn: true },
       orderBy: { sortOrder: "asc" },
     });
 

@@ -382,7 +382,6 @@ export interface CategoryLike {
   name: string;
   slug: string;
   nameEn?: string | null;
-  nameTe?: string | null;
 }
 
 interface CategoryMatchRule {
@@ -924,7 +923,6 @@ export function resolveCategoryForStory(
     bySlug.set(cat.slug.toLowerCase().trim(), cat);
     byName.set(cat.name.toLowerCase().trim(), cat);
     if (cat.nameEn) byName.set(cat.nameEn.toLowerCase().trim(), cat);
-    if (cat.nameTe) byName.set(cat.nameTe.toLowerCase().trim(), cat);
   }
 
   // Helper to match category rule slug or alias to available DB category
