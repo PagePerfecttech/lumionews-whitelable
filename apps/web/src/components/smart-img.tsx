@@ -86,8 +86,9 @@ export function SmartImg({ src, alt, fallbackSrc, width = 640, quality, classNam
 
   return (
     <img
+      key={stage}
       src={currentSrc}
-      srcSet={srcSet}
+      srcSet={stage === 0 ? srcSet : undefined}
       sizes={sizes}
       alt={alt}
       loading={loading}

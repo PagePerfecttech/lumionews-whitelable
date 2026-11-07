@@ -65,6 +65,10 @@ const nextConfig = {
     // carousel + district thumbs; news photos look identical at 60.
     qualities: [50, 55, 60, 65, 70, 75, 80, 85],
     remotePatterns: [
+      // Cloudflare R2 - current storage destination for uploads and rehosted RSS media
+      { protocol: "https", hostname: "pub-83f04174db98474b8ff4337b9eb3fe4f.r2.dev" },
+      { protocol: "https", hostname: "**.r2.dev" },
+      { protocol: "https", hostname: "**.cloudflarestorage.com" },
       // CDNs we've shipped with.
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
@@ -87,7 +91,37 @@ const nextConfig = {
       { protocol: "https", hostname: "**.akamaized.net" },
       { protocol: "https", hostname: "**.cloudfront.net" },
       { protocol: "https", hostname: "**.eenadu.net" },
+      { protocol: "https", hostname: "eenadu.net" },
       { protocol: "https", hostname: "**.sakshi.com" },
+      { protocol: "https", hostname: "sakshi.com" },
+      { protocol: "https", hostname: "**.tv9telugu.com" },
+      { protocol: "https", hostname: "tv9telugu.com" },
+      { protocol: "https", hostname: "**.oneindia.com" },
+      { protocol: "https", hostname: "telugu.oneindia.com" },
+      { protocol: "https", hostname: "**.thehindu.com" },
+      { protocol: "https", hostname: "thehindu.com" },
+      { protocol: "https", hostname: "**.abplive.com" },
+      { protocol: "https", hostname: "abplive.com" },
+      { protocol: "https", hostname: "**.ntvtelugu.com" },
+      { protocol: "https", hostname: "ntvtelugu.com" },
+      { protocol: "https", hostname: "**.andhrajyothy.com" },
+      { protocol: "https", hostname: "andhrajyothy.com" },
+      { protocol: "https", hostname: "**.vaartha.com" },
+      { protocol: "https", hostname: "vaartha.com" },
+      { protocol: "https", hostname: "**.prajasakti.com" },
+      { protocol: "https", hostname: "prajasakti.com" },
+      { protocol: "https", hostname: "**.suryaa.com" },
+      { protocol: "https", hostname: "suryaa.com" },
+      { protocol: "https", hostname: "**.telugupost.com" },
+      { protocol: "https", hostname: "telugupost.com" },
+      { protocol: "https", hostname: "**.greatandhra.com" },
+      { protocol: "https", hostname: "greatandhra.com" },
+      { protocol: "https", hostname: "**.gulte.com" },
+      { protocol: "https", hostname: "gulte.com" },
+      { protocol: "https", hostname: "**.123telugu.com" },
+      { protocol: "https", hostname: "123telugu.com" },
+      { protocol: "https", hostname: "**.telugu360.com" },
+      { protocol: "https", hostname: "telugu360.com" },
       // Google image-search thumbnail CDNs - editor pastes these via the
       // image-search modal. Without the whitelist next/image 400s the
       // request, leaving the article hero broken until we rehost it.
@@ -113,6 +147,9 @@ const nextConfig = {
       { protocol: "https", hostname: "**.deccanchronicle.com" },
       { protocol: "https", hostname: "**.licdn.com" },
       { protocol: "https", hostname: "i.ytimg.com" },
+      // Wildcard fallback so any RSS feed media URL can be optimized
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "**" },
     ],
   },
   async headers() {

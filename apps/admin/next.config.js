@@ -47,9 +47,15 @@ const nextConfig = {
   transpilePackages: ["@rayalaseema/ui", "@rayalaseema/db", "@rayalaseema/seo-schema", "@rayalaseema/nlp", "@rayalaseema/config"],
   images: {
     remotePatterns: [
+      { protocol: "https", hostname: "pub-83f04174db98474b8ff4337b9eb3fe4f.r2.dev" },
+      { protocol: "https", hostname: "**.r2.dev" },
+      { protocol: "https", hostname: "**.cloudflarestorage.com" },
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
+      { protocol: "https", hostname: "**.blob.core.windows.net" },
       { protocol: "http", hostname: "localhost" },
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "**" },
     ],
   },
   async headers() {
