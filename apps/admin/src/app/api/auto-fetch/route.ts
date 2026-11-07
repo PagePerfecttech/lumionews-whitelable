@@ -253,6 +253,14 @@ export async function POST(req: NextRequest) {
     ? requestedCategories
     : Object.keys(categoryQueries);
 
+  let activeKey = NEWSDATA_KEY;
+  if (!activeKey) {
+    try {
+      const row = await prisma.siteConfig.findUnique({ where: { key: "news_api_key" } });
+      if (row?.value) activeKey = row.value;
+    } catch {}
+  }
+
   // Phase 1 - Preview: Fetch headlines without DB mutations.
   if (action === "preview") {
     let existingSourceSet = new Set<string>();
@@ -275,14 +283,6 @@ export async function POST(req: NextRequest) {
     }> = [];
 
     const trimmedKeyword = (keywordOverride || "").trim();
-
-    let activeKey = NEWSDATA_KEY;
-    if (!activeKey) {
-      try {
-        const row = await prisma.siteConfig.findUnique({ where: { key: "news_api_key" } });
-        if (row?.value) activeKey = row.value;
-      } catch {}
-    }
 
     for (const catSlug of categoriesToFetch) {
       const config = getCategoryConfig(catSlug);

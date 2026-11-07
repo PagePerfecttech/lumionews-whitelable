@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { articleHref } from "@/lib/article-href";
 import { CardMeta } from "@/components/card-meta";
+import { SmartImg } from "@/components/smart-img";
 import { cleanHeadline } from "@/lib/slug";
 
 export interface FeaturedArticle {
@@ -67,6 +68,7 @@ export function FeaturedSlide({
           />
         ) : (
           <div className="af-noimg">
+            {/* alt-decorative: editorial logo placeholder for slide without image */}
             <SmartImg src={null} alt="" width={128} height={128} className="w-full h-full object-contain p-4" />
           </div>
         )}

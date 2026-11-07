@@ -43,15 +43,16 @@ function probeAi(): ProbeResult {
 
 export async function GET() {
   const [db, ai] = [await probeDb(), probeAi()];
+  const isHealthy = db.ok;
   const allOk = db.ok && ai.ok;
   const body = {
-    status: allOk ? "ok" : "degraded",
+    status: allOk ? "ok" : isHealthy ? "degraded" : "down",
     timestamp: new Date().toISOString(),
     version: process.env.NEXT_PUBLIC_APP_VERSION || "dev",
     deps: { db, ai },
   };
   return NextResponse.json(body, {
-    status: allOk ? 200 : 503,
+    status: isHealthy ? 200 : 503,
     headers: {
       // Health checks should never be cached - a stale "ok" is worse than no answer.
       "Cache-Control": "no-store, no-cache, must-revalidate",

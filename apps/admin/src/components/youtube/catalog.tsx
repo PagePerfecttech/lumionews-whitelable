@@ -36,7 +36,7 @@ export function Catalog() {
     if (r.ok) setRuns(((await r.json()).items ?? []).filter((x: RunCard) => x.status !== "APPLIED"));
   }, [tab, privacy, sort, q]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { if (tab === "insights" && !insights) fetch("/api/youtube/insights").then((r) => (r.ok ? r.json() : null)).then(setInsights).catch(() => {}); }, [tab, insights]);
+  useEffect(() => { if (tab === "insights" && !insights) fetch("/api/youtube/insights").then((r) => (r.ok ? r.json() : null)).then(setInsights).catch(() => { }); }, [tab, insights]);
   useEffect(() => { const t = setInterval(() => { if (runs.length) void load(); }, 10_000); return () => clearInterval(t); }, [runs.length, load]);
 
   async function scoreVideo(videoId: string) {
@@ -118,7 +118,7 @@ export function Catalog() {
               {data.items.map((v) => (
                 <div key={v.videoId} style={{ background: "#fff", border: "1px solid " + (v.opportunity ? "#f59e0b" : "#e5e7eb"), borderRadius: 10, overflow: "hidden" }}>
                   <a href={v.run ? `/youtube/${v.run.id}` : `https://www.youtube.com/watch?v=${v.videoId}`} target={v.run ? undefined : "_blank"} rel="noreferrer" style={{ display: "block", aspectRatio: "16/9", background: "#111827", position: "relative" }}>
-                    {v.thumbnailUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.thumbnailUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                    {v.thumbnailUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.thumbnailUrl} alt={v.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                     {v.privacy !== "public" && <span style={{ ...chip, position: "absolute", top: 6, left: 6, background: "#fef3c7" }}>{v.privacy}</span>}
                     {v.opportunity && <span style={{ ...chip, position: "absolute", top: 6, right: 6, background: "#fef3c7", fontWeight: 600 }}>opportunity</span>}
                   </a>

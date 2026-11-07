@@ -166,6 +166,8 @@ const ASPECTS = [
  * processImageBuffer's main output.
  */
 export async function generateAspectVariants(input: Buffer): Promise<AspectVariant[]> {
+  const sharp = await getSharpInstance();
+  if (!sharp) return [];
   const out: AspectVariant[] = [];
   for (const a of ASPECTS) {
     // Same editorial baseline as processImageBuffer so 16:9 / 4:3 / 1:1

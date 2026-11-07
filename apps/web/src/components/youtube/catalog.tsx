@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ToastViewport, useToasts } from "@/components/toast";
 import { ScorePill } from "@/components/video-iq/score-pill";
 import { ui } from "@/components/video-iq/tabs";
+import { YoutubeImportModal } from "@/components/youtube/youtube-import-modal";
 
 const { btn, chip, muted, input } = ui;
 type Item = { videoId: string; title: string; thumbnailUrl: string | null; publishedAt: string; durationSec: number; isShort: boolean; privacy: string; views: number; likes: number; comments: number; viewsPerHour: number; outlier: number; rank: number | null; rankQuery: string | null; rankCheckedAt: string | null; scores: { title: number | null; content: number | null; thumbnail: number | null }; opportunity: boolean; run: { id: string; status: string; overall: number | null } | null };
@@ -120,7 +121,7 @@ export function Catalog() {
               {data.items.map((v) => (
                 <div key={v.videoId} style={{ background: "#fff", border: "1px solid " + (v.opportunity ? "#f59e0b" : "#e5e7eb"), borderRadius: 10, overflow: "hidden" }}>
                   <a href={v.run ? `/youtube/${v.run.id}` : `https://www.youtube.com/watch?v=${v.videoId}`} target={v.run ? undefined : "_blank"} rel="noreferrer" style={{ display: "block", aspectRatio: "16/9", background: "#111827", position: "relative" }}>
-                    {v.thumbnailUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.thumbnailUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                    {v.thumbnailUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.thumbnailUrl} alt={v.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                     {v.privacy !== "public" && <span style={{ ...chip, position: "absolute", top: 6, left: 6, background: "#fef3c7" }}>{v.privacy}</span>}
                     {v.opportunity && <span style={{ ...chip, position: "absolute", top: 6, right: 6, background: "#fef3c7", fontWeight: 600 }}>opportunity</span>}
                   </a>
@@ -146,6 +147,7 @@ export function Catalog() {
           {data?.lastSync && <div style={{ ...muted, marginTop: 10 }}>Catalog synced {ago(data.lastSync)} · {data.total} videos</div>}
         </>
       )}
+      <YoutubeImportModal open={importModalOpen} onOpenChange={setImportModalOpen} onSuccess={load} />
     </div>
   );
 }
@@ -171,7 +173,6 @@ function InsightsPanel({ data }: { data: Insights | null }) {
           ))}</tbody>
         </table>
       </div>
-      <YoutubeImportModal open={importModalOpen} onOpenChange={setImportModalOpen} onSuccess={load} />
     </div>
   );
 }

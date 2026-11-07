@@ -87,21 +87,6 @@ export const CITY_OFFSETS: Record<string, { gold: number; silver: number; platin
   Proddatur:     { gold:   2, silver: 0, platinum: 0 },
 };
 
-// Per-gram ₹ offsets layered on top of the premium-adjusted base, so cities
-// differ plausibly instead of being identical. Editors override individual
-// rows in /precious-metals when the local actual price diverges.
-const CITY_OFFSETS: Record<string, { gold: number; silver: number; platinum: number }> = {
-  Hyderabad:    { gold:   0, silver: 0, platinum: 0 },
-  Vijayawada:   { gold:  10, silver: 0, platinum: 0 },
-  Kurnool:      { gold:   5, silver: 0, platinum: 0 },
-  Nandyal:      { gold:   8, silver: 0, platinum: 0 },
-  Anantapuramu: { gold:  -5, silver: 0, platinum: 0 },
-  Kadapa:       { gold:  -3, silver: 0, platinum: 0 },
-  Tirupati:     { gold:  25, silver: 1, platinum: 5 },
-  Chittoor:     { gold:  10, silver: 0, platinum: 0 },
-  Nellore:      { gold:   5, silver: 0, platinum: 0 },
-};
-
 interface SpotRates {
   gold24kPerGram: number;
   silverPerGram: number;

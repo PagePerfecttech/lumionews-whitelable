@@ -6,6 +6,7 @@ import Image from "next/image";
 import { FeaturedCarousel } from "@/components/featured-carousel";
 import { RailAd } from "@/components/rail-ad";
 import { CardMeta } from "@/components/card-meta";
+import { SmartImg } from "@/components/smart-img";
 import { getTenantConfig } from "@rayalaseema/config";
 import { cleanHeadline } from "@/lib/slug";
 
@@ -117,6 +118,7 @@ export function AboveFold({
                           />
                         ) : (
                           <div className="af-dist-thumb af-dist-fallback">
+                            {/* alt-decorative: editorial logo placeholder for stories without image */}
                             <SmartImg
                               src={null}
                               alt=""

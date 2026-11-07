@@ -56,6 +56,7 @@ export async function generateMetadata({
 
 export default async function VideoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const tenant = getTenantConfig();
   const [config, video] = await Promise.all([getSiteConfig(), getVideoBySlug(slug)]);
   if (!video) notFound();
 
