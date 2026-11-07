@@ -53,6 +53,7 @@ export default async function HomePage() {
     getMenuItems("MOBILE"),
   ]);
   const breakingNews = breakingRows.map((b) => ({ id: b.id, text: b.title }));
+  const activeLayout = ((config as any).homepage_layout || (config as any).theme_template || "broadsheet").toLowerCase().trim();
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -86,7 +87,7 @@ export default async function HomePage() {
             ? `${config.site_title_local} - ${config.site_title || tenant.name}`
             : config.site_title || (tenant.nameLocal ? `${tenant.nameLocal} - ${tenant.name}` : tenant.name)}
         </h1>
-        {config.theme_template === "video_hub" && config.live_tv_enabled !== "false" && (
+        {activeLayout === "video_hub" && config.live_tv_enabled !== "false" && (
           <LiveTVBanner
             videoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
             title={(config as any).live_tv_title || `${config.site_title || "LumiNews"} 24×7 Live News`}
@@ -94,7 +95,7 @@ export default async function HomePage() {
         )}
         <TemplateRenderer urlPath="/" />
         {/* Render DailyBand for broadsheet & hyperlocal presets */}
-        {(!config.theme_template || config.theme_template === "broadsheet" || config.theme_template === "hyperlocal") && (
+        {(activeLayout === "broadsheet" || activeLayout === "hyperlocal") && (
           <DailyBand />
         )}
       </main>

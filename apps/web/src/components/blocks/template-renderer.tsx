@@ -94,13 +94,30 @@ export async function TemplateRenderer({
   const tpl = templateOverride ?? (await resolveTemplate(urlPath));
   let rawLayout: unknown = null;
 
-  if (tpl) {
+  if (urlPath === "/" && !draft && !templateOverride) {
+    // When rendering the public homepage, resolve the layout preset configured in Settings:
+    const configRows = await prisma.siteConfig.findMany({
+      where: { key: { in: ["homepage_layout", "theme_template"] } },
+    }).catch(() => []);
+    const configMap = Object.fromEntries(configRows.map((r) => [r.key, r.value]));
+    const activePreset = (configMap["homepage_layout"] || configMap["theme_template"] || "broadsheet").toLowerCase().trim();
+
+    // If a custom template is assigned and activePreset is explicitly "custom", let the DB template win.
+    // Otherwise, render the active preset layout chosen in Settings (broadsheet, digital_first, video_hub, magazine, hyperlocal).
+    if (activePreset !== "custom" && activePreset) {
+      rawLayout = getPresetHomepageLayout(activePreset);
+    } else if (tpl) {
+      rawLayout = tpl.layout;
+    } else {
+      rawLayout = getPresetHomepageLayout("broadsheet");
+    }
+  } else if (tpl) {
     rawLayout = draft && tpl.draftLayout ? tpl.draftLayout : tpl.layout;
   } else if (urlPath === "/") {
-    // Dynamic Preset Fallback: If no custom template assignment is published yet,
-    // load the layout matching the active theme_template selected in Setup.
-    const configRow = await prisma.siteConfig.findUnique({ where: { key: "theme_template" } }).catch(() => null);
-    const theme = configRow?.value || "digital_first";
+    const configRow = await prisma.siteConfig.findFirst({
+      where: { key: { in: ["homepage_layout", "theme_template"] } },
+    }).catch(() => null);
+    const theme = configRow?.value || "broadsheet";
     rawLayout = getPresetHomepageLayout(theme);
   } else {
     return <EmptyTemplate urlPath={urlPath} />;

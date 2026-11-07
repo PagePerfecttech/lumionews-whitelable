@@ -122,7 +122,7 @@ export async function buildContinuations(editionId: string): Promise<number> {
   })).map((p) => {
     let raw = p.layout;
     if (typeof raw === "string") {
-      try { raw = JSON.parse(raw); } catch {}
+      try { raw = JSON.parse(raw); } catch { }
     }
     const blocks: Block[] = Array.isArray((raw as any)?.blocks) ? (raw as any).blocks : [];
     return {
