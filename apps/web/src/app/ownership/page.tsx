@@ -39,7 +39,12 @@ export default async function OwnershipPage() {
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Ownership &amp; Funding</h1>
         <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Transparency &amp; Governance Statement</p>
 
-        <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
+        {config.page_ownership ? (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333", whiteSpace: "pre-line" }}>
+            {config.page_ownership}
+          </div>
+        ) : (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
             {brand} ({brandLocal}) is operated by {legal}. This page discloses our corporate structure, revenue model, and editorial safeguards.
           </p>
@@ -72,6 +77,7 @@ export default async function OwnershipPage() {
             <a href={`mailto:${editorialEmail}`}>{editorialEmail}</a>
           </p>
         </div>
+        )}
       </main>
       <SiteFooter config={config} />
     </div>

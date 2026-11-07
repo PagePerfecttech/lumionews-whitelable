@@ -52,29 +52,47 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "Contact Information",
     icon: "📞",
     fields: [
-      { key: "contact_email", label: "Contact Email", type: "text", placeholder: "contact@yourdomain.com" },
+      { key: "contact_email", label: "Contact / General Email", type: "text", placeholder: "contact@yourdomain.com" },
       { key: "contact_phone", label: "Contact Phone", type: "text", placeholder: "+91 ..." },
       { key: "contact_address", label: "Office Address", type: "text", placeholder: "Hyderabad / Amaravati" },
-      { key: "editorial_email", label: "Editorial / Corrections Email", type: "text", placeholder: "editorial@yourdomain.com" },
-      { key: "ads_email", label: "Advertising Email", type: "text", placeholder: "ads@yourdomain.com" },
+      { key: "editorial_email", label: "Editorial Desk Email", type: "text", placeholder: "editor@yourdomain.com" },
+      { key: "grievance_email", label: "Grievance Redressal Officer Email", type: "text", placeholder: "grievance@yourdomain.com" },
+      { key: "news_tips_email", label: "News Tips / Story Leads Email", type: "text", placeholder: "tips@yourdomain.com" },
+      { key: "ads_email", label: "Advertising & Business Email", type: "text", placeholder: "ads@yourdomain.com" },
     ],
   },
   {
-    // Publisher identity shown in the site footer. Google News and AdSense
-    // reviewers look for a named legal entity, a real address and reachable
-    // desks; every field here renders in the footer only when it's filled.
+    // Publisher identity shown in the site footer and institutional pages.
     title: "Publisher & Legal",
     icon: "🏛️",
     fields: [
       { key: "publisher_legal_name", label: "Legal Entity Name", type: "text", placeholder: "e.g. LumioVex Media Private Limited" },
       { key: "publisher_brand_name", label: "Publication Brand Name", type: "text", placeholder: "e.g. LumiNews" },
+      { key: "publisher_cin", label: "Corporate Identification Number (CIN)", type: "text", placeholder: "e.g. U58130AP2026PTC127049" },
       { key: "publisher_rni", label: "RNI Registration No.", type: "text", placeholder: "Leave blank until issued" },
       { key: "publisher_gst", label: "GSTIN", type: "text", placeholder: "Leave blank until issued" },
-      { key: "footer_about", label: "Footer 'About' paragraph (English)", type: "text", placeholder: "Overrides the built-in description" },
+      { key: "coverage_area", label: "Coverage Area (Telugu/English)", type: "text", placeholder: "e.g. ఆంధ్రప్రదేశ్, తెలంగాణ మరియు రాయలసీమ ప్రాంతాల సమగ్ర వార్తలు" },
+      { key: "footer_about", label: "Footer 'About' paragraph (English)", type: "textarea", placeholder: "Overrides the built-in description" },
       { key: "android_app_url", label: "Android App URL", type: "text", placeholder: "Play Store link (footer hides this until set)" },
       { key: "ios_app_url", label: "iPhone App URL", type: "text", placeholder: "App Store link (footer hides this until set)" },
       { key: "developer_name", label: "Agency / Developer Credit", type: "text", placeholder: "LumioVex" },
       { key: "developer_url", label: "Developer Website URL", type: "text", placeholder: "https://lumiovex.com" },
+    ],
+  },
+  {
+    title: "Legal & Policy Pages Content (Custom Overrides)",
+    icon: "📜",
+    fields: [
+      { key: "page_editorial_standards", label: "Editorial Standards Page Content (/editorial-standards)", type: "textarea", placeholder: "Custom markdown/text to override /editorial-standards (Leave blank for default)..." },
+      { key: "page_ethics_policy", label: "Code of Ethics Page Content (/ethics-policy)", type: "textarea", placeholder: "Custom markdown/text to override /ethics-policy (Leave blank for default)..." },
+      { key: "page_corrections_policy", label: "Corrections Policy Page Content (/corrections-policy)", type: "textarea", placeholder: "Custom markdown/text to override /corrections-policy (Leave blank for default)..." },
+      { key: "page_feedback_policy", label: "Feedback Policy Page Content (/feedback-policy)", type: "textarea", placeholder: "Custom markdown/text to override /feedback-policy (Leave blank for default)..." },
+      { key: "page_diversity_policy", label: "Diversity Policy Page Content (/diversity-policy)", type: "textarea", placeholder: "Custom markdown/text to override /diversity-policy (Leave blank for default)..." },
+      { key: "page_ownership", label: "Ownership & Funding Page Content (/ownership)", type: "textarea", placeholder: "Custom markdown/text to override /ownership (Leave blank for default)..." },
+      { key: "page_mission", label: "Mission Statement Page Content (/mission)", type: "textarea", placeholder: "Custom markdown/text to override /mission (Leave blank for default)..." },
+      { key: "page_contact", label: "Contact Page Custom Intro Content (/contact)", type: "textarea", placeholder: "Custom text to display above contact cards on /contact..." },
+      { key: "page_privacy", label: "Privacy Policy Page Content (/privacy)", type: "textarea", placeholder: "Custom markdown/text to override /privacy (Leave blank for default)..." },
+      { key: "page_terms", label: "Terms of Service Page Content (/terms)", type: "textarea", placeholder: "Custom markdown/text to override /terms (Leave blank for default)..." },
     ],
   },
   {

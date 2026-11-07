@@ -44,7 +44,12 @@ export default async function CorrectionsPolicyPage() {
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Corrections Policy</h1>
         <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: {new Date().getFullYear()}</p>
 
-        <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
+        {config.page_corrections_policy ? (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333", whiteSpace: "pre-line" }}>
+            {config.page_corrections_policy}
+          </div>
+        ) : (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
             {brand} ({brandLocal}) commits to fixing factual errors promptly and transparently. Readers should never
             be left guessing whether what we publish is accurate.
@@ -106,6 +111,7 @@ export default async function CorrectionsPolicyPage() {
             and <Link href="/editorial-standards" style={{ color: "var(--color-brand, #DC2626)" }}>editorial standards</Link>.
           </p>
         </div>
+        )}
       </main>
       <SiteFooter config={config} />
     </div>

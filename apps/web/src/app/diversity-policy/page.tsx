@@ -39,7 +39,12 @@ export default async function DiversityPolicyPage() {
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Diversity Policy</h1>
         <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: {new Date().getFullYear()}</p>
 
-        <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
+        {config.page_diversity_policy ? (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333", whiteSpace: "pre-line" }}>
+            {config.page_diversity_policy}
+          </div>
+        ) : (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
             {brand} ({brandLocal}) is committed to representing the full breadth of the regions we cover ({coverageArea}) across
             geography, gender, caste, religion, language, and economic background.
@@ -88,6 +93,7 @@ export default async function DiversityPolicyPage() {
             short - are summarised in an editorial assessment.
           </p>
         </div>
+        )}
       </main>
       <SiteFooter config={config} />
     </div>

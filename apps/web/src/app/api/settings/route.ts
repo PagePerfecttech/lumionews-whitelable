@@ -50,7 +50,20 @@ export async function PUT(req: NextRequest) {
     }
 
     try {
+      revalidatePath("/", "layout");
       revalidatePath("/");
+      revalidatePath("/about");
+      revalidatePath("/contact");
+      revalidatePath("/mission");
+      revalidatePath("/editorial-standards");
+      revalidatePath("/ethics-policy");
+      revalidatePath("/corrections-policy");
+      revalidatePath("/feedback-policy");
+      revalidatePath("/diversity-policy");
+      revalidatePath("/ownership");
+      revalidatePath("/privacy");
+      revalidatePath("/terms");
+      revalidatePath("/grievance");
     } catch {}
 
     return NextResponse.json({ success: true });

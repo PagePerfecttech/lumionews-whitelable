@@ -44,7 +44,12 @@ export default async function EthicsPolicyPage() {
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Ethics Policy</h1>
         <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: {new Date().getFullYear()}</p>
 
-        <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
+        {config.page_ethics_policy ? (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333", whiteSpace: "pre-line" }}>
+            {config.page_ethics_policy}
+          </div>
+        ) : (
+          <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
             {brand} ({brandLocal}) commits to honest, accurate, and independent journalism.
             Our ethics policy sets the standards every reporter, editor, and contributor follows. We treat these as
@@ -117,6 +122,7 @@ export default async function EthicsPolicyPage() {
             for other concerns.
           </p>
         </div>
+        )}
       </main>
       <SiteFooter config={config} />
     </div>
