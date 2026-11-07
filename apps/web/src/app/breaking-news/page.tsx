@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { prisma } from "@rayalaseema/db";
 import { getTrendingArticles } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 
 // Breaking news changes fast - revalidate often.
 export const revalidate = 30;
@@ -98,9 +99,9 @@ export default async function BreakingPage() {
                     <>
                       <span className="bn-thumb">
                         {item.image ? (
-                          <img src={item.image} alt={item.title} loading="lazy" />
+                          <img src={item.image} alt={cleanHeadline(item.title)} loading="lazy" />
                         ) : (
-                          <span className="bn-noimg"><img src="/logo.png" alt="News" loading="lazy" /></span>
+                          <span className="bn-noimg"><img src="/placeholder-news.svg" alt="News" loading="lazy" /></span>
                         )}
                       </span>
                       <span className="bn-body">
@@ -108,7 +109,7 @@ export default async function BreakingPage() {
                           <span className="bn-cat">బ్రేకింగ్</span>
                           <span className="bn-time">{timeAgo(item.createdAt)}</span>
                         </span>
-                        <span className="bn-title">{item.title}</span>
+                        <span className="bn-title">{cleanHeadline(item.title)}</span>
                       </span>
                     </>
                   );
@@ -134,7 +135,7 @@ export default async function BreakingPage() {
                     <li key={t.id}>
                       <Link href={articleHref(t as never)} className="bn-trend-row">
                         <span className={`bn-trend-num${i < 3 ? " is-top" : ""}`}>{String(i + 1).padStart(2, "0")}</span>
-                        <span className="bn-trend-title">{t.title}</span>
+                        <span className="bn-trend-title">{cleanHeadline(t.title)}</span>
                       </Link>
                     </li>
                   ))}

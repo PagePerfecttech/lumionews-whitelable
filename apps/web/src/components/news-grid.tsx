@@ -66,7 +66,7 @@ export function NewsGrid({ items }: { items: NewsGridItem[] }) {
                 className="leading-[1.6] mt-1 line-clamp-1"
                 style={{ fontSize: "var(--fs-body-sm)", color: "#555" }}
               >
-                {item.summary}
+                {cleanHeadline(item.summary)}
               </p>
               <CardMeta dateline={item.dateline} publishedAt={item.publishedAt} />
             </div>

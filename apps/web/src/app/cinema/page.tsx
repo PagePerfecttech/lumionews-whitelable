@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 
 export const metadata: Metadata = {
   title: "సినిమా",
@@ -189,7 +190,7 @@ export default async function CinemaPage({
               {lead.featuredImage && (
                 <img
                   src={lead.featuredImage}
-                  alt={lead.title}
+                  alt={cleanHeadline(lead.title)}
                   style={{ width: "100%", aspectRatio: "16/9", objectFit: "cover", borderRadius: 6, display: "block" }}
                 />
               )}
@@ -203,11 +204,11 @@ export default async function CinemaPage({
                   margin: "12px 0 6px",
                 }}
               >
-                {lead.title}
+                {cleanHeadline(lead.title)}
               </h1>
               {lead.summary && (
                 <p style={{ fontFamily: "var(--font-telugu-body), sans-serif", fontSize: 14, color: "#4b5563", lineHeight: 1.6 }}>
-                  {lead.summary}
+                  {cleanHeadline(lead.summary)}
                 </p>
               )}
             </Link>
@@ -220,7 +221,7 @@ export default async function CinemaPage({
                 {a.featuredImage ? (
                   <img
                     src={a.featuredImage}
-                    alt={a.title}
+                    alt={cleanHeadline(a.title)}
                     loading="lazy"
                     style={{ width: "100%", aspectRatio: "16/10", objectFit: "cover", borderRadius: 5, display: "block" }}
                   />
@@ -234,11 +235,9 @@ export default async function CinemaPage({
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      color: "#d1d5db",
-                      fontWeight: 800,
                     }}
                   >
-                    RE
+                    <img src="/placeholder-news.svg" alt="News" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 5 }} />
                   </div>
                 )}
                 <h3
@@ -251,7 +250,7 @@ export default async function CinemaPage({
                     margin: "8px 0 0",
                   }}
                 >
-                  {a.title}
+                  {cleanHeadline(a.title)}
                 </h3>
                 {typeof a.rating === "number" && (
                   <div style={{ marginTop: 5 }}>
@@ -300,7 +299,7 @@ export default async function CinemaPage({
                     margin: "0 0 4px",
                   }}
                 >
-                  {rv.title}
+                  {cleanHeadline(rv.title)}
                 </h4>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   {rv.reviewerName && (

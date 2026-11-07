@@ -214,6 +214,23 @@ export default function SettingsPage() {
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {saved && <span style={{ fontSize: 13, color: "#16a34a", fontWeight: 600, background: "#dcfce7", padding: "4px 12px", borderRadius: 6 }}>Saved!</span>}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={async () => {
+                if (!confirm("Clean all existing article headlines and summaries to strip provider suffixes (e.g. - TV9 Telugu, - Eenadu)?")) return;
+                try {
+                  const res = await fetch("/api/admin/clean-db-headlines", { method: "POST" });
+                  const d = await res.json();
+                  alert(d.message || `Cleaned ${d.updated || 0} articles.`);
+                } catch (e: any) {
+                  alert("Error: " + e.message);
+                }
+              }}
+              className="border-gray-300 font-semibold text-gray-700 bg-white hover:bg-gray-50 text-xs px-3"
+            >
+              🧹 Sanitize Existing News Titles
+            </Button>
             <Button onClick={handleSave} disabled={saving} className="bg-[#FF2C2C] px-7 font-bold text-white shadow-md hover:bg-[#e02525]">
               {saving ? "Saving..." : "Save All Settings"}
             </Button>

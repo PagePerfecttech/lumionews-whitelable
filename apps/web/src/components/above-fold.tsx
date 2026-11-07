@@ -106,7 +106,7 @@ export function AboveFold({
                              for a news site. */
                           <Image
                             src={top.featuredImage}
-                            alt={top.title}
+                            alt={cleanHeadline(top.title)}
                             width={400}
                             height={250}
                             sizes="(max-width: 480px) 50vw, (max-width: 768px) 33vw, 240px"
@@ -152,7 +152,7 @@ export function AboveFold({
             <div className="af-breaking">
               <div className="af-breaking-head">బ్రేకింగ్</div>
               {breaking.slice(0, 4).map((b) => (
-                <Link key={b.id} href={`/breaking-news/${b.id}`} className="af-breaking-item">{b.text}</Link>
+                <Link key={b.id} href={`/breaking-news/${b.id}`} className="af-breaking-item">{cleanHeadline(b.text)}</Link>
               ))}
             </div>
           )}
@@ -166,7 +166,7 @@ export function AboveFold({
               <Link key={a.id} href={articleHref(a)} className="af-rail-item">
                 {/* Headline-only rail - category label intentionally omitted; the
                     rail reads as a clean list of latest headlines. */}
-                <h4 className="af-rail-title">{a.title}</h4>
+                <h4 className="af-rail-title">{cleanHeadline(a.title)}</h4>
                 <CardMeta dateline={a.dateline} publishedAt={a.publishedAt} />
               </Link>
             ))}

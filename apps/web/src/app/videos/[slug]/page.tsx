@@ -16,6 +16,7 @@ import { YouTubeFacade } from "@/components/youtube-facade";
 import { VideoCardGrid } from "@/components/video-card-grid";
 import { getSiteConfig } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 import { getVideoBySlug, getVideos, getRelatedArticlesForVideo, videoHref } from "@/lib/video-queries";
 import { buildVideoObjectSchema, buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { formatRelativeTelugu } from "@/lib/byline";
@@ -81,7 +82,7 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
         transcript: video.transcript,
         publisher: {
           name: config.site_title || config.publisher_brand_name || tenant.name,
-          logoUrl: config.logo_url || tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || `${SITE_URL}/logo.png`,
+          logoUrl: config.logo_url || tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || `${SITE_URL}/placeholder-news.svg`,
           siteUrl: SITE_URL,
         },
       })
@@ -169,7 +170,7 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
             <ul className="vp-links">
               {relatedArticles.map((a) => (
                 <li key={a.id}>
-                  <Link href={articleHref(a as never)}>{a.title}</Link>
+                  <Link href={articleHref(a as never)}>{cleanHeadline(a.title)}</Link>
                 </li>
               ))}
             </ul>

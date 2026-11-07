@@ -35,20 +35,26 @@ import { LiveTVBanner } from "@/components/live-tv-banner";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getMenuItems } from "@/lib/menu";
 import { prisma } from "@rayalaseema/db";
+import { cleanHeadline } from "@/lib/slug";
 
 export default async function HomePage() {
   const [config, breakingRows, headerItems, mobileItems] = await Promise.all([
     getSiteConfig(),
-    prisma.content.findMany({
-      where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
-      orderBy: { createdAt: "desc" },
-      take: 6,
-      select: { id: true, title: true },
-    }),
-    getMenuItems("HEADER"),
-    getMenuItems("MOBILE"),
+    prisma.content
+      .findMany({
+        where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+        orderBy: { createdAt: "desc" },
+        take: 6,
+        select: { id: true, title: true },
+      })
+      .catch((err) => {
+        console.error("[HomePage] breakingNews error:", err);
+        return [];
+      }),
+    getMenuItems("HEADER").catch(() => []),
+    getMenuItems("MOBILE").catch(() => []),
   ]);
-  const breakingNews = breakingRows.map((b) => ({ id: b.id, text: b.title }));
+  const breakingNews = (breakingRows || []).map((b) => ({ id: b.id, text: cleanHeadline(b.title) }));
   const activeLayout = ((config as any).homepage_layout || (config as any).theme_template || "broadsheet").toLowerCase().trim();
 
   return (

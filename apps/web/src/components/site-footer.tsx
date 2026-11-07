@@ -9,6 +9,7 @@
 import { cache } from "react";
 import { Footer } from "./footer";
 import { getMenuItems } from "@/lib/menu";
+import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
 
 // Mega-footer columns (Eenadu anatomy #10, owner-approved 2026-08-10): every
@@ -39,6 +40,10 @@ const getMegaColumns = cache(async () => {
 });
 
 export async function SiteFooter({ config = {} }: { config?: Record<string, string> }) {
-  const [footerItems, megaColumns] = await Promise.all([getMenuItems("FOOTER"), getMegaColumns()]);
-  return <Footer config={config} footerItems={footerItems} megaColumns={megaColumns} />;
+  const [footerItems, megaColumns, siteConfig] = await Promise.all([
+    getMenuItems("FOOTER"),
+    getMegaColumns(),
+    Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(),
+  ]);
+  return <Footer config={siteConfig} footerItems={footerItems} megaColumns={megaColumns} />;
 }

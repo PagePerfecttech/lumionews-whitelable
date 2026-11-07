@@ -22,11 +22,15 @@ import { getPresetHomepageLayout } from "@/lib/preset-layouts";
 // editors, not bulk-imported), so a single query beats N round-trips
 // for individual Composite blocks.
 async function fetchComposites(): Promise<CompositeMap> {
-  const rows = await prisma.compositeBlock.findMany({
-    select: { id: true, slug: true, name: true, blocks: true },
-  });
   const map: CompositeMap = new Map();
-  for (const r of rows) map.set(r.id, r);
+  try {
+    const rows = await prisma.compositeBlock.findMany({
+      select: { id: true, slug: true, name: true, blocks: true },
+    });
+    for (const r of rows) map.set(r.id, r);
+  } catch (err) {
+    console.error("[TemplateRenderer] fetchComposites error:", err);
+  }
   return map;
 }
 
@@ -36,21 +40,26 @@ function deriveCategorySlug(urlPath: string): string | undefined {
 }
 
 async function resolveTemplate(urlPath: string) {
-  const rows = await prisma.templateAssignment.findMany({
-    where: { active: true, template: { isPublished: true } },
-    include: { template: true },
-  });
-  const winner = resolveAssignment(
-    rows.map((r) => ({
-      pattern: r.pattern,
-      priority: r.priority,
-      active: r.active,
-      template: { isPublished: r.template.isPublished },
-      _row: r,
-    })),
-    urlPath,
-  );
-  return (winner as { _row: typeof rows[number] } | null)?._row.template ?? null;
+  try {
+    const rows = await prisma.templateAssignment.findMany({
+      where: { active: true, template: { isPublished: true } },
+      include: { template: true },
+    });
+    const winner = resolveAssignment(
+      rows.map((r) => ({
+        pattern: r.pattern,
+        priority: r.priority,
+        active: r.active,
+        template: { isPublished: r.template.isPublished },
+        _row: r,
+      })),
+      urlPath,
+    );
+    return (winner as { _row: typeof rows[number] } | null)?._row.template ?? null;
+  } catch (err) {
+    console.error("[TemplateRenderer] resolveTemplate error:", err);
+    return null;
+  }
 }
 
 export function EmptyTemplate({ urlPath }: { urlPath: string }) {

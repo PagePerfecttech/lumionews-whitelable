@@ -15,6 +15,7 @@ import { TopicChips } from "@/components/topic-chips";
 import { SidebarShorts } from "@/components/sidebar-shorts";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 
 // slug is nullable to match the Prisma row shape both callers select; articleHref
 // already tolerates a null slug (falls back to the id-based permalink).
@@ -155,12 +156,12 @@ export function SectionHub({
               <Link href={articleHref(lead)} className="hub-lead">
                 {lead.featuredImage && (
                   <div className="hub-lead-img">
-                    <img src={lead.featuredImage} alt={lead.title} />
+                    <img src={lead.featuredImage} alt={cleanHeadline(lead.title)} />
                   </div>
                 )}
                 <div className="hub-lead-text">
-                  <h1 className="hub-lead-title">{lead.title}</h1>
-                  {lead.summary && <p className="hub-lead-dek">{lead.summary}</p>}
+                  <h1 className="hub-lead-title">{cleanHeadline(lead.title)}</h1>
+                  {lead.summary && <p className="hub-lead-dek">{cleanHeadline(lead.summary)}</p>}
                 </div>
               </Link>
             )}
@@ -174,13 +175,13 @@ export function SectionHub({
                   <Link key={a.id} href={articleHref(a)} className="hub-grid-item">
                     <div className="hub-grid-text">
                       {a.category?.name && <span className="hub-kicker">{a.category.name}</span>}
-                      <h3 className="hub-grid-title">{a.title}</h3>
+                      <h3 className="hub-grid-title">{cleanHeadline(a.title)}</h3>
                     </div>
                     <div className="hub-grid-thumb">
                       {a.featuredImage ? (
-                        <img src={a.featuredImage} alt={a.title} loading="lazy" />
+                        <img src={a.featuredImage} alt={cleanHeadline(a.title)} loading="lazy" />
                       ) : (
-                        <div className="hub-noimg-sm"><img src="/logo.png" alt="News" loading="lazy" /></div>
+                        <div className="hub-noimg-sm"><img src="/placeholder-news.svg" alt="News" loading="lazy" /></div>
                       )}
                     </div>
                   </Link>
@@ -213,7 +214,7 @@ export function SectionHub({
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <div>
-                      <p className="hub-rail-title">{t.title}</p>
+                      <p className="hub-rail-title">{cleanHeadline(t.title)}</p>
                     </div>
                   </Link>
                 ))}

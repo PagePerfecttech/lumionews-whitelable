@@ -14,6 +14,7 @@ import { BreakingShare } from "@/components/breaking-share";
 import { prisma } from "@rayalaseema/db";
 import { getTrendingArticles } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 
 export const revalidate = 30;
 
@@ -93,9 +94,9 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
         <article className="bd-hero">
           <div className="bd-hero-img">
             {item.featuredImage ? (
-              <img src={item.featuredImage} alt={item.title} />
+              <img src={item.featuredImage} alt={cleanHeadline(item.title)} />
             ) : (
-              <span className="bd-noimg"><img src="/logo.png" alt="News" /></span>
+              <span className="bd-noimg"><img src="/placeholder-news.svg" alt="News" /></span>
             )}
           </div>
           <div className="bd-hero-body">
@@ -106,10 +107,10 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
                 </svg>
                 {fmtDateTime(item.when)} IST
               </span>
-              <BreakingShare title={item.title} url={`${SITE_URL}/breaking-news/${item.id}`} />
+              <BreakingShare title={cleanHeadline(item.title)} url={`${SITE_URL}/breaking-news/${item.id}`} />
             </div>
-            <h1 className="bd-title">{item.title}</h1>
-            {item.summary && <p className="bd-summary">{item.summary}</p>}
+            <h1 className="bd-title">{cleanHeadline(item.title)}</h1>
+            {item.summary && <p className="bd-summary">{cleanHeadline(item.summary)}</p>}
             {item.url && (
               <div className="bd-cta">
                 <Button asChild size="lg" className="h-11 rounded-xl px-6 text-sm font-bold">
@@ -131,11 +132,11 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
                 {more.map((m) => (
                   <Link key={m.id} href={`/breaking-news/${m.id}`} className="bd-card">
                     <span className="bd-card-thumb">
-                      {m.image ? <img src={m.image} alt={m.title} loading="lazy" /> : <span className="bd-noimg sm"><img src="/logo.png" alt="News" loading="lazy" /></span>}
+                      {m.image ? <img src={m.image} alt={cleanHeadline(m.title)} loading="lazy" /> : <span className="bd-noimg sm"><img src="/placeholder-news.svg" alt="News" loading="lazy" /></span>}
                     </span>
                     <span className="bd-card-body">
                       <span className="bd-card-meta"><span className="bd-card-cat">బ్రేకింగ్</span><span className="bd-card-time">{timeAgo(m.createdAt)}</span></span>
-                      <span className="bd-card-title">{m.title}</span>
+                      <span className="bd-card-title">{cleanHeadline(m.title)}</span>
                     </span>
                   </Link>
                 ))}
@@ -154,7 +155,7 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
                     <li key={t.id}>
                       <Link href={articleHref(t as never)} className="bd-trend-row">
                         <span className={`bd-trend-num${i < 3 ? " is-top" : ""}`}>{String(i + 1).padStart(2, "0")}</span>
-                        <span className="bd-trend-title">{t.title}</span>
+                        <span className="bd-trend-title">{cleanHeadline(t.title)}</span>
                       </Link>
                     </li>
                   ))}

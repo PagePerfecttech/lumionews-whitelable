@@ -9,6 +9,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 
 export const revalidate = 60; // refresh the feed every minute
 
@@ -54,16 +55,16 @@ export default async function LatestNewsListPage() {
               <Link key={a.id} href={articleHref(a as never)} className="lnl-card">
                 <span className="lnl-thumb">
                   {a.featuredImage ? (
-                    <img src={a.featuredImage} alt={a.title} loading="lazy" />
+                    <img src={a.featuredImage} alt={cleanHeadline(a.title)} loading="lazy" />
                   ) : (
-                    <span className="lnl-noimg"><img src="/logo.png" alt="News" loading="lazy" /></span>
+                    <span className="lnl-noimg"><img src="/placeholder-news.svg" alt="News" loading="lazy" /></span>
                   )}
                 </span>
                 <span className="lnl-body">
                   <span className="lnl-meta">
                     {a.category?.name && <span className="lnl-cat">{a.category.name}</span>}
                   </span>
-                  <span className="lnl-title">{a.title}</span>
+                  <span className="lnl-title">{cleanHeadline(a.title)}</span>
                 </span>
               </Link>
             ))}

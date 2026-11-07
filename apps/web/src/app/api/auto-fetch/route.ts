@@ -126,7 +126,7 @@ async function fetchGoogleNewsRss(query: string, language: string = "te"): Promi
       const inlineImg = descRaw.match(/<img[^>]+src=["']([^"']+)["']/i);
       const mediaImg = block.match(/<(?:media:content|enclosure)[^>]+url=["']([^"']+)["']/i);
       const imageUrl = mediaImg ? mediaImg[1] : (inlineImg ? inlineImg[1] : null);
-      const description = decode(descRaw).replace(/<[^>]+>/g, " ").trim();
+      const description = cleanHeadline(decode(descRaw).replace(/<[^>]+>/g, " ").trim());
       const sourceMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
       const source = sourceMatch ? decode(sourceMatch[1]) : "Google News";
 
@@ -183,9 +183,9 @@ async function fetchNewsData(
 
       const articles: RawArticle[] = (data.articles || []).map((a: any) => ({
         article_id: a.url,
-        title: a.title,
-        description: a.description,
-        content: a.content || a.description,
+        title: cleanHeadline(a.title || ""),
+        description: cleanHeadline(a.description || ""),
+        content: cleanHeadline(a.content || a.description || ""),
         link: a.url,
         image_url: a.urlToImage,
         source_id: a.source?.name || "NewsAPI",

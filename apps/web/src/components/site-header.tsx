@@ -10,6 +10,7 @@ import { cache } from "react";
 import { Header } from "./header";
 import { MastheadAdSlot } from "./masthead-ad-slot";
 import { getMenuItems, type MenuItem } from "@/lib/menu";
+import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
 
 // Breaking ticker rows. Only the homepage used to fetch these and every
@@ -69,13 +70,11 @@ export async function SiteHeader({
 }: Props) {
   // undefined = caller didn't opt in/out -> self-fetch. An explicit [] still
   // suppresses the ticker.
-  const breaking = breakingNews ?? (await getBreaking());
-  // Fetch the admin-published HEADER + MOBILE menus on the server so the nav is
-  // in the initial HTML (no empty-flash on refresh) and always reflects the
-  // latest publish. Cached + revalidated via lib/menu.ts.
-  const [headerItems, mobileItems] = await Promise.all([
+  const [breaking, headerItems, mobileItems, siteConfig] = await Promise.all([
+    breakingNews ?? getBreaking(),
     getMenuItems("HEADER"),
     getMenuItems("MOBILE"),
+    Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(),
   ]);
 
   // Resolve the section sub-nav for this page: find the HEADER section item
@@ -97,14 +96,14 @@ export async function SiteHeader({
 
   return (
     <Header
-      config={config}
+      config={siteConfig}
       breakingNews={breaking}
       headerItems={headerItems}
       mobileItems={mobileItems}
       secondaryItems={secondaryItems}
       secondaryParentTarget={secondaryParentTarget}
       secondarySticky={secondarySticky}
-      mastheadAdSlot={mastheadAdSlot ?? <MastheadAdSlot config={config} />}
+      mastheadAdSlot={mastheadAdSlot ?? <MastheadAdSlot config={siteConfig} />}
     />
   );
 }

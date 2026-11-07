@@ -5,6 +5,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 import { buildPersonSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
 const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
@@ -180,10 +181,10 @@ export default async function AuthorPage({
                 display: "flex", alignItems: "center", gap: 14, transition: "box-shadow 0.15s",
               }} className="hover:shadow-md">
                 {a.featuredImage && (
-                  <img src={a.featuredImage} alt={a.title} style={{ width: 80, height: 55, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} />
+                  <img src={a.featuredImage} alt={cleanHeadline(a.title)} style={{ width: 80, height: 55, borderRadius: 6, objectFit: "cover", flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <h3 style={{ fontSize: 14, fontWeight: 700, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.title}</h3>
+                  <h3 style={{ fontSize: 14, fontWeight: 700, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cleanHeadline(a.title)}</h3>
                   <div style={{ display: "flex", gap: 10, marginTop: 4, alignItems: "center" }}>
                     <span style={{ fontSize: 10, fontWeight: 600, color: "#fff", background: a.category?.color || "#888", padding: "1px 6px", borderRadius: 3 }}>
                       {a.category?.nameEn ?? a.category?.name ?? ""}

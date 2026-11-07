@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 
 interface Article {
   id: string;
@@ -185,15 +186,15 @@ export default function SearchPage() {
                   marginBottom: 10, boxShadow: "0 1px 2px rgba(0,0,0,0.04)", transition: "box-shadow 0.15s",
                 }} className="hover:shadow-md">
                   {a.featuredImage && (
-                    <img src={a.featuredImage} alt={a.title} style={{ width: 120, height: 80, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} />
+                    <img src={a.featuredImage} alt={cleanHeadline(a.title)} style={{ width: 120, height: 80, borderRadius: 8, objectFit: "cover", flexShrink: 0 }} />
                   )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <span style={{ fontSize: 10, fontWeight: 600, color: "#fff", background: a.category.color, padding: "1px 6px", borderRadius: 3 }}>
                       {a.category.name}
                     </span>
-                    <h3 style={{ fontSize: 16, fontWeight: 800, color: "#111", marginTop: 4, lineHeight: 1.4 }}>{a.title}</h3>
+                    <h3 style={{ fontSize: 16, fontWeight: 800, color: "#111", marginTop: 4, lineHeight: 1.4 }}>{cleanHeadline(a.title)}</h3>
                     {a.summary && (
-                      <p style={{ fontSize: 13, color: "#666", marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.summary}</p>
+                      <p style={{ fontSize: 13, color: "#666", marginTop: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cleanHeadline(a.summary)}</p>
                     )}
                     <p style={{ fontSize: 11, color: "#aaa", marginTop: 4 }}>
                       {a.publishedAt ? new Date(a.publishedAt).toLocaleDateString("te-IN") : ""}

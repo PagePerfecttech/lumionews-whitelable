@@ -4,6 +4,9 @@
 // a correction and the timelines we commit to. Required by Google News
 // Publisher Center.
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";

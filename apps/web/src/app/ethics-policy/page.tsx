@@ -4,6 +4,9 @@
 // Required for Google News Publisher Center approval and a primary E-E-A-T
 // signal for AI search engines.
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";

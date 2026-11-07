@@ -1,5 +1,8 @@
 // Spec #4 C5 (#208) - /diversity-policy.
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";

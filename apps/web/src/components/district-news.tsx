@@ -1,6 +1,7 @@
 import { articleHref } from "@/lib/article-href";
 import { SmartImg } from "@/components/smart-img";
 import { Badge } from "@rayalaseema/ui";
+import { cleanHeadline } from "@/lib/slug";
 
 interface DistrictArticle {
   id: string;
@@ -69,19 +70,18 @@ export function DistrictNews({ articles }: { articles: DistrictArticle[] }) {
                 <SmartImg
                   src={article.featuredImage}
                   width={640}
-                  alt={article.title}
+                  alt={cleanHeadline(article.title)}
                   className="w-full h-full object-cover"
                 />
               ) : (
                 <div className="w-full h-full bg-gray-50 flex items-center justify-center">
-                  {/* No featured image - show the brand logo instead of "RE" text */}
-                  <img src="/logo.png" alt="News" className="h-9 w-auto object-contain opacity-60" loading="lazy" />
+                  <img src="/placeholder-news.svg" alt="News" className="h-9 w-auto object-contain opacity-60" loading="lazy" />
                 </div>
               )}
             </div>
             <div className="flex-1 min-w-0">
               <h4 className="text-xs font-semibold text-gray-800 font-telugu line-clamp-2 leading-relaxed group-hover:text-primary-500 transition-colors">
-                {article.title}
+                {cleanHeadline(article.title)}
               </h4>
               <span className="text-[10px] text-gray-400 mt-1 block">
                 {formatTimeAgo(article.publishedAt)}

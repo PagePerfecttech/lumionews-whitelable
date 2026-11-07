@@ -7,6 +7,7 @@ import { OlderStoriesLink } from "@/components/older-stories-link";
 import { getSiteConfig } from "@/lib/db-queries";
 import type { Metadata } from "next";
 import { articleHref } from "@/lib/article-href";
+import { cleanHeadline } from "@/lib/slug";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { HUB_PAGE_SIZE, getHubPage, tagWhere } from "@/lib/hub-pagination";
 import { isTagIndexable } from "@/lib/tag-indexing";
@@ -107,7 +108,7 @@ export default async function TagPage({ params }: Props) {
                 style={{ display: "flex", flexDirection: "column", textDecoration: "none", color: "inherit" }}
               >
                 {a.featuredImage && (
-                  <img src={a.featuredImage} alt={a.title} loading="lazy" decoding="async"
+                  <img src={a.featuredImage} alt={cleanHeadline(a.title)} loading="lazy" decoding="async"
                     style={{ width: "100%", aspectRatio: "16/10", objectFit: "cover", display: "block" }} />
                 )}
                 <div style={{ padding: 16 }}>
@@ -121,11 +122,11 @@ export default async function TagPage({ params }: Props) {
                     </span>
                   )}
                   <h2 style={{ fontSize: 18, fontWeight: 800, color: "#111", lineHeight: 1.35, marginTop: 8 }}>
-                    {a.title}
+                    {cleanHeadline(a.title)}
                   </h2>
                   {a.summary && (
                     <p style={{ fontSize: 14, color: "#555", lineHeight: 1.5, marginTop: 6, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" as const, overflow: "hidden" }}>
-                      {a.summary}
+                      {cleanHeadline(a.summary)}
                     </p>
                   )}
                   <p style={{ fontSize: 12, color: "#888", marginTop: 8 }}>

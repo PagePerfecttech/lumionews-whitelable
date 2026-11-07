@@ -1,6 +1,9 @@
 // /ownership public page - Transparency surface for Google News & E-E-A-T.
 // Dynamically driven by SiteConfig.
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
@@ -27,13 +30,17 @@ export default async function OwnershipPage() {
   const siteUrl = process.env.SITE_URL || "https://example.com";
   const editorialEmail = config.editorial_email || config.contact_email || "editor@example.com";
 
-  const ld = buildBreadcrumbListSchema({
-    items: [{ name: "Home", url: siteUrl }, { name: "Ownership & Funding" }],
-  });
+  let ldJson = "";
+  try {
+    const ld = buildBreadcrumbListSchema({
+      items: [{ name: "Home", url: siteUrl }, { name: "Ownership & Funding" }],
+    });
+    ldJson = stringifyJsonLd(ld);
+  } catch {}
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(ld) }} />
+      {ldJson && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson }} />}
       <SiteHeader config={config} />
       <main style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px" }}>
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Ownership &amp; Funding</h1>

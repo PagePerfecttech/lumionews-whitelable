@@ -167,11 +167,12 @@ async function fetchGoogleNewsRssItems(query: string, language: string, size: nu
       const mediaImgMatch = block.match(/<(?:media:content|enclosure)[^>]+url=["']([^"']+)["']/i);
       const initialImg = mediaImgMatch ? mediaImgMatch[1] : (inlineImgMatch ? inlineImgMatch[1] : null);
       const desc = decode(descRaw).replace(/<[^>]+>/g, " ").trim();
+      const cleanDesc = cleanHeadline(desc);
       if (title && link) {
         items.push({
           externalId: link,
           title,
-          description: desc,
+          description: cleanDesc,
           content: null,
           imageUrl: initialImg,
           sourceUrl: link,
@@ -381,8 +382,8 @@ export async function GET(req: NextRequest) {
 
       const articles = data.results.map((r: any) => ({
         externalId: r.article_id,
-        title: r.title,
-        description: r.description,
+        title: cleanHeadline(r.title || ""),
+        description: cleanHeadline(r.description || ""),
         content: r.content,
         imageUrl: r.image_url,
         sourceUrl: r.link,

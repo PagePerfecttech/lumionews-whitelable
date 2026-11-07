@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { proxyImg } from "@/lib/img";
 
-const LOGO = "/logo.png";
+const LOGO = "/placeholder-news.svg";
 
 // Same image, three delivery attempts - so the website shows whatever the
 // mobile app shows:
@@ -43,7 +43,12 @@ export function SmartImg({ src, alt, fallbackSrc, width = 640, quality, classNam
   const [stage, setStage] = useState(0);
   const raw = (src || "").trim();
 
-  const effectiveFallback = fallbackSrc || (typeof window !== "undefined" && (window as any).__SITE_LOGO__) || LOGO;
+  const siteLogo = typeof window !== "undefined" ? (window as any).__SITE_LOGO__ : "";
+  const effectiveFallback =
+    fallbackSrc ||
+    (siteLogo && typeof siteLogo === "string" && !siteLogo.includes("rsn") && siteLogo !== "/logo.png"
+      ? siteLogo
+      : LOGO);
 
   const isLogo = !raw || stage >= 2;
   const currentSrc = !raw
@@ -54,23 +59,17 @@ export function SmartImg({ src, alt, fallbackSrc, width = 640, quality, classNam
         ? raw
         : effectiveFallback;
 
-  // Retina srcset. Without this the card shipped ONE fixed-width file, so on a
-  // DPR2/DPR3 phone a 256px image filling a ~130px slot had to be stretched to
-  // 260-390 device pixels - which is why thumbnails across the site looked
-  // soft. `sizes` tells the browser the CSS width so it can pick the right
-  // candidate; without it the 2x file is always chosen, which is still correct,
-  // just heavier. Only on the optimizer stage: the raw-original and logo
-  // fallbacks have no variants to offer.
+  // Retina srcset.
   const srcSet =
     raw && stage === 0
       ? `${proxyImg(raw, width, quality)} 1x, ${proxyImg(raw, width * 2, quality)} 2x`
       : undefined;
 
-  // The logo is a small brand mark, not a photo - contain + pad it on a neutral
-  // panel so the fallback reads as an intentional placeholder, not a stretched
-  // broken image.
+  const isPlaceholderSvg = typeof currentSrc === "string" && currentSrc.includes("placeholder-news");
   const logoStyle: React.CSSProperties = isLogo
-    ? { objectFit: "contain", background: "var(--n-100, #f3f4f6)", padding: "12%" }
+    ? isPlaceholderSvg
+      ? { objectFit: "cover", background: "#f1f5f9" }
+      : { objectFit: "contain", background: "var(--n-100, #f3f4f6)", padding: "10%" }
     : {};
 
   return (
