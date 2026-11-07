@@ -61,6 +61,10 @@ interface RssItem {
   alreadyImported?: boolean;
   importedContentId?: string | null;
   importedSlug?: string | null;
+  detectedCategory?: { id: string; name: string; slug: string } | null;
+  categoryId?: string | null;
+  categoryName?: string | null;
+  categorySlug?: string | null;
 }
 
 interface FeedPreset {
@@ -92,7 +96,7 @@ export default function RssImportPage() {
 
   // Categories & Settings
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [targetCategoryId, setTargetCategoryId] = useState<string>("");
+  const [targetCategoryId, setTargetCategoryId] = useState<string>("auto");
   const [importStatus, setImportStatus] = useState<"DRAFT" | "PUBLISHED">("DRAFT");
   const [importLanguage, setImportLanguage] = useState<"TELUGU" | "ENGLISH">("TELUGU");
   const [saveMedia, setSaveMedia] = useState<boolean>(true);
@@ -113,22 +117,31 @@ export default function RssImportPage() {
       .then((data) => {
         if (Array.isArray(data)) {
           setCategories(data);
-          // Default to State / Andhra Pradesh category or first available
-          const defaultCat =
-            data.find((c: CategoryOption) => c.slug === "andhra-pradesh") ||
-            data.find((c: CategoryOption) => c.slug === "politics") ||
-            data[0];
-          if (defaultCat && !targetCategoryId) {
-            setTargetCategoryId(defaultCat.id);
-          }
         }
       })
       .catch((err) => console.error("Failed to load categories:", err));
   }, []);
 
   const selectedCategory = useMemo(() => {
+    if (targetCategoryId === "auto" || !targetCategoryId) return null;
     return categories.find((c) => c.id === targetCategoryId) || null;
   }, [categories, targetCategoryId]);
+
+  // Handle changing an individual story's category
+  const handleItemCategoryChange = (itemId: string, newCatId: string) => {
+    setItems((prev) =>
+      prev.map((it) => {
+        if (it.id !== itemId) return it;
+        const cat = categories.find((c) => c.id === newCatId);
+        return {
+          ...it,
+          categoryId: newCatId,
+          categoryName: cat?.name || it.categoryName,
+          categorySlug: cat?.slug || it.categorySlug,
+        };
+      })
+    );
+  };
 
   // 2. Fetch Feed Data
   const loadFeed = useCallback(
@@ -150,6 +163,10 @@ export default function RssImportPage() {
 
         if (data.presets && Array.isArray(data.presets)) {
           setPresets(data.presets);
+        }
+
+        if (data.categories && Array.isArray(data.categories)) {
+          setCategories(data.categories);
         }
 
         setFeedTitle(data.feed?.title || "RSS Feed");
@@ -183,8 +200,16 @@ export default function RssImportPage() {
       setImportLanguage("ENGLISH");
     }
 
-    // Automatically synchronize target category to match this preset!
-    if (categories.length > 0) {
+    // Automatically synchronize target category to match this preset,
+    // or keep auto-detection for multi-category feeds (TV9, Sakshi, etc.)
+    const isMultiCategoryFeed =
+      preset.id.includes("tv9") ||
+      preset.id.includes("sakshi") ||
+      preset.id.includes("oneindia");
+
+    if (isMultiCategoryFeed) {
+      setTargetCategoryId("auto");
+    } else if (categories.length > 0) {
       const match = categories.find((c) => {
         if (preset.categorySlug && c.slug.toLowerCase() === preset.categorySlug.toLowerCase()) return true;
         if (preset.category && c.name.toLowerCase() === preset.category.toLowerCase()) return true;
@@ -198,6 +223,8 @@ export default function RssImportPage() {
       });
       if (match) {
         setTargetCategoryId(match.id);
+      } else {
+        setTargetCategoryId("auto");
       }
     }
 
@@ -243,7 +270,7 @@ export default function RssImportPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: itemsToImport,
-          targetCategoryId: targetCategoryId || undefined,
+          targetCategoryId: targetCategoryId === "auto" ? undefined : targetCategoryId,
           status: importStatus,
           saveMedia,
           extractWebArticle,
@@ -431,17 +458,20 @@ export default function RssImportPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
           {/* Target Category */}
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Target Category (Import Destination)</label>
+            <label className="text-xs font-medium text-muted-foreground">Category Mode (Import Routing)</label>
             <select
               value={targetCategoryId}
               onChange={(e) => setTargetCategoryId(e.target.value)}
               className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm font-medium focus:outline-none focus:ring-1 focus:ring-ring"
             >
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name} {cat.nameTe ? `(${cat.nameTe})` : `(${cat.slug})`}
-                </option>
-              ))}
+              <option value="auto">🎯 Auto-detect category for each story (Recommended)</option>
+              <optgroup label="Or Force All Stories to One Category">
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name} {cat.nameTe ? `(${cat.nameTe})` : `(${cat.slug})`}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 
@@ -535,7 +565,9 @@ export default function RssImportPage() {
             ) : (
               <>
                 <Download className="h-4 w-4" />
-                Import Selected ({selectedItemIds.size}) to {selectedCategory?.name || "Category"}
+                {targetCategoryId === "auto" || !selectedCategory
+                  ? `Import Selected (${selectedItemIds.size}) to Same Categories`
+                  : `Import Selected (${selectedItemIds.size}) to ${selectedCategory.name}`}
               </>
             )}
           </Button>
@@ -661,28 +693,42 @@ export default function RssImportPage() {
                   </div>
 
                   {/* Target category chip at bottom left of image */}
-                  {selectedCategory && (
-                    <div className="absolute bottom-2 left-2">
-                      <span className="inline-block px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md text-[10px] font-semibold text-white shadow-sm">
-                        {selectedCategory.name}
-                      </span>
-                    </div>
-                  )}
+                  {(() => {
+                    const itemCat = categories.find((c) => c.id === item.categoryId) || selectedCategory || (item.categoryName ? { id: item.categoryId || "", name: item.categoryName, slug: item.categorySlug || "" } : null);
+                    if (!itemCat) return null;
+                    return (
+                      <div className="absolute bottom-2 left-2 pointer-events-none">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-md text-[10px] font-semibold text-white shadow-sm border border-white/10">
+                          <Layers className="h-2.5 w-2.5 text-primary" />
+                          {itemCat.name}
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Content Details */}
                 <div className="p-4 flex flex-col flex-1 justify-between space-y-3">
                   <div className="space-y-2">
-                    {/* Timestamp & Category */}
+                    {/* Timestamp & Category selector */}
                     <div className="flex items-center justify-between text-[11px] text-muted-foreground gap-2">
                       <span className="flex items-center gap-1">
                         <Calendar className="h-3 w-3" />
                         {item.publishedAt ? new Date(item.publishedAt).toLocaleDateString() : "Recent"}
                       </span>
-                      {selectedCategory && (
-                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-medium border-primary/30 text-primary bg-primary/5">
-                          {selectedCategory.name}
-                        </Badge>
+                      {categories.length > 0 && (
+                        <select
+                          value={item.categoryId || (targetCategoryId !== "auto" ? targetCategoryId : "")}
+                          onChange={(e) => handleItemCategoryChange(item.id, e.target.value)}
+                          aria-label={`Category for ${item.title}`}
+                          className="h-6 text-[10px] font-semibold rounded-md border border-primary/30 bg-primary/5 text-primary px-1.5 focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer max-w-[130px] truncate"
+                        >
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} {c.nameTe ? `(${c.nameTe})` : `(${c.slug})`}
+                            </option>
+                          ))}
+                        </select>
                       )}
                     </div>
 
@@ -741,7 +787,10 @@ export default function RssImportPage() {
                           ) : (
                             <Download className="h-3 w-3" />
                           )}
-                          Import to {selectedCategory?.name || "CMS"}
+                          Import to {(() => {
+                            const c = categories.find((cat) => cat.id === item.categoryId) || selectedCategory || (item.categoryName ? { name: item.categoryName } : null);
+                            return c?.name || "CMS";
+                          })()}
                         </Button>
                       )}
                     </div>
@@ -760,11 +809,14 @@ export default function RssImportPage() {
             <>
               <DialogHeader>
                 <div className="flex items-center gap-2 mb-1">
-                  {selectedCategory && (
-                    <Badge variant="outline" className="text-xs border-primary/30 text-primary bg-primary/5">
-                      {selectedCategory.name}
-                    </Badge>
-                  )}
+                  {(() => {
+                    const cat = categories.find((c) => c.id === previewItem.categoryId) || selectedCategory || (previewItem.categoryName ? { name: previewItem.categoryName } : null);
+                    return cat ? (
+                      <Badge variant="outline" className="text-xs border-primary/30 text-primary bg-primary/5">
+                        {cat.name}
+                      </Badge>
+                    ) : null;
+                  })()}
                   {previewItem.publishedAt && (
                     <span className="text-xs text-muted-foreground">
                       {new Date(previewItem.publishedAt).toLocaleString()}
@@ -781,7 +833,12 @@ export default function RssImportPage() {
                 </DialogTitle>
                 <DialogDescription asChild>
                   <div className="text-xs text-muted-foreground flex items-center justify-between pt-1">
-                    <span>Category: <strong className="text-foreground">{selectedCategory?.name || "News"}</strong></span>
+                    <span>
+                      Category:{" "}
+                      <strong className="text-foreground">
+                        {categories.find((c) => c.id === previewItem.categoryId)?.name || selectedCategory?.name || previewItem.categoryName || "News"}
+                      </strong>
+                    </span>
                     <a
                       href={previewItem.link}
                       target="_blank"
@@ -873,7 +930,7 @@ export default function RssImportPage() {
                       ) : (
                         <Download className="h-4 w-4" />
                       )}
-                      Import to {selectedCategory?.name || "Category"}
+                      Import to {categories.find((c) => c.id === previewItem.categoryId)?.name || selectedCategory?.name || previewItem.categoryName || "Category"}
                     </Button>
                   ) : (
                     <Button asChild>

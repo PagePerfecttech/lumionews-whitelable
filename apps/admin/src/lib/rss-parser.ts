@@ -188,13 +188,14 @@ export async function parseRssFeed(feedUrl: string): Promise<ParsedRssFeed> {
     // Categories
     let cats: string[] = [];
     if (raw.category) {
-      if (Array.isArray(raw.category)) {
-        cats = raw.category.map((c: any) => (typeof c === "string" ? c : c?.["#text"] || c?.["@_term"] || "")).filter(Boolean);
-      } else if (typeof raw.category === "string") {
-        cats = [raw.category];
-      } else if (raw.category?.["#text"] || raw.category?.["@_term"]) {
-        cats = [raw.category["#text"] || raw.category["@_term"]];
-      }
+      const catList = Array.isArray(raw.category) ? raw.category : [raw.category];
+      cats = catList
+        .map((c: any) => {
+          if (typeof c === "string") return c.trim();
+          const val = c?.__cdata || c?.["#text"] || c?.["@_term"] || "";
+          return typeof val === "string" ? val.trim() : "";
+        })
+        .filter(Boolean);
     }
 
     // Media and enclosures detection
@@ -375,3 +376,651 @@ export async function extractArticleFromWeb(url: string): Promise<{ text: string
   } catch {}
   return null;
 }
+
+export interface CategoryLike {
+  id: string;
+  name: string;
+  slug: string;
+  nameEn?: string | null;
+  nameTe?: string | null;
+}
+
+interface CategoryMatchRule {
+  slug: string;
+  aliases: string[];
+  urlPatterns: string[];
+  tagKeywords: string[];
+  textKeywords: string[];
+}
+
+const CATEGORY_RULES: CategoryMatchRule[] = [
+  {
+    slug: "entertainment",
+    aliases: ["సినిమా", "cinema", "movies", "tollywood", "films"],
+    urlPatterns: [
+      "/entertainment",
+      "/cinema",
+      "/movies",
+      "/tollywood",
+      "/kollywood",
+      "/bollywood",
+      "/films",
+      "/ott",
+      "/photos/movies",
+      "/video/cinema",
+      "movie-news",
+    ],
+    tagKeywords: [
+      "ఎంటర్టైన్‌మెంట్",
+      "సినిమా",
+      "టాలీవుడ్",
+      "మూవీ",
+      "ఫిల్మ్",
+      "entertainment",
+      "cinema",
+      "tollywood",
+      "movies",
+      "movie",
+      "bollywood",
+    ],
+    textKeywords: [
+      "సినిమా",
+      "మూవీ",
+      "చిత్రం",
+      "టాలీవుడ్",
+      "నటుడు",
+      "నటి",
+      "హీరో",
+      "హీరోయిన్",
+      "దర్శకుడు",
+      "నిర్మాత",
+      "టీజర్",
+      "ట్రైలర్",
+      "బాక్సాఫీస్",
+      "కలెక్షన్",
+      "రివ్యూ",
+      "పాట",
+      "సాంగ్",
+      "షూటింగ్",
+      "థియేటర్",
+      "డైరెక్టర్",
+      "ott",
+      "cinema",
+      "movie",
+      "film",
+      "actor",
+      "actress",
+      "trailer",
+      "teaser",
+      "box office",
+    ],
+  },
+  {
+    slug: "sports",
+    aliases: ["క్రీడలు", "sports", "cricket"],
+    urlPatterns: [
+      "/sports",
+      "/cricket",
+      "/cricket-news",
+      "/ipl",
+      "/football",
+      "/tennis",
+      "/badminton",
+      "/hockey",
+      "sports-news",
+    ],
+    tagKeywords: [
+      "క్రీడలు",
+      "క్రికెట్",
+      "స్పోర్ట్స్",
+      "sports",
+      "cricket",
+      "ipl",
+      "football",
+      "sports news",
+      "t20",
+      "odi",
+      "test match",
+    ],
+    textKeywords: [
+      "క్రీడలు",
+      "క్రికెట్",
+      "మ్యాచ్",
+      "వికెట్",
+      "సెంచరీ",
+      "సిక్సర్",
+      "రోహిత్",
+      "కోహ్లీ",
+      "ధోని",
+      "గిల్",
+      "ఐపీఎల్",
+      "బ్యాటర్",
+      "బౌలర్",
+      "వరల్డ్ కప్",
+      "ట్రోఫీ",
+      "విజేత",
+      "స్కోర్",
+      "భారత్ వర్సెస్",
+      "చేజింగ్",
+      "cricket",
+      "sports",
+      "ipl",
+      "match",
+      "wicket",
+      "century",
+      "sixer",
+      "batter",
+      "bowler",
+      "goal",
+      "tournament",
+    ],
+  },
+  {
+    slug: "crime",
+    aliases: ["క్రైమ్", "నేరాలు", "crime", "crimes"],
+    urlPatterns: [
+      "/crime",
+      "/crimes",
+      "/accident",
+      "/police",
+      "/arrest",
+      "kills-",
+      "murder-",
+      "robbery",
+      "theft",
+      "cyber-crime",
+    ],
+    tagKeywords: [
+      "క్రైమ్",
+      "నేరాలు",
+      "దారుణం",
+      "పోలీస్",
+      "crime",
+      "crimes",
+      "police",
+      "accident",
+    ],
+    textKeywords: [
+      "హత్య",
+      "అరెస్ట్",
+      "క్రైమ్",
+      "నేరం",
+      "పోలీసులు",
+      "దారుణం",
+      "కిడ్నాప్",
+      "దోపిడీ",
+      "మోసం",
+      "మర్డర్",
+      "ఎన్‌కౌంటర్",
+      "దాడి",
+      "కేసు నమోదు",
+      "నిందితుడు",
+      "చనిపో",
+      "శవం",
+      "తీవ్ర గాయాలు",
+      "crime",
+      "murder",
+      "arrest",
+      "killed",
+      "police",
+      "stolen",
+      "accident",
+      "fraud",
+    ],
+  },
+  {
+    slug: "business",
+    aliases: ["బిజినెస్", "business", "economy", "finance"],
+    urlPatterns: [
+      "/business",
+      "/economy",
+      "/gold-rates",
+      "/stock-market",
+      "/stocks",
+      "/market",
+      "/finance",
+      "/banking",
+    ],
+    tagKeywords: [
+      "బిజినెస్",
+      "వ్యాపారం",
+      "మార్కెట్",
+      "ఆర్థికం",
+      "business",
+      "economy",
+      "market",
+      "finance",
+      "gold",
+    ],
+    textKeywords: [
+      "బిజినెస్",
+      "బంగారం",
+      "వెండి",
+      "తులం రేటు",
+      "సెన్సెక్స్",
+      "నిఫ్టీ",
+      "స్టాక్ మార్కెట్",
+      "వ్యాపారం",
+      "పెట్రోల్",
+      "డీజిల్ ధర",
+      "డాలర్",
+      "ఆర్బీఐ",
+      "రూపాయి",
+      "షేర్లు",
+      "కంపెనీ",
+      "లాభాలు",
+      "నష్టాలు",
+      "business",
+      "gold rate",
+      "sensex",
+      "nifty",
+      "economy",
+      "market",
+      "share market",
+      "stock",
+    ],
+  },
+  {
+    slug: "devotional",
+    aliases: ["భక్తి", "రాశి ఫలాలు", "devotional", "astrology", "spiritual"],
+    urlPatterns: [
+      "/astrology",
+      "/devotional",
+      "/horoscope",
+      "/spiritual",
+      "/temples",
+      "/bhakthi",
+      "/rasi-phalalu",
+      "/panchangam",
+    ],
+    tagKeywords: [
+      "భక్తి",
+      "జ్యోతిష్యం",
+      "రాశి ఫలాలు",
+      "ఆధ్యాత్మికం",
+      "devotional",
+      "astrology",
+      "horoscope",
+      "spiritual",
+      "temple",
+    ],
+    textKeywords: [
+      "భక్తి",
+      "జ్యోతిష్యం",
+      "రాశి ఫలాలు",
+      "తిరుమల",
+      "వేంకటేశ్వర",
+      "ఆలయం",
+      "పూజ",
+      "దేవాలయం",
+      "గ్రహం",
+      "దీపావళి",
+      "పండుగ",
+      "దేవుడు",
+      "శ్రీవారి",
+      "ఉత్సవాలు",
+      "స్వామి",
+      "దర్శనం",
+      "రాశి",
+      "నక్షత్రం",
+      "astrology",
+      "horoscope",
+      "temple",
+      "devotional",
+      "puja",
+    ],
+  },
+  {
+    slug: "politics",
+    aliases: ["రాజకీయాలు", "politics", "political"],
+    urlPatterns: [
+      "/politics",
+      "/political",
+      "/election",
+      "/elections",
+      "/assembly",
+      "/parliament",
+      "telugu-news/politics",
+    ],
+    tagKeywords: [
+      "రాజకీయాలు",
+      "రాజకీయం",
+      "ఎన్నికలు",
+      "politics",
+      "political",
+      "elections",
+    ],
+    textKeywords: [
+      "రాజకీయాలు",
+      "రాజకీయం",
+      "ఎన్నికలు",
+      "సీఎం",
+      "ముఖ్యమంత్రి",
+      "మంత్రి",
+      "చంద్రబాబు",
+      "జగన్",
+      "పవన్ కళ్యాణ్",
+      "రేవంత్",
+      "మోదీ",
+      "రాహుల్ గాంధీ",
+      "కాంగ్రెస్",
+      "బీజేపీ",
+      "వైసీపీ",
+      "టీడీపీ",
+      "జనసేన",
+      "ఓట్ల",
+      "పార్టీ",
+      "ఎమ్మెల్యే",
+      "ఎంపీ",
+      "politics",
+      "political",
+      "election",
+      "assembly",
+      "parliament",
+      "minister",
+      "bjp",
+      "congress",
+      "tdp",
+      "ysrcp",
+    ],
+  },
+  {
+    slug: "telangana",
+    aliases: ["తెలంగాణ", "telangana", "hyderabad"],
+    urlPatterns: [
+      "/telangana",
+      "/hyderabad",
+      "telangana-news",
+      "telugu-news/telangana",
+    ],
+    tagKeywords: [
+      "తెలంగాణ",
+      "హైదరాబాద్",
+      "telangana",
+      "hyderabad",
+    ],
+    textKeywords: [
+      "తెలంగాణ",
+      "హైదరాబాద్",
+      "కేసీఆర్",
+      "కేటీఆర్",
+      "రేవంత్ రెడ్డి",
+      "సికింద్రాబాద్",
+      "వరంగల్",
+      "ఖమ్మం",
+      "కరీంనగర్",
+      "telangana",
+      "hyderabad",
+    ],
+  },
+  {
+    slug: "national",
+    aliases: ["జాతీయం", "national", "india"],
+    urlPatterns: [
+      "/national",
+      "/india",
+      "/delhi",
+      "/nation",
+      "national-news",
+    ],
+    tagKeywords: [
+      "జాతీయం",
+      "భారత్",
+      "దేశం",
+      "national",
+      "india",
+      "nation",
+    ],
+    textKeywords: [
+      "జాతీయం",
+      "దేశవ్యాప్తంగా",
+      "సుప్రీంకోర్టు",
+      "లోక్‌సభ",
+      "రాజ్యసభ",
+      "కేంద్ర ప్రభుత్వం",
+      "కేంద్రం",
+      "ఢిల్లీ",
+      "భారతదేశం",
+      "రాష్ట్రపతి",
+      "ప్రధాని మోదీ",
+      "national",
+      "delhi",
+      "supreme court",
+      "india",
+      "parliament",
+    ],
+  },
+  {
+    slug: "international",
+    aliases: ["అంతర్జాతీయం", "international", "world"],
+    urlPatterns: [
+      "/international",
+      "/world",
+      "/global",
+      "world-news",
+    ],
+    tagKeywords: [
+      "అంతర్జాతీయం",
+      "ప్రపంచం",
+      "international",
+      "world",
+      "global",
+    ],
+    textKeywords: [
+      "అంతర్జాతీయం",
+      "అమెరికా",
+      "ఇజ్రాయెల్",
+      "ఇరాన్",
+      "రష్యా",
+      "ఉక్రెయిన్",
+      "చైనా",
+      "ట్రంప్",
+      "బైడెన్",
+      "వైట్‌హౌస్",
+      "international",
+      "world",
+      "usa",
+      "global",
+    ],
+  },
+  {
+    slug: "technology",
+    aliases: ["టెక్నాలజీ", "technology", "tech"],
+    urlPatterns: [
+      "/technology",
+      "/tech",
+      "/gadgets",
+      "/mobiles",
+    ],
+    tagKeywords: [
+      "టెక్నాలజీ",
+      "గ్యాడ్జెట్స్",
+      "technology",
+      "tech",
+      "gadgets",
+    ],
+    textKeywords: [
+      "టెక్నాలజీ",
+      "స్మార్ట్‌ఫోన్",
+      "గూగుల్",
+      "యాపిల్",
+      "వాట్సాప్",
+      "ఏఐ",
+      "ఫీచర్లు",
+      "లాంచ్",
+      "technology",
+      "smartphone",
+      "ai",
+      "app",
+    ],
+  },
+  {
+    slug: "andhra-pradesh",
+    aliases: ["రాష్ట్రీయం", "ఆంధ్రప్రదేశ్", "andhra-pradesh", "ap"],
+    urlPatterns: [
+      "/andhra-pradesh",
+      "/ap-news",
+      "/andhra",
+      "/amaravati",
+      "/visakhapatnam",
+      "/vijayawada",
+      "/rayalaseema",
+      "/state-news",
+      "telugu-news/andhra-pradesh",
+    ],
+    tagKeywords: [
+      "రాష్ట్రీయం",
+      "ఆంధ్రప్రదేశ్",
+      "ఏపీ",
+      "రాష్ట్ర వార్తలు",
+      "andhra pradesh",
+      "ap",
+      "andhra",
+    ],
+    textKeywords: [
+      "ఆంధ్రప్రదేశ్",
+      "ఏపీ",
+      "అమరావతి",
+      "విశాఖ",
+      "విజయవాడ",
+      "రాయలసీమ",
+      "తిరుపతి",
+      "కర్నూలు",
+      "కడప",
+      "అనంతపురం",
+      "గుంటూరు",
+      "నెల్లూరు",
+      "రాష్ట్రవ్యాప్తంగా",
+      "andhra",
+      "ap",
+      "amaravati",
+      "vizag",
+    ],
+  },
+];
+
+/**
+ * Automatically resolve and map any RSS story to its corresponding category in the platform.
+ * Analyzes multiple signals: URL paths, RSS tags, title keywords, and summary terms.
+ */
+export function resolveCategoryForStory(
+  story: {
+    title: string;
+    link: string;
+    categories?: string[];
+    summary?: string;
+    content?: string;
+  },
+  availableCategories: CategoryLike[],
+  fallbackCategoryId?: string | null
+): CategoryLike | null {
+  if (!availableCategories || availableCategories.length === 0) return null;
+
+  // Build lookup index of DB categories by slug, name, and aliases
+  const bySlug = new Map<string, CategoryLike>();
+  const byName = new Map<string, CategoryLike>();
+
+  for (const cat of availableCategories) {
+    bySlug.set(cat.slug.toLowerCase().trim(), cat);
+    byName.set(cat.name.toLowerCase().trim(), cat);
+    if (cat.nameEn) byName.set(cat.nameEn.toLowerCase().trim(), cat);
+    if (cat.nameTe) byName.set(cat.nameTe.toLowerCase().trim(), cat);
+  }
+
+  // Helper to match category rule slug or alias to available DB category
+  const findDbCategory = (slugOrAlias: string): CategoryLike | null => {
+    const clean = slugOrAlias.toLowerCase().trim();
+    if (bySlug.has(clean)) return bySlug.get(clean)!;
+    if (byName.has(clean)) return byName.get(clean)!;
+
+    // Special mappings
+    if (clean === "telangana" && !bySlug.has("telangana")) {
+      return bySlug.get("andhra-pradesh") || null;
+    }
+    if ((clean === "crime" || clean === "నేరాలు") && bySlug.has("crime")) {
+      return bySlug.get("crime")!;
+    }
+    if (clean === "entertainment" && bySlug.has("entertainment")) {
+      return bySlug.get("entertainment")!;
+    }
+    return null;
+  };
+
+  const url = (story.link || "").toLowerCase();
+  const rawCats = (story.categories || []).map((c) => String(c).toLowerCase().trim());
+  const text = `${story.title || ""} ${story.summary || ""}`.toLowerCase();
+
+  // 1. Direct tag match against existing DB categories
+  for (const catTag of rawCats) {
+    for (const [key, dbCat] of byName.entries()) {
+      if (catTag === key || catTag.includes(key)) {
+        return dbCat;
+      }
+    }
+    for (const [key, dbCat] of bySlug.entries()) {
+      if (catTag === key || catTag.includes(key)) {
+        return dbCat;
+      }
+    }
+  }
+
+  // 2. Score against predefined category rules
+  let bestDbCat: CategoryLike | null = null;
+  let highestScore = 0;
+
+  for (const rule of CATEGORY_RULES) {
+    const matchedDbCat = findDbCategory(rule.slug);
+    if (!matchedDbCat) continue;
+
+    let score = 0;
+
+    // A. URL pattern matching (highest confidence)
+    for (const pattern of rule.urlPatterns) {
+      if (url.includes(pattern.toLowerCase())) {
+        score += 35;
+        break;
+      }
+    }
+
+    // B. RSS Tag matching
+    for (const tagKw of rule.tagKeywords) {
+      const kw = tagKw.toLowerCase();
+      for (const catTag of rawCats) {
+        if (catTag.includes(kw)) {
+          score += 25;
+          break;
+        }
+      }
+    }
+
+    // C. Headline & Text Keyword scoring
+    for (const word of rule.textKeywords) {
+      if (text.includes(word.toLowerCase())) {
+        score += 4;
+      }
+    }
+
+    if (score > highestScore && score >= 10) {
+      highestScore = score;
+      bestDbCat = matchedDbCat;
+    }
+  }
+
+  if (bestDbCat) {
+    return bestDbCat;
+  }
+
+  // Fallback to designated category or first default category
+  if (fallbackCategoryId) {
+    const fallback = availableCategories.find((c) => c.id === fallbackCategoryId);
+    if (fallback) return fallback;
+  }
+
+  return (
+    findDbCategory("andhra-pradesh") ||
+    findDbCategory("politics") ||
+    availableCategories[0] ||
+    null
+  );
+}
+

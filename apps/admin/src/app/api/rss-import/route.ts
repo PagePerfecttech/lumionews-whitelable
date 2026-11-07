@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { auth } from "@/lib/auth";
-import { parseRssFeed, extractArticleFromWeb, stripHtml } from "@/lib/rss-parser";
+import { parseRssFeed, extractArticleFromWeb, stripHtml, resolveCategoryForStory } from "@/lib/rss-parser";
 import { buildSlugFromTitle, sanitizeSlug, cleanHeadline } from "@/lib/slug";
 
 // Preset popular news feeds for 1-click exploration mapped to CMS categories
@@ -151,19 +151,32 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    // Preload platform categories to map each story into its exact matching category
+    const allCategories = await prisma.category.findMany({
+      where: { active: true },
+      select: { id: true, name: true, slug: true, nameEn: true, nameTe: true },
+      orderBy: { sortOrder: "asc" },
+    });
+
     const enrichedItems = feed.items.map((item) => {
       const existing = existingMap.get(item.link);
+      const matched = resolveCategoryForStory(item, allCategories);
       return {
         ...item,
         alreadyImported: !!existing,
         importedContentId: existing?.id || null,
         importedSlug: existing?.slug || null,
+        detectedCategory: matched ? { id: matched.id, name: matched.name, slug: matched.slug } : null,
+        categoryId: matched?.id || null,
+        categoryName: matched?.name || null,
+        categorySlug: matched?.slug || null,
       };
     });
 
     return NextResponse.json({
       success: true,
       presets: RSS_PRESETS,
+      categories: allCategories,
       feed: {
         title: feed.title,
         description: feed.description,
@@ -224,22 +237,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No items provided for import" }, { status: 400 });
     }
 
-    // Default category fallback
-    let defaultCatId = targetCategoryId;
-    if (!defaultCatId) {
-      const firstCat = await prisma.category.findFirst({ select: { id: true } });
-      defaultCatId = firstCat?.id || null;
-    }
+    // Preload categories to map feed category tags or item categories to actual DB categories
+    const allCategories = await prisma.category.findMany({
+      where: { active: true },
+      select: { id: true, name: true, slug: true, nameEn: true, nameTe: true },
+      orderBy: { sortOrder: "asc" },
+    });
 
-    // Preload categories to map feed category tags to actual DB categories
-    const allCategories = await prisma.category.findMany({ select: { id: true, name: true, slug: true } });
-    const catMapByName = new Map<string, string>();
-    for (const c of allCategories) {
-      catMapByName.set(c.name.toLowerCase(), c.id);
-      catMapByName.set(c.slug.toLowerCase(), c.id);
-    }
+    // Default fallback category if none can be detected
+    let defaultCatId =
+      allCategories.find((c) => c.slug === "andhra-pradesh")?.id ||
+      allCategories.find((c) => c.slug === "politics")?.id ||
+      allCategories[0]?.id ||
+      null;
 
-    const importedResults: Array<{ id: string; title: string; slug: string; featuredImage: string | null; link: string }> = [];
+    const importedResults: Array<{ id: string; title: string; slug: string; featuredImage: string | null; link: string; categoryName?: string }> = [];
     const skippedResults: Array<{ title: string; link: string; reason: string }> = [];
 
     for (const item of items) {
@@ -292,35 +304,34 @@ export async function POST(req: NextRequest) {
       }
 
       // 4. Resolve Category:
-      // If targetCategoryId was provided by the user, EVERY article imported in this batch
-      // is included in that exact same category so they group together in the CMS and category hubs!
-      let chosenCategoryId = targetCategoryId || null;
+      // Priority 1: User explicitly picked a global single-category override (and it's not "auto")
+      // Priority 2: Item has an individual category assigned (from UI story card or pre-resolution)
+      // Priority 3: Dynamic detection via resolveCategoryForStory matching URL/tags/headline
+      // Priority 4: Default fallback category
+      let chosenCategoryId: string | null = null;
 
-      // Only if targetCategoryId was not chosen, try to map item.categories tags or fallback to defaultCatId
-      if (!chosenCategoryId && Array.isArray(item.categories)) {
-        for (const catName of item.categories) {
-          const matchId = catMapByName.get(String(catName).toLowerCase().trim());
-          if (matchId) {
-            chosenCategoryId = matchId;
-            break;
-          }
-        }
+      if (targetCategoryId && targetCategoryId !== "auto" && targetCategoryId !== "all") {
+        chosenCategoryId = targetCategoryId;
+      } else if (item.categoryId && allCategories.some((c) => c.id === item.categoryId)) {
+        chosenCategoryId = item.categoryId;
+      } else {
+        const resolved = resolveCategoryForStory(item, allCategories);
+        chosenCategoryId = resolved?.id || defaultCatId;
       }
 
-      if (!chosenCategoryId) {
-        chosenCategoryId = defaultCatId;
-      }
+      const assignedCat = allCategories.find((c) => c.id === chosenCategoryId);
 
       // 5. Wrap story HTML neatly WITHOUT any external source citation link
       if (!effectiveBody.includes("<p>")) {
         effectiveBody = `<p>${effectiveBody}</p>`;
       }
 
-      // Strip any source credits, wire suffixes, or tracking paragraphs from body
+      // Strip all external wire source links, citations, credits, and tracking paragraphs
       const finalBody = effectiveBody
         .replace(/<p[^>]*class=["']rss-source-credit["'][^>]*>[\s\S]*?<\/p>/gi, "")
-        .replace(/<p[^>]*>\s*<em>\s*Source:[\s\S]*?<\/em>\s*<\/p>/gi, "")
-        .replace(/<p[^>]*>\s*Source:\s*<a[\s\S]*?<\/p>/gi, "")
+        .replace(/<p[^>]*>\s*<em>\s*(?:Source|మూలం|వనరు|Courtesy):[\s\S]*?<\/em>\s*<\/p>/gi, "")
+        .replace(/<p[^>]*>\s*(?:Source|మూలం|వనరు|Courtesy):\s*<a[\s\S]*?<\/p>/gi, "")
+        .replace(/<p[^>]*>\s*(?:Source|మూలం|వనరు|Courtesy):\s*[^<]+<\/p>/gi, "")
         .trim();
 
       // 6. Generate unique slug
@@ -360,6 +371,10 @@ export async function POST(req: NextRequest) {
         id: record.id,
         title: record.title,
         slug: record.slug || "",
+        featuredImage: record.featuredImage,
+        link: item.link,
+        categoryName: assignedCat?.name,
+      });
         featuredImage: record.featuredImage,
         link: item.link,
       });

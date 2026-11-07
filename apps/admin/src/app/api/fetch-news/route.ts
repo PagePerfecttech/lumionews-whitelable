@@ -511,10 +511,7 @@ export async function POST(req: NextRequest) {
     // Create slug from clean title - sanitized + timestamp for uniqueness
     const slug = sanitizeSlug(`${buildSlugFromTitle(cleanTitle)}-${Date.now()}`);
 
-    // Build draft body with rich content
-    const sourceLink = sourceUrl && !isPti
-      ? `\n<p><em>Source: <a href="${sourceUrl}" target="_blank" rel="noopener noreferrer">${sourceUrl}</a></em></p>`
-      : "";
+    // Build draft body with rich content (without wire source citation link)
     const bylineLine = isPti && byline
       ? `<p><em>PTI · By ${byline}</em></p>\n`
       : "";
@@ -532,7 +529,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const bodyContent = `${bylineLine}${edNoteLine}${effectiveStory}${sourceLink}`;
+    const bodyContent = `${bylineLine}${edNoteLine}${effectiveStory}`.trim();
 
     const content = await prisma.content.create({
       data: {
