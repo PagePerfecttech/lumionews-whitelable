@@ -69,27 +69,17 @@ const nextConfig = {
       { protocol: "https", hostname: "pub-83f04174db98474b8ff4337b9eb3fe4f.r2.dev" },
       { protocol: "https", hostname: "**.r2.dev" },
       { protocol: "https", hostname: "**.cloudflarestorage.com" },
-      // CDNs we've shipped with.
+      // CDNs & Storage
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "http", hostname: "localhost" },
-      // Azure Blob - primary upload destination. Allows any account name
-      // under the `*.blob.core.windows.net` wildcard so deploys to a new
-      // storage account don't need a config change.
       { protocol: "https", hostname: "**.blob.core.windows.net" },
-      // Free-image-search picks (Pexels, Pixabay, iStock CDN). When the
-      // editor inserts an image via the search modal it lands as one of
-      // these direct URLs.
+      // Stock & Free Photo libraries
       { protocol: "https", hostname: "images.pexels.com" },
       { protocol: "https", hostname: "pixabay.com" },
       { protocol: "https", hostname: "cdn.pixabay.com" },
       { protocol: "https", hostname: "media.istockphoto.com" },
-      // Sakshi / Eenadu / common wire-image hosts that the auto-fetch
-      // pipeline ingests as og:image. Add more here if a publisher gets
-      // through the scraper but their image host is blocked.
-      { protocol: "https", hostname: "**.gumlet.io" },
-      { protocol: "https", hostname: "**.akamaized.net" },
-      { protocol: "https", hostname: "**.cloudfront.net" },
+      // Regional wire & publisher image hosts
       { protocol: "https", hostname: "**.eenadu.net" },
       { protocol: "https", hostname: "eenadu.net" },
       { protocol: "https", hostname: "**.sakshi.com" },
@@ -101,53 +91,13 @@ const nextConfig = {
       { protocol: "https", hostname: "**.thehindu.com" },
       { protocol: "https", hostname: "thehindu.com" },
       { protocol: "https", hostname: "**.abplive.com" },
-      { protocol: "https", hostname: "abplive.com" },
       { protocol: "https", hostname: "**.ntvtelugu.com" },
-      { protocol: "https", hostname: "ntvtelugu.com" },
       { protocol: "https", hostname: "**.andhrajyothy.com" },
-      { protocol: "https", hostname: "andhrajyothy.com" },
-      { protocol: "https", hostname: "**.vaartha.com" },
-      { protocol: "https", hostname: "vaartha.com" },
-      { protocol: "https", hostname: "**.prajasakti.com" },
-      { protocol: "https", hostname: "prajasakti.com" },
-      { protocol: "https", hostname: "**.suryaa.com" },
-      { protocol: "https", hostname: "suryaa.com" },
-      { protocol: "https", hostname: "**.telugupost.com" },
-      { protocol: "https", hostname: "telugupost.com" },
-      { protocol: "https", hostname: "**.greatandhra.com" },
-      { protocol: "https", hostname: "greatandhra.com" },
-      { protocol: "https", hostname: "**.gulte.com" },
-      { protocol: "https", hostname: "gulte.com" },
-      { protocol: "https", hostname: "**.123telugu.com" },
-      { protocol: "https", hostname: "123telugu.com" },
-      { protocol: "https", hostname: "**.telugu360.com" },
-      { protocol: "https", hostname: "telugu360.com" },
-      // Google image-search thumbnail CDNs - editor pastes these via the
-      // image-search modal. Without the whitelist next/image 400s the
-      // request, leaving the article hero broken until we rehost it.
-      { protocol: "https", hostname: "encrypted-tbn0.gstatic.com" },
-      { protocol: "https", hostname: "encrypted-tbn1.gstatic.com" },
-      { protocol: "https", hostname: "encrypted-tbn2.gstatic.com" },
-      { protocol: "https", hostname: "encrypted-tbn3.gstatic.com" },
+      // Google / YouTube CDNs
       { protocol: "https", hostname: "**.gstatic.com" },
       { protocol: "https", hostname: "**.googleusercontent.com" },
-      // Common Telugu/Indian news image hosts the editor pastes via
-      // image-search or external article ingest. ensureBlobHosted now
-      // rehosts on save - this list keeps already-saved external URLs
-      // from 400ing in next/image until backfill runs.
-      { protocol: "https", hostname: "**.cricbuzz.com" },
-      { protocol: "https", hostname: "**.hmtvlive.com" },
-      { protocol: "https", hostname: "**.10tv.in" },
-      { protocol: "https", hostname: "**.asianetnews.com" },
-      { protocol: "https", hostname: "**.telugutimes.net" },
-      { protocol: "https", hostname: "**.siasat.com" },
-      { protocol: "https", hostname: "**.t2blive.com" },
-      { protocol: "https", hostname: "**.langimg.com" },
-      { protocol: "https", hostname: "**.probatsman.com" },
-      { protocol: "https", hostname: "**.deccanchronicle.com" },
-      { protocol: "https", hostname: "**.licdn.com" },
       { protocol: "https", hostname: "i.ytimg.com" },
-      // Wildcard fallback so any RSS feed media URL can be optimized
+      // Wildcard fallback so any RSS feed media URL can be optimized (keeps total array <= 50)
       { protocol: "https", hostname: "**" },
       { protocol: "http", hostname: "**" },
     ],
