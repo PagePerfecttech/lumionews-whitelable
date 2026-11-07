@@ -17,3 +17,4 @@ export default async function ArticleRouteRedirect({ params }: { params: Params 
 
   permanentRedirect(articleHref(article as never));
 }
+

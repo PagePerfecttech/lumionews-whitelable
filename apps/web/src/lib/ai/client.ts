@@ -1,9 +1,11 @@
 // Single HTTP helper that hits any chat-completions-compatible endpoint.
 // Used by extract / compose / fact-check so swapping a model = env-var change.
 //
-// Today: all 3 steps point at Azure OpenAI (gpt41-mini / gpt-5.1).
+// Today: all 3 steps point at Azure OpenAI (gpt41-mini / gpt-5.1) or Google Gemini.
 // Tomorrow: compose step env can point at Claude on Azure AI Foundry (same
 // OpenAI-compatible chat-completions shape) without touching this file.
+
+import { prisma } from "@rayalaseema/db";
 
 const ENDPOINT = process.env.AZURE_OPENAI_ENDPOINT;
 const KEY = process.env.AZURE_OPENAI_KEY;
@@ -130,7 +132,13 @@ export function detectContentFilter(data: {
 
 export async function chat(opts: ChatOpts): Promise<ChatResult> {
   const ep = opts.endpoint || ENDPOINT;
-  const geminiKey = opts.key || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  let geminiKey = opts.key || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!geminiKey) {
+    try {
+      const cfg = await prisma.siteConfig.findUnique({ where: { key: "gemini_api_key" } });
+      if (cfg?.value) geminiKey = cfg.value;
+    } catch {}
+  }
   const k = opts.key || KEY;
 
   // 1. Google Gemini via OpenAI-compatible endpoint

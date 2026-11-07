@@ -92,9 +92,10 @@ function genId() {
 // the public site can scope to: a CATEGORY/DISTRICT hub, or an INTERNAL_URL
 // that is a single bare slug. When the eye is on, the item's nested sub-items
 // render as the sub-nav bar on its pages.
-function isSectionTarget(t: Target): boolean {
+function isSectionTarget(t?: Target | null): boolean {
+  if (!t || typeof t !== "object") return false;
   if (t.type === "CATEGORY" || t.type === "DISTRICT") return true;
-  if (t.type === "INTERNAL_URL") return /^\/[^/?#]+$/.test(t.url);
+  if (t.type === "INTERNAL_URL") return typeof t.url === "string" && /^\/[^/?#]+$/.test(t.url);
   return false;
 }
 
@@ -177,19 +178,22 @@ export function MenuTreeEditor(props: Props) {
   // Walk the tree once per render to find broken items. Cheap: tree caps
   // at ~30 items in practice (header/footer/mobile each).
   const brokenItems: { label: string; reason: string }[] = [];
-  for (const top of tree) {
-    const flat = [top, ...(top.children || [])];
+  for (const top of (Array.isArray(tree) ? tree : [])) {
+    if (!top) continue;
+    const flat = [top, ...(Array.isArray(top.children) ? top.children : [])];
     for (const it of flat) {
-      if (it.target.type === "CATEGORY" && !validCategorySet.has(it.target.categorySlug)) {
-        brokenItems.push({ label: it.label, reason: `category "${it.target.categorySlug}" deleted or inactive` });
-      } else if (it.target.type === "CONTENT" && !validContentSet.has(it.target.contentId)) {
-        brokenItems.push({ label: it.label, reason: `content row missing or unpublished` });
+      if (!it || !it.target) continue;
+      if (it.target.type === "CATEGORY" && it.target.categorySlug && !validCategorySet.has(it.target.categorySlug)) {
+        brokenItems.push({ label: it.label || "Untitled", reason: `category "${it.target.categorySlug}" deleted or inactive` });
+      } else if (it.target.type === "CONTENT" && it.target.contentId && !validContentSet.has(it.target.contentId)) {
+        brokenItems.push({ label: it.label || "Untitled", reason: `content row missing or unpublished` });
       }
     }
   }
   const isBroken = (item: Item): boolean => {
-    if (item.target.type === "CATEGORY") return !validCategorySet.has(item.target.categorySlug);
-    if (item.target.type === "CONTENT") return !validContentSet.has(item.target.contentId);
+    if (!item || !item.target) return false;
+    if (item.target.type === "CATEGORY" && item.target.categorySlug) return !validCategorySet.has(item.target.categorySlug);
+    if (item.target.type === "CONTENT" && item.target.contentId) return !validContentSet.has(item.target.contentId);
     return false;
   };
 

@@ -9,3 +9,4 @@ export default async function AdsSubrouteRedirect({
   const path = Array.isArray(slug) ? slug.join("/") : "";
   redirect(`/admin/ads${path ? `/${path}` : ""}`);
 }
+

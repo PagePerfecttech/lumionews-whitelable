@@ -339,7 +339,15 @@ export async function GET(req: NextRequest) {
     }
 
     // NewsData.io handler with automatic Google News fallback
-    if (!NEWSDATA_API_KEY) {
+    let activeNewsKey = NEWSDATA_API_KEY;
+    if (!activeNewsKey) {
+      try {
+        const row = await prisma.siteConfig.findUnique({ where: { key: "news_api_key" } });
+        if (row?.value) activeNewsKey = row.value;
+      } catch {}
+    }
+
+    if (!activeNewsKey) {
       const fallbackItems = await fetchGoogleNewsRssItems(query, language, size);
       return NextResponse.json({
         total: fallbackItems.length,
@@ -351,7 +359,7 @@ export async function GET(req: NextRequest) {
 
     const category = searchParams.get("category") || "";
     const sizeStr = Math.min(size, 10).toString();
-    let url = `https://newsdata.io/api/1/latest?apikey=${NEWSDATA_API_KEY}&q=${encodeURIComponent(query)}&language=${language}&size=${sizeStr}`;
+    let url = `https://newsdata.io/api/1/latest?apikey=${activeNewsKey}&q=${encodeURIComponent(query)}&language=${language}&size=${sizeStr}`;
     if (category) url += `&category=${category}`;
 
     try {

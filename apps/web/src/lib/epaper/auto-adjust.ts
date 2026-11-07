@@ -381,8 +381,12 @@ export async function autoAdjustEditionPages(
     select: { id: true, pageNumber: true, templateSlug: true, layout: true },
   });
   const bundles = pages.map((p) => {
-    const layout = (p.layout as unknown as { coordSystem?: string; blocks?: AdjustableBlock[] }) ?? {};
-    const blocks = layout.blocks || [];
+    let raw = p.layout;
+    if (typeof raw === "string") {
+      try { raw = JSON.parse(raw); } catch {}
+    }
+    const layout = (raw as unknown as { coordSystem?: string; blocks?: AdjustableBlock[] }) ?? {};
+    const blocks: AdjustableBlock[] = Array.isArray(layout.blocks) ? layout.blocks : [];
     return {
       id: p.id,
       pageNumber: p.pageNumber,

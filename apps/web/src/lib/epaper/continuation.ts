@@ -119,11 +119,18 @@ export async function buildContinuations(editionId: string): Promise<number> {
     where: { editionId },
     orderBy: { pageNumber: "asc" },
     select: { id: true, pageNumber: true, layout: true },
-  })).map((p) => ({
-    id: p.id,
-    pageNumber: p.pageNumber,
-    blocks: ((p.layout as unknown as { blocks: Block[] }) ?? { blocks: [] }).blocks,
-  })) as PageBundle[];
+  })).map((p) => {
+    let raw = p.layout;
+    if (typeof raw === "string") {
+      try { raw = JSON.parse(raw); } catch {}
+    }
+    const blocks: Block[] = Array.isArray((raw as any)?.blocks) ? (raw as any).blocks : [];
+    return {
+      id: p.id,
+      pageNumber: p.pageNumber,
+      blocks,
+    };
+  }) as PageBundle[];
 
   // Collect every distinct articleId on every lead/major.
   const articleIds = new Set<string>();

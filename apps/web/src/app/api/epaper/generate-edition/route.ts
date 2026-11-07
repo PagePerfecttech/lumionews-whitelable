@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@rayalaseema/db";
+import { prisma, seedEpaperTemplates } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { requireKyc } from "@/lib/kyc-guard";
 import { autofillTemplate, type BlockSlot } from "@/lib/epaper/autofill";
@@ -62,12 +62,23 @@ export async function POST(req: NextRequest) {
     const contentWindow = { since: winSince, until: winUntil };
     const referenceTime = winUntil.getTime();
 
-    const templates = await prisma.epaperTemplate.findMany({
+    let templates = await prisma.epaperTemplate.findMany({
       where: { active: true },
       orderBy: { sortOrder: "asc" },
     });
     if (templates.length === 0) {
-      return NextResponse.json({ error: "No active templates - run seed-epaper-templates.ts" }, { status: 400 });
+      try {
+        await seedEpaperTemplates(prisma);
+        templates = await prisma.epaperTemplate.findMany({
+          where: { active: true },
+          orderBy: { sortOrder: "asc" },
+        });
+      } catch (err) {
+        console.error("Auto-seeding epaper templates failed:", err);
+      }
+    }
+    if (templates.length === 0) {
+      return NextResponse.json({ error: "No active templates found. Please seed templates first." }, { status: 400 });
     }
 
     // One main edition row per day. Per-district editions are now pages within
@@ -111,11 +122,16 @@ export async function POST(req: NextRequest) {
 
     for (let i = 0; i < templates.length; i++) {
       const t = templates[i];
-      const layout = (t.layout as unknown as { blocks: BlockSlot[] });
+      let rawLayout = t.layout;
+      if (typeof rawLayout === "string") {
+        try { rawLayout = JSON.parse(rawLayout); } catch {}
+      }
+      const rawBlocks = (rawLayout as any)?.blocks;
+      const blocks: BlockSlot[] = Array.isArray(rawBlocks) ? rawBlocks : [];
 
       const result = await autofillTemplate({
         templateSlug: t.slug,
-        templateLayout: layout,
+        templateLayout: { blocks },
         templateRules: (t.fillRules as Record<string, unknown> | null) ?? undefined,
         excludeArticleIds: usedArticles,
         window: contentWindow,
@@ -167,7 +183,11 @@ export async function POST(req: NextRequest) {
     let toppedUp = 0;
     const STORY = new Set(["lead", "major", "secondary", "brief"]);
     for (const p of pagesForTopUp) {
-      const blocks = (((p.layout as unknown as { blocks?: BlockSlot[] }) ?? {}).blocks ?? []);
+      let rawLayout = p.layout;
+      if (typeof rawLayout === "string") {
+        try { rawLayout = JSON.parse(rawLayout); } catch {}
+      }
+      const blocks: BlockSlot[] = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
       if (!blocks.some((b) => STORY.has(b.type) && !b.articleId && !b.locked)) continue;
       const tpl = templates.find((x) => x.slug === p.templateSlug);
       const r = await autofillTemplate({
@@ -201,8 +221,14 @@ export async function POST(req: NextRequest) {
       select: { templateSlug: true, layout: true },
     });
     const slugsWithEmpties = pagesAfterTopUp
-      .filter((p) => ((((p.layout as unknown as { blocks?: BlockSlot[] }) ?? {}).blocks ?? [])
-        .some((b) => STORY.has(b.type) && !b.articleId && !b.locked)))
+      .filter((p) => {
+        let rawLayout = p.layout;
+        if (typeof rawLayout === "string") {
+          try { rawLayout = JSON.parse(rawLayout); } catch {}
+        }
+        const blocks: BlockSlot[] = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
+        return blocks.some((b) => STORY.has(b.type) && !b.articleId && !b.locked);
+      })
       .map((p) => p.templateSlug ?? "")
       .filter(Boolean);
     const pagesAdjusted = await autoAdjustEditionPages(edition.id, { skipTemplateSlugs: ["front", ...slugsWithEmpties] });

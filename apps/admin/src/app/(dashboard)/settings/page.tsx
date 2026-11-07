@@ -126,6 +126,16 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     ],
   },
   {
+    title: "AI & External News API Keys",
+    icon: "🤖",
+    fields: [
+      { key: "gemini_api_key", label: "Google Gemini AI API Key", type: "password", placeholder: "AIzaSy... (Used for AI Rewriting & News Summaries)" },
+      { key: "news_api_key", label: "NewsData.io / NewsAPI Key", type: "password", placeholder: "pub_... or api key (Used for Auto-Fetch News Feed)" },
+      { key: "openai_api_key", label: "OpenAI API Key (Optional)", type: "password", placeholder: "sk-proj-... (Alternative AI model)" },
+      { key: "youtube_api_key", label: "YouTube Data API v3 Key", type: "password", placeholder: "From Google Cloud Console" },
+    ],
+  },
+  {
     title: "Social Media API Keys (for auto-posting)",
     icon: "🔑",
     fields: [

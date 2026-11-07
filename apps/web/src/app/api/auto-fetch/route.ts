@@ -276,6 +276,14 @@ export async function POST(req: NextRequest) {
 
     const trimmedKeyword = (keywordOverride || "").trim();
 
+    let activeKey = NEWSDATA_KEY;
+    if (!activeKey) {
+      try {
+        const row = await prisma.siteConfig.findUnique({ where: { key: "news_api_key" } });
+        if (row?.value) activeKey = row.value;
+      } catch {}
+    }
+
     for (const catSlug of categoriesToFetch) {
       const config = getCategoryConfig(catSlug);
       const effectiveQ = trimmedKeyword || config.q;
@@ -285,10 +293,10 @@ export async function POST(req: NextRequest) {
       let fetchError: string | undefined = undefined;
 
       // Check if user specifically requested newsdata and key is present
-      const tryNewsData = requestedProvider === "newsdata" || (!requestedProvider && !!NEWSDATA_KEY);
+      const tryNewsData = requestedProvider === "newsdata" || (!requestedProvider && !!activeKey);
 
-      if (tryNewsData && NEWSDATA_KEY) {
-        const res = await fetchNewsData(effectiveQ, config.newsCategory, NEWSDATA_KEY, fromDate, toDate, domain, cursors?.[catSlug]);
+      if (tryNewsData && activeKey) {
+        const res = await fetchNewsData(effectiveQ, config.newsCategory, activeKey, fromDate, toDate, domain, cursors?.[catSlug]);
         articles = res.articles;
         nextCursor = res.nextCursor;
         if (res.error) fetchError = res.error;
@@ -420,8 +428,8 @@ export async function POST(req: NextRequest) {
 
     try {
       let articles: RawArticle[] = [];
-      if (NEWSDATA_KEY) {
-        const nd = await fetchNewsData(config.q, config.newsCategory, NEWSDATA_KEY);
+      if (activeKey) {
+        const nd = await fetchNewsData(config.q, config.newsCategory, activeKey);
         articles = nd.articles;
       }
       if (articles.length === 0) {

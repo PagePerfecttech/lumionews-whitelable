@@ -272,13 +272,14 @@ export async function autofillTemplate(input: AutofillInput): Promise<AutofillRe
   const refTime = input.referenceTime ?? Date.now();
   const [pool, heat] = await Promise.all([loadCandidatePool(input), categoryHeatMap(refTime)]);
   const used = new Set<string>(input.excludeArticleIds || []);
+  const allBlocks = Array.isArray(input.templateLayout?.blocks) ? input.templateLayout.blocks : [];
   // Preserve any already-locked assignments
-  for (const b of input.templateLayout.blocks) {
+  for (const b of allBlocks) {
     if (b.locked && b.articleId) used.add(b.articleId);
   }
 
   // Sort slots by priority - fill leads before briefs so leads get pick of pool.
-  const storySlots = input.templateLayout.blocks
+  const storySlots = allBlocks
     .filter((b) => STORY_TYPES.has(b.type) && !b.locked)
     .sort((a, b) => (SLOT_TYPE_PRIORITY[b.type] ?? 0) - (SLOT_TYPE_PRIORITY[a.type] ?? 0));
 

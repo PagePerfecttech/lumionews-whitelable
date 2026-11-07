@@ -46,17 +46,58 @@ export function LiveTVTrigger({
         type="button"
         onClick={handleClick}
         className={`masthead-tile masthead-tile-live cursor-pointer ${className}`}
+        style={{
+          background: "#fef2f2",
+          borderColor: "#fca5a5",
+          color: "#dc2626",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "2px",
+          width: "74px",
+          padding: "4px 10px",
+          borderRadius: "6px",
+          border: "1px solid #fca5a5",
+        }}
         aria-label="ప్రత్యక్ష ప్రసారం (Watch Live TV)"
         title="ప్రత్యక్ష ప్రసారం (Watch Live TV)"
       >
-        <div className="relative flex items-center justify-center">
-          <span className="absolute -top-1 -right-1 flex h-2 w-2">
+        <div className="relative flex items-center justify-center" style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <span className="absolute -top-1 -right-1 flex h-2 w-2" style={{ position: "absolute", top: "-3px", right: "-4px", display: "flex", width: 8, height: 8 }}>
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
           </span>
-          <Radio className="size-5 text-red-600" />
+          <svg
+            className="size-5 text-red-600"
+            style={{ width: "20px", height: "20px", color: "#dc2626" }}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            viewBox="0 0 24 24"
+          >
+            <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+            <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+            <circle cx="12" cy="12" r="2" fill="#dc2626" />
+            <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+            <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+          </svg>
         </div>
-        <span className="masthead-tile-label">Live</span>
+        <span
+          className="masthead-tile-label"
+          style={{
+            color: "#dc2626",
+            fontFamily: "var(--font-sans, system-ui)",
+            fontSize: "11px",
+            fontWeight: 700,
+            letterSpacing: "0.02em",
+            lineHeight: 1.2,
+          }}
+        >
+          Live
+        </span>
       </button>
     );
   }

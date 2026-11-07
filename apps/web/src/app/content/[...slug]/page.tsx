@@ -9,3 +9,4 @@ export default async function ContentSubrouteRedirect({
   const path = Array.isArray(slug) ? slug.join("/") : "";
   redirect(`/admin/content${path ? `/${path}` : ""}`);
 }
+

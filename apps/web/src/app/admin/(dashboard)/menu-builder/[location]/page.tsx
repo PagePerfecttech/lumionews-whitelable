@@ -28,10 +28,10 @@ function parseLocation(slug: string): MenuLocation | null {
 
 export default async function MenuBuilderPage({ params }: { params: Promise<{ location: string }> }) {
   const session = await auth();
-  if (!session?.user) redirect("/login");
+  if (!session?.user) redirect("/admin/login");
   const role = (session.user as any).role;
   // ADMIN + EDITOR - same gate as Page Builder.
-  if (!["ADMIN", "EDITOR"].includes(role)) redirect("/");
+  if (!["ADMIN", "EDITOR"].includes(role)) redirect("/admin");
 
   const { location: slug } = await params;
   const location = parseLocation(slug);
@@ -83,15 +83,27 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
   // then check which still exist. Items pointing at deleted rows get the ⚠
   // marker + a top-of-page banner.
   type AnyItem = { target?: { type?: string; categorySlug?: string; contentId?: string }; children?: AnyItem[] };
-  const draftView = ((menu.draftItems ?? menu.items) as AnyItem[]) || [];
+  let draftView: AnyItem[] = [];
+  try {
+    const raw = menu.draftItems ?? menu.items;
+    if (typeof raw === "string") {
+      draftView = JSON.parse(raw);
+    } else if (Array.isArray(raw)) {
+      draftView = raw as AnyItem[];
+    }
+  } catch {}
+  if (!Array.isArray(draftView)) draftView = [];
+
   const referencedCategorySlugs = new Set<string>();
   const referencedContentIds = new Set<string>();
   const walk = (items: AnyItem[]) => {
+    if (!Array.isArray(items)) return;
     for (const it of items) {
+      if (!it || typeof it !== "object") continue;
       const t = it.target;
       if (t?.type === "CATEGORY" && t.categorySlug) referencedCategorySlugs.add(t.categorySlug);
       if (t?.type === "CONTENT" && t.contentId) referencedContentIds.add(t.contentId);
-      if (it.children?.length) walk(it.children);
+      if (Array.isArray(it.children) && it.children.length) walk(it.children);
     }
   };
   walk(draftView);
@@ -116,26 +128,38 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
     validContentRows.filter((r) => r.status === "PUBLISHED").map((r) => r.id),
   );
 
+  let safePublishedItems: any[] = [];
+  try {
+    const rawPub = menu.items;
+    if (typeof rawPub === "string") safePublishedItems = JSON.parse(rawPub);
+    else if (Array.isArray(rawPub)) safePublishedItems = rawPub;
+  } catch {}
+
+  const rawActiveItems = (menu.draftItems !== null && menu.draftItems !== undefined) ? menu.draftItems : menu.items;
+  let safeActiveItems: any[] = [];
+  try {
+    if (typeof rawActiveItems === "string") safeActiveItems = JSON.parse(rawActiveItems);
+    else if (Array.isArray(rawActiveItems)) safeActiveItems = rawActiveItems;
+  } catch {}
+
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
-      <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
-        <MenuTreeEditor
-          menuId={menu.id}
-          location={slug}
-          label={LOCATION_LABELS[slug] || slug}
-          items={dedistrictizeMenuTree(normalizeMenuTreeUrls((menu.draftItems as any) || (menu.items as any) || []))}
-          publishedItems={(menu.items as any) || []}
-          isPublished={menu.isPublished}
-          hasUnpublishedDraft={menu.draftItems !== null}
-          versionCount={menu._count.versions}
-          categories={categories}
-          districts={districts}
-          recentContent={JSON.parse(JSON.stringify(recentContent))}
-          validCategorySlugs={[...validCategorySlugs]}
-          validContentIds={[...validContentIds]}
-          currentUserName={(session.user.name as string) || (session.user.email as string) || "Editor"}
-        />
-      </main>
+    <div className="w-full">
+      <MenuTreeEditor
+        menuId={menu.id}
+        location={slug}
+        label={LOCATION_LABELS[slug] || slug}
+        items={dedistrictizeMenuTree(normalizeMenuTreeUrls(safeActiveItems))}
+        publishedItems={safePublishedItems}
+        isPublished={menu.isPublished}
+        hasUnpublishedDraft={menu.draftItems !== null && menu.draftItems !== undefined}
+        versionCount={menu._count.versions}
+        categories={categories}
+        districts={districts}
+        recentContent={JSON.parse(JSON.stringify(recentContent))}
+        validCategorySlugs={[...validCategorySlugs]}
+        validContentIds={[...validContentIds]}
+        currentUserName={(session.user.name as string) || (session.user.email as string) || "Editor"}
+      />
     </div>
   );
 }

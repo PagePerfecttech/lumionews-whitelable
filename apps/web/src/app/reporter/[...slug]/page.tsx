@@ -9,3 +9,4 @@ export default async function ReporterSubrouteRedirect({
   const path = Array.isArray(slug) ? slug.join("/") : "";
   redirect(`/admin/reporter${path ? `/${path}` : ""}`);
 }
+
