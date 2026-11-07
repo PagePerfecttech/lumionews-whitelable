@@ -101,10 +101,17 @@
         }
         .masthead-tile-breaking { border-color: #fecaca; background: #fff5f5; }
         .masthead-tile-breaking:hover { background: #fff1f1; border-color: #f87171; }
-        .masthead-tile-live { border-color: #fca5a5; background: #fef2f2; }
-        .masthead-tile-live:hover { background: #fee2e2; border-color: #ef4444; }
+        .masthead-tile-live { border-color: #fca5a5 !important; background: #fef2f2 !important; }
+        .masthead-tile-live:hover { background: #fee2e2 !important; border-color: #ef4444 !important; }
         .masthead-tile-live .masthead-tile-label {
-          color: #dc2626;
+          color: #dc2626 !important;
+        }
+        :is(.dark) .masthead-tile-live {
+          background: rgba(220, 38, 38, 0.15) !important;
+          border-color: rgba(248, 113, 113, 0.3) !important;
+        }
+        :is(.dark) .masthead-tile-live .masthead-tile-label {
+          color: #f87171 !important;
         }
         .masthead-tile-epaper {
           flex-direction: row;

@@ -8,32 +8,45 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || config.publisher_brand_name || tenant.name;
+  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
+  return {
+    title: `Corrections Policy | ${brandLocal}`,
+    description: `How ${brand} handles factual errors - corrections process, timelines, and how to request a correction.`,
+    alternates: { canonical: "/corrections-policy" },
+  };
+}
 
-export const metadata: Metadata = {
-  title: "Corrections Policy",
-  description:
-    "How Rayalaseema News handles factual errors - corrections process, timelines, and how to request a correction.",
-  alternates: { canonical: `${SITE_URL}/corrections-policy` },
-};
+export default async function CorrectionsPolicyPage() {
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || config.publisher_brand_name || tenant.name;
+  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
+  const editorialEmail = config.editorial_email || config.contact_email || tenant.organization.contactEmail || `editor@${tenant.domain}`;
+  const siteUrl = tenant.siteUrl || "https://example.com";
 
-export default function CorrectionsPolicyPage() {
   const ld = buildBreadcrumbListSchema({
-    items: [{ name: "Home", url: SITE_URL }, { name: "Corrections Policy" }],
+    items: [{ name: "Home", url: siteUrl }, { name: "Corrections Policy" }],
   });
+
   return (
     <div className="min-h-screen bg-gray-50">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(ld) }} />
-      <SiteHeader />
+      <SiteHeader config={config} />
       <main style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px" }}>
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Corrections Policy</h1>
-        <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: 2026-05-27</p>
+        <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: {new Date().getFullYear()}</p>
 
         <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
-            Rayalaseema News commits to fixing factual errors promptly and transparently. Readers should never
+            {brand} ({brandLocal}) commits to fixing factual errors promptly and transparently. Readers should never
             be left guessing whether what we publish is accurate.
           </p>
 
@@ -46,7 +59,7 @@ export default function CorrectionsPolicyPage() {
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>How to request a correction</h2>
           <p>
-            Email <a href="mailto:corrections@rayalaseemanews.com" style={{ color: "var(--color-brand)" }}>corrections@rayalaseemanews.com</a> with:
+            Email <a href={`mailto:${editorialEmail}`} style={{ color: "var(--color-brand, #DC2626)" }}>{editorialEmail}</a> with:
           </p>
           <ul style={{ paddingLeft: 24, marginBottom: 16 }}>
             <li>The article URL</li>
@@ -82,19 +95,19 @@ export default function CorrectionsPolicyPage() {
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Escalation</h2>
           <p>
-            If you disagree with how we handled a correction request, escalate to the Editor-in-Chief at
-            {" "}<a href="mailto:editor@rayalaseemanews.com" style={{ color: "var(--color-brand)" }}>editor@rayalaseemanews.com</a>.
+            If you disagree with how we handled a correction request, escalate to the editorial desk at
+            {" "}<a href={`mailto:${editorialEmail}`} style={{ color: "var(--color-brand, #DC2626)" }}>{editorialEmail}</a>.
             We will respond within five working days. If you remain dissatisfied, you may approach the Press Council
             of India.
           </p>
 
           <p style={{ marginTop: 24 }}>
-            See also our <Link href="/ethics-policy" style={{ color: "var(--color-brand)" }}>ethics policy</Link>{" "}
-            and <Link href="/editorial-standards" style={{ color: "var(--color-brand)" }}>editorial standards</Link>.
+            See also our <Link href="/ethics-policy" style={{ color: "var(--color-brand, #DC2626)" }}>ethics policy</Link>{" "}
+            and <Link href="/editorial-standards" style={{ color: "var(--color-brand, #DC2626)" }}>editorial standards</Link>.
           </p>
         </div>
       </main>
-      <SiteFooter />
+      <SiteFooter config={config} />
     </div>
   );
 }

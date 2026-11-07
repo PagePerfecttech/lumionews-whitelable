@@ -8,32 +8,45 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || config.publisher_brand_name || tenant.name;
+  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
+  return {
+    title: `Ethics Policy | ${brandLocal}`,
+    description: `${brand} ethics policy - sourcing standards, conflict of interest, anonymous sources, gifts, and paid content disclosure.`,
+    alternates: { canonical: "/ethics-policy" },
+  };
+}
 
-export const metadata: Metadata = {
-  title: "Ethics Policy",
-  description:
-    "Rayalaseema News ethics policy - sourcing standards, conflict of interest, anonymous sources, gifts, and paid content disclosure.",
-  alternates: { canonical: `${SITE_URL}/ethics-policy` },
-};
+export default async function EthicsPolicyPage() {
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || config.publisher_brand_name || tenant.name;
+  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
+  const editorialEmail = config.editorial_email || config.contact_email || tenant.organization.contactEmail || `editor@${tenant.domain}`;
+  const siteUrl = tenant.siteUrl || "https://example.com";
 
-export default function EthicsPolicyPage() {
   const ld = buildBreadcrumbListSchema({
-    items: [{ name: "Home", url: SITE_URL }, { name: "Ethics Policy" }],
+    items: [{ name: "Home", url: siteUrl }, { name: "Ethics Policy" }],
   });
+
   return (
     <div className="min-h-screen bg-gray-50">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(ld) }} />
-      <SiteHeader />
+      <SiteHeader config={config} />
       <main style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px" }}>
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>Ethics Policy</h1>
-        <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: 2026-05-27</p>
+        <p style={{ fontSize: 13, color: "#888", marginBottom: 24 }}>Last reviewed: {new Date().getFullYear()}</p>
 
         <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
-            Rayalaseema News commits to honest, accurate, and independent journalism for the Rayalaseema region.
+            {brand} ({brandLocal}) commits to honest, accurate, and independent journalism.
             Our ethics policy sets the standards every reporter, editor, and contributor follows. We treat these as
             commitments to our readers, not internal guidelines.
           </p>
@@ -48,7 +61,7 @@ export default function EthicsPolicyPage() {
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Independence</h2>
           <p>
-            Rayalaseema News is independent of any political party, government office, or corporate interest.
+            {brand} is independent of any political party, government office, or corporate interest.
             No reporter or editor may accept gifts, paid travel, or favours from sources, parties, or PR agencies
             whose work they cover. Reporters disclose any personal connection - family, financial, or social - to
             the subject of a story before reporting it.
@@ -59,8 +72,7 @@ export default function EthicsPolicyPage() {
             We use anonymous sources only when (a) the information is in the public interest, (b) it cannot
             reasonably be obtained on the record, and (c) the source faces credible risk if named. An anonymous
             source must be known to at least one editor, who decides whether the source's information meets our
-            evidence bar. We describe the source's position generically (e.g. "a senior official in the Kurnool
-            collectorate") so readers can judge credibility without exposing the source's identity.
+            evidence bar. We describe the source's position generically so readers can judge credibility without exposing the source's identity.
           </p>
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Sponsored content</h2>
@@ -95,18 +107,18 @@ export default function EthicsPolicyPage() {
 
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>How to report a violation</h2>
           <p>
-            If you believe Rayalaseema News has violated this policy, email
-            {" "}<a href="mailto:ethics@rayalaseemanews.com" style={{ color: "var(--color-brand)" }}>ethics@rayalaseemanews.com</a>{" "}
-            with the article URL and a description of the concern. Complaints are reviewed by the Editor-in-Chief
+            If you believe {brand} has violated this policy, email
+            {" "}<a href={`mailto:${editorialEmail}`} style={{ color: "var(--color-brand, #DC2626)" }}>{editorialEmail}</a>{" "}
+            with the article URL and a description of the concern. Complaints are reviewed by the editorial desk
             within five working days. See also our
-            {" "}<Link href="/corrections-policy" style={{ color: "var(--color-brand)" }}>corrections policy</Link>{" "}
+            {" "}<Link href="/corrections-policy" style={{ color: "var(--color-brand, #DC2626)" }}>corrections policy</Link>{" "}
             for factual errors and our
-            {" "}<Link href="/feedback-policy" style={{ color: "var(--color-brand)" }}>feedback policy</Link>{" "}
+            {" "}<Link href="/feedback-policy" style={{ color: "var(--color-brand, #DC2626)" }}>feedback policy</Link>{" "}
             for other concerns.
           </p>
         </div>
       </main>
-      <SiteFooter />
+      <SiteFooter config={config} />
     </div>
   );
 }

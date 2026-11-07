@@ -16,12 +16,10 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { prisma, computePressCardStatus, isValidPressCardToken, type PressCardLiveStatus } from "@rayalaseema/db";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const dynamic = "force-dynamic";
-
-const PUBLISHER = "Medha Publications Pvt Ltd";
-const CIN = "U58130AP2026PTC127049";
-const REPORT_EMAIL = "social@rayalaseemanews.com";
 
 async function fetchCard(token: string) {
   if (!isValidPressCardToken(token)) return null;
@@ -38,8 +36,12 @@ async function fetchCard(token: string) {
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   const card = await fetchCard(token);
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || tenant.name;
+
   return {
-    title: card ? `Press card ${card.cardNo} - ${card.name} | Rayalaseema News` : "Press card not found | Rayalaseema News",
+    title: card ? `Press card ${card.cardNo} - ${card.name} | ${brand}` : `Press card not found | ${brand}`,
     robots: { index: false, follow: false },
   };
 }
@@ -48,39 +50,46 @@ const STATUS_UI: Record<PressCardLiveStatus, { label: string; sub: string; bg: s
   ACTIVE:    { label: "VERIFIED · ACTIVE", sub: "This press card is genuine and currently valid.", bg: "#0f9d58", fg: "#fff" },
   EXPIRED:   { label: "EXPIRED",           sub: "This card's validity period has ended. Treat as not valid.", bg: "#c62828", fg: "#fff" },
   REVOKED:   { label: "REVOKED",           sub: "This card has been cancelled by the publisher. Not valid.", bg: "#b71c1c", fg: "#fff" },
-  SEPARATED: { label: "FORMER STAFF",      sub: "The holder is no longer with Rayalaseema News. This card is not valid.", bg: "#546e7a", fg: "#fff" },
+  SEPARATED: { label: "SEPARATED",         sub: "This journalist is no longer with the publication. Treat as not valid.", bg: "#b71c1c", fg: "#fff" },
 };
 
-function fmt(d: Date) {
-  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+function fmt(d: Date | null) {
+  if (!d) return "-";
+  return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
 }
 
-export default async function VerifyPressCardPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function PressCardVerifyPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const card = await fetchCard(token);
   if (!card) notFound();
 
-  const live = computePressCardStatus(card, new Date(), card.user ?? undefined);
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || tenant.name;
+  const publisherName = config.publisher_brand_name || tenant.organization.publisherName || brand;
+  const legalName = config.publisher_legal_name || tenant.organization.legalName || publisherName;
+  const cin = config.publisher_cin || tenant.organization.cin || "";
+  const reportEmail = config.contact_email || config.editorial_email || tenant.organization.contactEmail || "editor@example.com";
+
+  const live = computePressCardStatus(card);
   const ui = STATUS_UI[live];
   const dim = live !== "ACTIVE";
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <SiteHeader />
-      <main style={{ maxWidth: 520, margin: "0 auto", padding: "28px 16px 48px" }}>
-        <p style={{ fontSize: 12, letterSpacing: 2, color: "#777", fontWeight: 700, textTransform: "uppercase", marginBottom: 10 }}>
-          Press card verification
-        </p>
-
-        <div role="status" aria-live="polite" style={{ background: ui.bg, color: ui.fg, borderRadius: 12, padding: "16px 18px", marginBottom: 18 }}>
-          <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: 1 }}>{ui.label}</div>
-          <div style={{ fontSize: 14, opacity: 0.95, marginTop: 4 }}>{ui.sub}</div>
-          {card.revokedAt && (
-            <div style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>Revoked on {fmt(card.revokedAt)}</div>
+      <SiteHeader config={config} />
+      <main style={{ maxWidth: 640, margin: "0 auto", padding: "32px 16px 48px" }}>
+        <div style={{ background: ui.bg, color: ui.fg, padding: "16px 20px", borderRadius: 12, marginBottom: 20, boxShadow: "0 2px 8px rgba(0,0,0,.08)" }}>
+          <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: 0.5 }}>{ui.label}</div>
+          <div style={{ fontSize: 13.5, opacity: 0.95, marginTop: 4 }}>{ui.sub}</div>
+          {live === "REVOKED" && card.revokedAt && (
+            <div style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>
+              Cancelled on {fmt(card.revokedAt)}.
+            </div>
           )}
           {live === "SEPARATED" && card.user?.lastWorkingDate && (
             <div style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>
-              Worked with Rayalaseema News {card.user.joinedAt ? `from ${fmt(card.user.joinedAt)} ` : ""}until {fmt(card.user.lastWorkingDate)}.
+              Worked with {brand} {card.user.joinedAt ? `from ${fmt(card.user.joinedAt)} ` : ""}until {fmt(card.user.lastWorkingDate)}.
             </div>
           )}
         </div>
@@ -115,16 +124,16 @@ export default async function VerifyPressCardPage({ params }: { params: Promise<
           </div>
 
           <div style={{ borderTop: "1px solid #eee", padding: "12px 18px", fontSize: 12.5, color: "#555", lineHeight: 1.5 }}>
-            Issued by <strong>{PUBLISHER}</strong>, publisher of <Link href="/" style={{ color: "#D50000", fontWeight: 700 }}>Rayalaseema News</Link>.
-            CIN {CIN}. The holder is authorised to gather news on behalf of Rayalaseema News only while this page shows ACTIVE.
+            Issued by <strong>{legalName || publisherName}</strong>, publisher of <Link href="/" style={{ color: "#D50000", fontWeight: 700 }}>{brand}</Link>.
+            {cin ? ` CIN ${cin}.` : ""} The holder is authorised to gather news on behalf of {brand} only while this page shows ACTIVE.
             Always compare the photo above with the person presenting the card.
           </div>
         </section>
 
         <p style={{ fontSize: 12.5, color: "#666", marginTop: 16, lineHeight: 1.5 }}>
           Suspect misuse, or the photo does not match?{" "}
-          <a href={`mailto:${REPORT_EMAIL}?subject=Press%20card%20${encodeURIComponent(card.cardNo)}`} style={{ color: "#D50000", fontWeight: 700 }}>
-            Report to {REPORT_EMAIL}
+          <a href={`mailto:${reportEmail}?subject=Press%20card%20${encodeURIComponent(card.cardNo)}`} style={{ color: "#D50000", fontWeight: 700 }}>
+            Report to {reportEmail}
           </a>
           . See also our <Link href="/masthead" style={{ color: "#D50000" }}>masthead</Link> and{" "}
           <Link href="/ethics-policy" style={{ color: "#D50000" }}>ethics policy</Link>.

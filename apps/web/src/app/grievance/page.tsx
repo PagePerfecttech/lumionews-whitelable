@@ -3,31 +3,46 @@ import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { GrievanceForm } from "@/components/grievance-form";
+import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
-const tenant = getTenantConfig();
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || tenant.name;
+  const siteUrl = config.site_url || tenant.siteUrl;
 
-export const metadata: Metadata = {
-  title: `Grievance Redressal | ${tenant.name}`,
-  description: `Grievance Redressal Officer and mechanism under Rule 11 of Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 for ${tenant.name}.`,
-  alternates: { canonical: `${tenant.siteUrl}/grievance` },
-};
+  return {
+    title: `Grievance Redressal | ${brand}`,
+    description: `Grievance Redressal Officer and mechanism under Rule 11 of Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 for ${brand}.`,
+    alternates: { canonical: `${siteUrl}/grievance` },
+  };
+}
 
-export default function GrievancePage() {
-  const ld = buildBreadcrumbListSchema({
-    items: [{ name: "Home", url: tenant.siteUrl }, { name: "Grievance Redressal" }],
-  });
+export default async function GrievancePage() {
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const brand = config.site_title || tenant.name;
+  const legalName = config.publisher_legal_name || tenant.organization.legalName || brand;
+  const publisherName = config.publisher_brand_name || tenant.organization.publisherName || brand;
+  const siteUrl = config.site_url || tenant.siteUrl;
+  const grievanceEmail = config.grievance_email || config.contact_email || config.editorial_email || tenant.organization.contactEmail || "grievance@example.com";
+  const phone = config.contact_phone || tenant.organization.contactPhone || "+91 (0) News Desk";
 
   const address = tenant.organization.address;
-  const addressFormatted = address
+  const addressFormatted = config.contact_address || (address
     ? `${address.streetAddress || ""}, ${address.locality || ""}, ${address.region || ""}, ${address.postalCode || ""}, ${address.country || "IN"}`
-    : "Corporate Headquarters, News Desk";
+    : "Corporate Headquarters, News Desk");
+
+  const ld = buildBreadcrumbListSchema({
+    items: [{ name: "Home", url: siteUrl }, { name: "Grievance Redressal" }],
+  });
 
   return (
     <div className="min-h-screen bg-gray-50">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(ld) }} />
-      <SiteHeader />
+      <SiteHeader config={config} />
       <main style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px" }}>
         <h1 style={{ fontSize: 32, fontWeight: 900, marginBottom: 6, color: "#111" }}>
           Grievance Redressal Mechanism
@@ -38,23 +53,23 @@ export default function GrievancePage() {
 
         <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
-            <strong>{tenant.name}</strong> ({tenant.organization.legalName || tenant.name}) is committed to ethical, fair, and responsible journalism. In compliance with Rule 11 of the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 and the Digital Personal Data Protection Act, 2023, we have appointed a designated Grievance Redressal Officer to address grievances concerning content published on our website, e-paper, and digital platforms.
+            <strong>{brand}</strong> ({legalName}) is committed to ethical, fair, and responsible journalism. In compliance with Rule 11 of the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 and the Digital Personal Data Protection Act, 2023, we have appointed a designated Grievance Redressal Officer to address grievances concerning content published on our website, e-paper, and digital platforms.
           </p>
 
           <div style={{ backgroundColor: "#f3f4f6", padding: 24, borderRadius: 8, margin: "24px 0", borderLeft: "4px solid #dc2626" }}>
             <h2 style={{ fontSize: 20, fontWeight: 800, marginTop: 0, marginBottom: 12, color: "#111" }}>
               Grievance Redressal Officer Details
             </h2>
-            <p style={{ margin: "4px 0" }}><strong>Publication:</strong> {tenant.organization.publisherName || tenant.name}</p>
-            <p style={{ margin: "4px 0" }}><strong>Entity:</strong> {tenant.organization.legalName || tenant.name}</p>
+            <p style={{ margin: "4px 0" }}><strong>Publication:</strong> {publisherName}</p>
+            <p style={{ margin: "4px 0" }}><strong>Entity:</strong> {legalName}</p>
             <p style={{ margin: "4px 0" }}><strong>Designation:</strong> Grievance Redressal Officer / Compliance Head</p>
             <p style={{ margin: "4px 0" }}>
               <strong>Email:</strong>{" "}
-              <a href={`mailto:${tenant.organization.contactEmail || "grievance@luminews.in"}`} style={{ color: "#dc2626", textDecoration: "underline" }}>
-                {tenant.organization.contactEmail || "grievance@luminews.in"}
+              <a href={`mailto:${grievanceEmail}`} style={{ color: "#dc2626", textDecoration: "underline" }}>
+                {grievanceEmail}
               </a>
             </p>
-            <p style={{ margin: "4px 0" }}><strong>Telephone:</strong> {tenant.organization.contactPhone || "+91 (0) News Desk"}</p>
+            <p style={{ margin: "4px 0" }}><strong>Telephone:</strong> {phone}</p>
             <p style={{ margin: "4px 0" }}><strong>Postal Address:</strong> {addressFormatted}</p>
           </div>
 
@@ -100,4 +115,3 @@ export default function GrievancePage() {
     </div>
   );
 }
-

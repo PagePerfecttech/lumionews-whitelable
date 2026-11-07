@@ -1,5 +1,7 @@
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // E4 (#223) - `revalidate` keeps news-sitemap fresh at the edge (60s)
 // without hitting the DB on every Googlebot crawl.
@@ -46,7 +48,10 @@ export async function GET() {
     articles = [];
   }
 
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const config = await getSiteConfig();
+  const tenant = getTenantConfig();
+  const siteUrl = config.site_url || process.env.SITE_URL || tenant.siteUrl || "https://example.com";
+  const brand = config.site_title || tenant.name;
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -56,7 +61,7 @@ ${articles.map((a) => `  <url>
     <loc>${siteUrl}${articleHref(a)}</loc>
     <news:news>
       <news:publication>
-        <news:name>Rayalaseema News</news:name>
+        <news:name>${escXml(brand)}</news:name>
         <news:language>te</news:language>
       </news:publication>
       <news:publication_date>${(a.publishedAt || new Date()).toISOString()}</news:publication_date>
