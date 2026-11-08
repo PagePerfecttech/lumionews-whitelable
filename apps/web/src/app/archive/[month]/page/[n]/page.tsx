@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!MONTH_PATTERN.test(month) || page === null) return {};
   const config = await getSiteConfig().catch(() => ({} as any));
   const tenant = getTenantConfig();
-  const siteName = config.site_title || tenant.name || "LumiNews";
+  const siteName = config.site_title || tenant.name || "News";
   const siteNameLocal = config.site_title_local || tenant.nameLocal || siteName;
   return {
     title: `${monthLabel(month)} వార్తలు - పేజీ ${page} | ${siteName}`,

@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   ]);
   if (!cartoon) return { title: "Not found" };
   const tenant = getTenantConfig();
-  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
+  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
   const url = `${SITE_URL}/cartoon/${slug}`;
   const ogImage = cartoon.imageUrl || cartoon.featuredImage || `${SITE_URL}/api/og/${slug}`;
   return {

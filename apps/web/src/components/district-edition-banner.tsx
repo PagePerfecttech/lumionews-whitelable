@@ -12,6 +12,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 
 const getEditionData = cache(async (districtSlug: string) => {
   const [district, all] = await Promise.all([
@@ -97,14 +98,13 @@ export async function DistrictEditionBanner({ districtSlug }: { districtSlug: st
           >
             {district.name}
           </Link>
-          {/* Brand center - links to the main homepage (the only route back
-              to the full site chrome, exactly like Eenadu's center brand). */}
+          {/* Brand center - links to the main homepage */}
           <Link href="/" style={{ textDecoration: "none", flexShrink: 0, display: "flex", alignItems: "center", gap: 8 }}>
             <span style={{ background: "#fff", color: "#c41e3a", fontWeight: 900, fontSize: 13, padding: "2px 7px", borderRadius: 4, letterSpacing: "-0.02em" }}>
-              LN
+              {getTenantConfig().shortName || "NEWS"}
             </span>
             <span style={{ color: "#fff", fontSize: 22, fontWeight: 900, textShadow: "0 1px 3px rgba(0,0,0,0.5)" }}>
-              LumiNews
+              {getTenantConfig().name || "News"}
             </span>
           </Link>
           {/* Neighbour district top-right. */}

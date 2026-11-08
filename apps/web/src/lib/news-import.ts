@@ -204,8 +204,8 @@ export async function loadImportPrelude(): Promise<{
     try {
       admin = await prisma.user.create({
         data: {
-          email: "editor@lumionews.local",
-          name: "LumiNews Editor",
+          email: "editor@news.local",
+          name: "Desk Editor",
           role: "ADMIN",
           passwordHash: "",
         },

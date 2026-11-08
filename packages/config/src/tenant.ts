@@ -56,8 +56,15 @@ export function getTenantConfig(overrides?: TenantOverrides): TenantConfig {
     overrides?.siteUrl ||
     envVal("SITE_URL", "NEXT_PUBLIC_SITE_URL") ||
     envVal("NEXT_PUBLIC_APP_URL") ||
-    DEFAULT_TENANT_CONFIG.siteUrl;
-  const siteUrl = cleanUrl(rawSiteUrl) || DEFAULT_TENANT_CONFIG.siteUrl;
+    (typeof process !== "undefined" && process.env?.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined) ||
+    (typeof process !== "undefined" && process.env?.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : undefined) ||
+    DEFAULT_TENANT_CONFIG.siteUrl ||
+    "http://localhost:3000";
+  const siteUrl = cleanUrl(rawSiteUrl) || "http://localhost:3000";
 
   const rawAdminUrl =
     overrides?.adminUrl ||
@@ -69,6 +76,12 @@ export function getTenantConfig(overrides?: TenantOverrides): TenantConfig {
   const rawDomain =
     overrides?.domain ||
     envVal("TENANT_DOMAIN", "NEXT_PUBLIC_TENANT_DOMAIN") ||
+    (typeof process !== "undefined" && process.env?.VERCEL_PROJECT_PRODUCTION_URL
+      ? process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : undefined) ||
+    (typeof process !== "undefined" && process.env?.VERCEL_URL
+      ? process.env.VERCEL_URL
+      : undefined) ||
     siteUrl;
   const domain = cleanDomain(rawDomain) || DEFAULT_TENANT_CONFIG.domain;
 

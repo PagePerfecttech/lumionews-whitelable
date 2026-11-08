@@ -27,7 +27,7 @@ const QUICK_LINKS = [
 export default async function NotFound() {
   const tenant = getTenantConfig();
   let brandLogo = tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || "/logo.png";
-  let brandName = tenant.name || "LumiNews";
+  let brandName = tenant.name || "News";
   let brandNameLocal = tenant.nameLocal || "వార్తలు";
 
   try {

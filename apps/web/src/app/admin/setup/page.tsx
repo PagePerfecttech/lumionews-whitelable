@@ -33,6 +33,7 @@ import {
   Check,
 } from "lucide-react";
 import { TemplateSelector } from "@/components/template-selector";
+import { getTenantConfig } from "@rayalaseema/config";
 import { TEMPLATE_PRESETS } from "@/lib/template-presets";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,17 +126,19 @@ export default function SetupWizardPage() {
   const [adminPhone, setAdminPhone] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
 
+  const tenant = getTenantConfig();
+
   // Step 3: Branding
-  const [siteTitle, setSiteTitle] = useState<string>("LumiNews");
-  const [siteTitleLocal, setSiteTitleLocal] = useState<string>("ల్యూమినో న్యూస్");
-  const [siteDescription, setSiteDescription] = useState<string>("Independent Digital News & Media Platform");
-  const [brandColor, setBrandColor] = useState<string>("#C41E3A");
-  const [logoUrl, setLogoUrl] = useState<string>("");
+  const [siteTitle, setSiteTitle] = useState<string>(tenant.name || "News Portal");
+  const [siteTitleLocal, setSiteTitleLocal] = useState<string>(tenant.nameLocal || "వార్తా పోర్టల్");
+  const [siteDescription, setSiteDescription] = useState<string>(tenant.description || "Independent Digital News & Media Platform");
+  const [brandColor, setBrandColor] = useState<string>(tenant.theme?.primaryColor || "#C41E3A");
+  const [logoUrl, setLogoUrl] = useState<string>(tenant.assets?.logoLightUrl || "");
   const [logoStorageProvider, setLogoStorageProvider] = useState<string>("");
   const [themeTemplate, setThemeTemplate] = useState<string>("broadsheet");
 
   // Step 4: Contact & Legal Entity
-  const [publisherLegalName, setPublisherLegalName] = useState<string>("LumiNews Media Private Limited");
+  const [publisherLegalName, setPublisherLegalName] = useState<string>(tenant.organization?.legalName || "Digital Media Private Limited");
   const [contactEmail, setContactEmail] = useState<string>("");
   const [contactPhone, setContactPhone] = useState<string>("");
   const [contactAddress, setContactAddress] = useState<string>("");
@@ -276,7 +279,7 @@ export default function SetupWizardPage() {
     const dbVal = activeDbUrl.trim() || testDbUrl.trim() || "postgresql://USER:PASSWORD@HOST:5432/DB_NAME?sslmode=require";
 
     const envBlock = [
-      "# LumiNews - Required Vercel Environment Variables",
+      "# Production Environment Variables",
       `DATABASE_URL="${dbVal}"`,
       `NEXTAUTH_SECRET="${randomSecret}"`,
       `NEXTAUTH_URL="${origin}"`,
@@ -489,7 +492,7 @@ export default function SetupWizardPage() {
             White-Label Newsroom Installer
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-            LumiNews Platform Setup
+            Newsroom Platform Setup
           </h1>
           <p className="text-slate-400 text-xs sm:text-sm max-w-lg mx-auto">
             Step-by-step onboarding for digital news, e-paper, and editorial workflows.
@@ -938,7 +941,7 @@ export default function SetupWizardPage() {
                       id="siteTitle"
                       value={siteTitle}
                       onChange={(e) => setSiteTitle(e.target.value)}
-                      placeholder="e.g. LumiNews"
+                      placeholder="e.g. Daily Express / News Chronicle"
                       className="bg-slate-950 border-slate-800 text-white text-xs"
                     />
                   </div>
@@ -1217,7 +1220,7 @@ export default function SetupWizardPage() {
                     id="publisherLegalName"
                     value={publisherLegalName}
                     onChange={(e) => setPublisherLegalName(e.target.value)}
-                    placeholder="e.g. Medha Publications Pvt Ltd / LumiNews Media"
+                    placeholder="e.g. Medha Publications Pvt Ltd / Daily Media Ltd"
                     className="bg-slate-950 border-slate-800 text-white text-xs"
                   />
                   <p className="text-[11px] text-slate-500">Renders in the footer copyright notice and legal impressum.</p>

@@ -8,6 +8,7 @@ import { EpaperViewer } from "@/components/epaper-viewer";
 import { EpaperSearchInline } from "@/components/epaper-search-inline";
 import { EpaperDatePicker } from "@/components/epaper-date-picker";
 import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
     getSiteConfig().catch(() => ({} as Record<string, string>)),
   ]);
   const front = latest?.pages[0]?.imageUrl;
-  const brandTitle = config.site_title || "LumiNews";
+  const brandTitle = config.site_title || getTenantConfig().name || "News";
   return {
     title: "ఈ-పేపర్",
     description: `${brandTitle} ఈ-పేపర్ - ప్రధాన + జిల్లా ఎడిషన్లు.`,

@@ -42,8 +42,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
     getSiteConfig().catch(() => ({} as any)),
     Promise.resolve(getTenantConfig()),
   ]);
-  const siteUrl = process.env.SITE_URL || config.site_url || tenant.siteUrl || "https://lumionews.in";
-  const brand = config.site_title || tenant.name || "LumiNews";
+  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
+  const brand = config.site_title || tenant.name || "News";
   const articles = await prisma.content.findMany({
     where: {
       type: "ARTICLE",

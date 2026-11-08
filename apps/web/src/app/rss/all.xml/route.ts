@@ -27,8 +27,8 @@ export async function GET() {
     getSiteConfig().catch(() => ({} as any)),
     Promise.resolve(getTenantConfig()),
   ]);
-  const siteUrl = process.env.SITE_URL || config.site_url || tenant.siteUrl || "https://lumionews.in";
-  const brand = config.site_title || tenant.name || "LumiNews";
+  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
+  const brand = config.site_title || tenant.name || "News";
   const desc = config.site_description || tenant.description || "Latest Telugu News";
 
   const articles = await prisma.content.findMany({

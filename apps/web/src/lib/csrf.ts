@@ -10,6 +10,7 @@
 //    independently at the route handler level via cryptographic token checks.
 
 import { NextRequest, NextResponse } from "next/server";
+import { getTenantConfig } from "@rayalaseema/config";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -39,8 +40,11 @@ function getTrustedHosts(opts: CsrfOptions = {}): Set<string> {
   // Environmental URLs
   const envUrls = [
     process.env.ADMIN_URL,
+    process.env.SITE_URL,
+    process.env.NEXT_PUBLIC_SITE_URL,
     process.env.NEXTAUTH_URL,
     process.env.NEXT_PUBLIC_APP_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined,
     process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
   ];
 
@@ -53,6 +57,19 @@ function getTrustedHosts(opts: CsrfOptions = {}): Set<string> {
       }
     }
   }
+
+  // Tenant configured host & domain
+  try {
+    const tenant = getTenantConfig();
+    if (tenant.domain) hosts.add(tenant.domain.toLowerCase().trim());
+    if (tenant.siteUrl) {
+      try {
+        hosts.add(new URL(tenant.siteUrl).host.toLowerCase());
+      } catch {
+        hosts.add(tenant.siteUrl.replace(/^https?:\/\//, "").split("/")[0].toLowerCase());
+      }
+    }
+  } catch {}
 
   // Comma-separated list of allowed origins / hosts
   if (process.env.TRUSTED_ORIGINS) {

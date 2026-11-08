@@ -13,7 +13,7 @@ import { getTenantConfig } from "@rayalaseema/config";
 /** Canonical brand string - must match Publisher Center + NewsMediaOrganization
  *  schema exactly. Telugu form belongs in schema alternateName / og site_name,
  *  not the title suffix. */
-export const BRAND_SUFFIX = getTenantConfig().name || "LumiNews";
+export const BRAND_SUFFIX = getTenantConfig().name || "News";
 
 /**
  * Title with brand suffix when it fits, bare (but capped) headline when not.

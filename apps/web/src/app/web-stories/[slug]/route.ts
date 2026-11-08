@@ -57,8 +57,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     Promise.resolve(getTenantConfig()),
   ]);
 
-  const siteUrl = process.env.SITE_URL || config.site_url || tenant.siteUrl || "https://lumionews.in";
-  const publisher = config.site_title || tenant.name || "LumiNews";
+  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
+  const publisher = config.site_title || tenant.name || "News";
   const logoUrl = config.site_logo_url || tenant.assets?.logoLightUrl || `${siteUrl}/placeholder-news.svg`;
   const storyUrl = `${siteUrl}/web-stories/${slug}`;
   const articleUrl = `${siteUrl}${articleHref({ slug, category: a.category, constituency: a.constituency })}`;

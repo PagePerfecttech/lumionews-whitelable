@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   ]);
   if (!video) return { title: "Not found" };
   const tenant = getTenantConfig();
-  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
+  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
   const url = `${SITE_URL}/video/${slug}`;
   const ogImage = video.thumbnailUrl || video.featuredImage || `${SITE_URL}/api/og/${slug}`;
   return {

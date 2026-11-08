@@ -92,7 +92,7 @@ export default async function HomePage() {
         {activeLayout === "video_hub" && config.live_tv_enabled !== "false" && (
           <LiveTVBanner
             videoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
-            title={(config as any).live_tv_title || `${config.site_title || "LumiNews"} 24×7 Live News`}
+            title={(config as any).live_tv_title || `${config.site_title || tenant.name || "News"} 24×7 Live News`}
           />
         )}
         <TemplateRenderer urlPath="/" />

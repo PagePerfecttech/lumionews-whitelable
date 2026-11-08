@@ -17,9 +17,9 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "Branding",
     icon: "🎨",
     fields: [
-      { key: "site_title", label: "Publication Name (English)", type: "text", placeholder: "e.g. LumiNews" },
-      { key: "site_title_local", label: "Publication Name (Telugu)", type: "text", placeholder: "e.g. ల్యూమినో న్యూస్" },
-      { key: "site_tagline", label: "Site Tagline (English)", type: "text", placeholder: "e.g. Digital News Today - LumiNews" },
+      { key: "site_title", label: "Publication Name (English)", type: "text", placeholder: "e.g. Daily Chronicle" },
+      { key: "site_title_local", label: "Publication Name (Telugu)", type: "text", placeholder: "e.g. డైలీ క్రానికల్" },
+      { key: "site_tagline", label: "Site Tagline (English)", type: "text", placeholder: "e.g. Digital News Today - Fast & Unbiased" },
       { key: "site_tagline_local", label: "Site Tagline (Telugu)", type: "text", placeholder: "e.g. తాజా వార్తలు ఎప్పటికప్పుడు" },
       { key: "site_description", label: "Site Description (SEO Meta)", type: "textarea", placeholder: "Comprehensive Telugu news portal covering politics, cinema, sports, business..." },
       { key: "brand_color", label: "Primary Brand Color", type: "color" },
@@ -66,8 +66,8 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     title: "Publisher & Legal",
     icon: "🏛️",
     fields: [
-      { key: "publisher_legal_name", label: "Legal Entity Name", type: "text", placeholder: "e.g. LumioVex Media Private Limited" },
-      { key: "publisher_brand_name", label: "Publication Brand Name", type: "text", placeholder: "e.g. LumiNews" },
+      { key: "publisher_legal_name", label: "Legal Entity Name", type: "text", placeholder: "e.g. Media Network Private Limited" },
+      { key: "publisher_brand_name", label: "Publication Brand Name", type: "text", placeholder: "e.g. Daily Chronicle" },
       { key: "publisher_cin", label: "Corporate Identification Number (CIN)", type: "text", placeholder: "e.g. U58130AP2026PTC127049" },
       { key: "publisher_rni", label: "RNI Registration No.", type: "text", placeholder: "Leave blank until issued" },
       { key: "publisher_gst", label: "GSTIN", type: "text", placeholder: "Leave blank until issued" },

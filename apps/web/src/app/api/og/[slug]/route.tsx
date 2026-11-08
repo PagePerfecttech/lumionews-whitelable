@@ -22,9 +22,15 @@ export async function GET(_: Request, { params }: { params: Promise<{ slug: stri
     getSiteConfig().catch(() => ({} as any)),
   ]);
   const tenant = getTenantConfig();
-  const brandName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "LumiNews";
+  const brandName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
   const tagline = config.site_tagline || tenant.tagline || "Digital News Network";
-  const domain = config.site_url ? new URL(config.site_url).hostname : (tenant.domain || "lumionews.in");
+  let domain = tenant.domain || "localhost";
+  if (config.site_url) {
+    try {
+      const u = /^https?:\/\//i.test(config.site_url.trim()) ? config.site_url.trim() : `https://${config.site_url.trim()}`;
+      domain = new URL(u).hostname;
+    } catch {}
+  }
   const title = article?.title || brandName;
   const category = article?.category?.name || "వార్తలు";
 

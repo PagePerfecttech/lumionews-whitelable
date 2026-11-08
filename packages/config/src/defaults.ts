@@ -99,7 +99,7 @@ export const DEFAULT_TENANT_CONFIG: TenantConfig = {
     "తాజా వార్తలు",
   ],
   domain: "localhost",
-  siteUrl: "",
+  siteUrl: "http://localhost:3000",
   adminUrl: "/admin",
   theme: {
     primaryColor: "#2563EB",

@@ -73,8 +73,23 @@ export async function generateMetadata(): Promise<Metadata> {
   const faviconUrl = (config as any)?.favicon_url || tenant.assets?.faviconUrl || "/favicon.ico";
   const ogImg = (config as any)?.og_image_url || (config as any)?.logo_url || tenant.assets?.ogImageUrl || "/opengraph-image.png";
 
+  let metadataBaseUrl: URL;
+  try {
+    const rawCandidate =
+      config.site_url ||
+      tenant.siteUrl ||
+      (typeof process !== "undefined" && process.env?.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined) ||
+      (typeof process !== "undefined" && process.env?.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined) ||
+      "http://localhost:3000";
+    const candidate = String(rawCandidate || "").trim();
+    const validUrl = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+    metadataBaseUrl = new URL(validUrl);
+  } catch {
+    metadataBaseUrl = new URL("http://localhost:3000");
+  }
+
   return {
-    metadataBase: new URL(tenant.siteUrl),
+    metadataBase: metadataBaseUrl,
     title: {
       default: `${tagline} | ${taglineLocal}`,
       template: `%s | ${name}`,
@@ -160,7 +175,21 @@ export default async function RootLayout({
   // stringifyJsonLd. Editorial-policy URLs point at C-phase trust pages;
   // they 404 until those land (#205 ethics, #206 corrections, #207 editorial-
   // standards, #208 diversity, #211 ownership).
-  const siteUrl = config.site_url || tenant.siteUrl;
+  let siteUrl =
+    config.site_url ||
+    tenant.siteUrl ||
+    (typeof process !== "undefined" && process.env?.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined) ||
+    (typeof process !== "undefined" && process.env?.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : undefined) ||
+    "http://localhost:3000";
+  if (!/^https?:\/\//i.test(siteUrl)) {
+    siteUrl = `https://${siteUrl}`;
+  }
+  siteUrl = siteUrl.replace(/\/+$/, "");
+
   const sameAs = [
     config.facebook_url || tenant.organization.socialLinks.facebook,
     config.twitter_url || tenant.organization.socialLinks.twitter,
@@ -175,7 +204,11 @@ export default async function RootLayout({
       siteUrl,
       publicationName: tenant.name,
       publicationNameTe: tenant.organization.publisherNameLocal,
-      logoUrl: `${siteUrl}${tenant.assets.logoLightUrl}`,
+      logoUrl: tenant.assets.logoLightUrl
+        ? (tenant.assets.logoLightUrl.startsWith("http")
+            ? tenant.assets.logoLightUrl
+            : `${siteUrl}${tenant.assets.logoLightUrl}`)
+        : `${siteUrl}/logo.png`,
     },
     disambiguatingDescription: tenant.organization.disambiguatingDescription,
     sameAs,
@@ -323,7 +356,7 @@ export default async function RootLayout({
               {(config as any).live_tv_enabled !== "false" && (
                 <LiveTVPlayer
                   initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
-                  channelTitle={(config as any).live_tv_title || `${config.site_title || "LumiNews"} Live TV`}
+                  channelTitle={(config as any).live_tv_title || `${config.site_title || tenant.name || "News"} Live TV`}
                 />
               )}
               {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,

@@ -119,9 +119,12 @@ export function Sidebar({
   } catch {
     session = null;
   }
-  const clientRole = (session?.user as any)?.role as Role | undefined;
-  const role = clientRole ?? initialRole;
-  const effectiveRole: Role = (role || initialRole || "ADMIN") as Role;
+  const clientRole = (session?.user as any)?.role as string | undefined;
+  const rawRole = (clientRole || initialRole || "ADMIN") as string;
+  const normalizedRole = rawRole.toUpperCase() as Role;
+  const effectiveRole: Role = (["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"].includes(normalizedRole)
+    ? normalizedRole
+    : "ADMIN") as Role;
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const navRef = useRef<HTMLElement>(null);
@@ -129,13 +132,13 @@ export function Sidebar({
   // Dynamic branding computation: prefer live database siteConfig values
   const displayName = siteTitle || tenant.name || "News";
   const displayShortName =
-    displayName
+    (siteTitle || tenant.shortName || tenant.name || "NP")
       .split(/\s+/)
       .filter(Boolean)
       .map((w) => w[0])
       .join("")
       .slice(0, 3)
-      .toUpperCase() || tenant.shortName || "LN";
+      .toUpperCase() || "NP";
   const effectiveLogo = logoUrl || (tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? tenant.assets.logoHorizontalWhite : "");
   const effectiveBrandColor = brandColor || "var(--color-brand, #dc2626)";
 
@@ -220,13 +223,13 @@ export function Sidebar({
           ref={navRef}
           id={SIDEBAR_NAV_ID}
           className="sidebar-nav"
-          style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}
+          style={{ flex: 1, overflowY: "auto", padding: "8px 0", visibility: "visible" }}
         >
           {navItems.filter((item) => {
             // Feature flag gate - if the tenant disables a module, hide it cleanly
-            if (item.feature && tenant.features && tenant.features[item.feature] === false) return false;
-            // Always display items matching effectiveRole
-            return item.roles.includes(effectiveRole);
+            if (item.feature && tenant?.features && tenant.features[item.feature] === false) return false;
+            // Always display items matching effectiveRole (case-insensitive check)
+            return item.roles.some((r) => r.toUpperCase() === effectiveRole);
           }).map((item) => {
             // Exact-match OR child-route match. The trailing slash on the
             // prefix check is what stops sibling paths like /epaper-analytics

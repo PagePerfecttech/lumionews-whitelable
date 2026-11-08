@@ -11,6 +11,7 @@ import { cleanHeadline } from "@/lib/slug";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { HUB_PAGE_SIZE, getHubPage, tagWhere } from "@/lib/hub-pagination";
 import { isTagIndexable } from "@/lib/tag-indexing";
+import { getTenantConfig } from "@rayalaseema/config";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -58,8 +59,9 @@ export default async function TagPage({ params }: Props) {
   ]);
 
   const indexable = await isTagIndexable(tag);
-  const siteName = config.site_title || "LumiNews";
-  const siteUrl = process.env.SITE_URL || config.site_url || "https://lumionews.in";
+  const tenant = getTenantConfig();
+  const siteName = config.site_title || tenant.name || "News";
+  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
   const pageUrl = `${siteUrl}/tag/${slug}`;
   const description = tag.description || `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} గురించి అన్ని కథనాలు, తాజా వార్తలు, విశ్లేషణలు ఒకే చోట - ${siteName} topic page.`;
 
