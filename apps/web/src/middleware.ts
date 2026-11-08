@@ -49,7 +49,9 @@ export async function middleware(req: NextRequest) {
     pathname === "/admin/logout" ||
     pathname === "/admin/setup" ||
     pathname === "/setup" ||
-    pathname === "/install"
+    pathname === "/install" ||
+    pathname === "/admin/suspended" ||
+    pathname === "/suspended"
   ) {
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-pathname", pathname);

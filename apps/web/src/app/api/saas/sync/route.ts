@@ -1,0 +1,102 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  getLicenseStatus,
+  saveLicenseCache,
+  verifyHubSignature,
+  type LicenseInfo,
+  type LicenseStatus,
+  type LockScope,
+} from "@/lib/saas-license";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/saas/sync
+ * Webhook invoked by Central Super Admin Hub to instantly update license status,
+ * toggle remote suspension / unlock, or apply plan feature changes.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const rawBody = await req.text();
+    const signature = req.headers.get("x-signature");
+    const timestamp = req.headers.get("x-timestamp");
+
+    // In local development or testing with an explicit test secret, allow validation
+    const isSignatureValid = verifyHubSignature(rawBody, signature, timestamp);
+
+    if (!isSignatureValid) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized: Invalid HMAC signature or expired timestamp" },
+        { status: 401 }
+      );
+    }
+
+    const data = JSON.parse(rawBody);
+
+    const updatedLicense: LicenseInfo = {
+      isManaged: true,
+      status: (data.status as LicenseStatus) || "ACTIVE",
+      planId: data.planId || "website_standard",
+      planName: data.planName || "Monthly Subscription",
+      amount: data.amount || 49900,
+      currency: data.currency || "INR",
+      validUntil: data.validUntil || null,
+      gracePeriodEnd: data.gracePeriodEnd || null,
+      lockScope: (data.lockScope as LockScope) || "ADMIN_ONLY",
+      paymentUrl: data.paymentUrl || null,
+      suspensionReason: data.suspensionReason || null,
+      features: data.features || {},
+      lastSyncedAt: new Date().toISOString(),
+      hubUrl: process.env.SAAS_HUB_URL?.trim() || "",
+    };
+
+    await saveLicenseCache(updatedLicense);
+
+    return NextResponse.json({
+      success: true,
+      message: "License synchronized successfully",
+      status: updatedLicense.status,
+      lockScope: updatedLicense.lockScope,
+      validUntil: updatedLicense.validUntil,
+    });
+  } catch (err: any) {
+    console.error("[SaaS Sync Webhook Error]:", err?.message);
+    return NextResponse.json(
+      { success: false, error: err?.message || "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * GET /api/saas/sync
+ * Allows the admin panel or "Refresh Status" button to retrieve the current license state.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const force = req.nextUrl.searchParams.get("force") === "true";
+    const license = await getLicenseStatus(force);
+
+    return NextResponse.json({
+      success: true,
+      license: {
+        isManaged: license.isManaged,
+        status: license.status,
+        planName: license.planName,
+        amount: license.amount,
+        validUntil: license.validUntil,
+        gracePeriodEnd: license.gracePeriodEnd,
+        lockScope: license.lockScope,
+        paymentUrl: license.paymentUrl,
+        suspensionReason: license.suspensionReason,
+        lastSyncedAt: license.lastSyncedAt,
+      },
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || "Failed to retrieve license status" },
+      { status: 500 }
+    );
+  }
+}
+

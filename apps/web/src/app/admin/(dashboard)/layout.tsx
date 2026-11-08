@@ -18,6 +18,7 @@ import { Sidebar } from "@/components/sidebar";
 import { AdminProviders } from "@/components/admin-providers";
 import { canVisit, landingFor, type Role } from "@/lib/roles";
 import { getSiteConfig } from "@/lib/db-queries";
+import { getLicenseStatus } from "@/lib/saas-license";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -42,6 +43,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Enforce password rotation
   if (sessionState.mustChangePassword && pathname !== "/admin/change-password" && pathname !== "/change-password") {
     redirect("/admin/change-password");
+  }
+
+  // Central SaaS Fleet Licensing & Remote Kill-Switch Guard
+  const license = await getLicenseStatus();
+  if (
+    license.isManaged &&
+    (license.status === "SUSPENDED" || license.status === "EXPIRED" || license.status === "CANCELLED")
+  ) {
+    redirect("/admin/suspended");
   }
 
   const initialRole = ((session.user as any)?.role as Role | undefined) ?? (sessionState.role as Role | undefined);
@@ -104,7 +114,26 @@ export default async function DashboardLayout({ children }: { children: React.Re
           siteTitle={siteTitle}
           logoUrl={logoUrl}
           brandColor={brandColor}
+          planFeatures={license.features as Record<string, boolean> | undefined}
         />
+      )}
+      {/* SaaS Grace Period Renewal Reminder */}
+      {license.isManaged && license.status === "GRACE_PERIOD" && (
+        <div style={{ marginLeft: suppressSidebar ? 0 : 240, background: "#fef3c7", borderBottom: "1px solid #fde68a", padding: "10px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 13, color: "#92400e", zIndex: 30, position: "relative" }}>
+          <span>
+            ⚠️ <strong>Subscription Renewal Due:</strong> Your monthly plan ({license.planName || "Website Plan"}) is pending payment. Please renew to avoid CMS access suspension.
+          </span>
+          {license.paymentUrl && (
+            <a
+              href={license.paymentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ background: "#d97706", color: "#fff", padding: "4px 12px", borderRadius: 6, fontWeight: 700, textDecoration: "none", fontSize: 12 }}
+            >
+              Pay via Razorpay &rarr;
+            </a>
+          )}
+        </div>
       )}
       {/* The KYC banner does its own prisma.findUnique on every render,
           which used to block the WHOLE layout from streaming on every

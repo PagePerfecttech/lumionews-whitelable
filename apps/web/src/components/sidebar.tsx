@@ -98,11 +98,13 @@ export function Sidebar({
   siteTitle,
   logoUrl,
   brandColor,
+  planFeatures,
 }: {
   initialRole?: Role;
   siteTitle?: string;
   logoUrl?: string;
   brandColor?: string;
+  planFeatures?: Record<string, boolean>;
 }) {
   const tenant = getTenantConfig();
   const pathname = usePathname();
@@ -226,6 +228,8 @@ export function Sidebar({
           style={{ flex: 1, overflowY: "auto", padding: "8px 0", visibility: "visible" }}
         >
           {navItems.filter((item) => {
+            // SaaS plan feature gate - if the tenant's tier disables a module, hide it cleanly
+            if (item.feature && planFeatures && planFeatures[item.feature] === false) return false;
             // Feature flag gate - if the tenant disables a module, hide it cleanly
             if (item.feature && tenant?.features && tenant.features[item.feature] === false) return false;
             // Always display items matching effectiveRole (case-insensitive check)

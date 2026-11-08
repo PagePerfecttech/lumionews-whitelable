@@ -25,7 +25,7 @@ interface ExtendedUser {
   kycStatus: string | null;
 }
 
-function resolveAuthSecret(): string {
+export function resolveAuthSecret(): string {
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (secret && secret.trim()) return secret.trim();
 
