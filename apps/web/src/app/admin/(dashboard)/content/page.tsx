@@ -31,6 +31,7 @@ import {
   RefreshCwIcon,
   SparklesIcon,
   TrashIcon,
+  VideoIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -789,6 +790,14 @@ export default function ContentListPage() {
                   Auto-fetch news
                 </Button>
               </WithTooltip>
+              <Button
+                variant="outline"
+                className="gap-1.5 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900/50 dark:hover:bg-red-950/20"
+                onClick={() => setYoutubeImportOpen(true)}
+              >
+                <VideoIcon aria-hidden="true" className="-ms-1 opacity-90 text-red-600" size={16} />
+                Import YouTube
+              </Button>
               <KycGatedLink href="/content/new" action="create articles">
                 <Button>
                   <PlusIcon aria-hidden="true" className="-ms-1 opacity-90" size={16} />
@@ -968,6 +977,12 @@ export default function ContentListPage() {
         // refresh the list in the background so the new DRAFT rows appear
         // when the user closes the modal. No alert, no full-page reload.
         onDone={() => { load(); }}
+      />
+
+      <YoutubeImportModal
+        open={youtubeImportOpen}
+        onOpenChange={setYoutubeImportOpen}
+        onSuccess={() => { load(); }}
       />
     </div>
   );

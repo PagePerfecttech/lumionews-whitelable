@@ -1,10 +1,79 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { auth } from "@/lib/auth";
+import {
+  isYouTubeChannel,
+  isYouTubeVideo,
+  fetchSingleVideoPreview,
+  fetchChannelVideosAndShorts,
+  extractVideoId,
+  type YouTubeItemPreview,
+} from "@/lib/youtube-importer";
 
-// Regex extracting YouTube 11-char video ID from any standard or Shorts URL
-const YT_REGEX = /(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/;
+export const dynamic = "force-dynamic";
 
+/**
+ * GET /api/youtube/import?url=...
+ * Live preview inspector: auto-detects whether the URL is a single video/short or a YouTube Channel,
+ * and returns the parsed metadata and list of items to import.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized. Please login to CMS." }, { status: 401 });
+    }
+
+    const url = req.nextUrl.searchParams.get("url")?.trim();
+    if (!url) {
+      return NextResponse.json({ error: "YouTube URL is required." }, { status: 400 });
+    }
+
+    if (isYouTubeVideo(url)) {
+      const item = await fetchSingleVideoPreview(url);
+      if (!item) {
+        return NextResponse.json({ error: "Unable to inspect video. Please verify the URL." }, { status: 400 });
+      }
+      return NextResponse.json({
+        kind: "video",
+        item,
+      });
+    }
+
+    if (isYouTubeChannel(url)) {
+      const channel = await fetchChannelVideosAndShorts(url);
+      if (!channel || channel.items.length === 0) {
+        return NextResponse.json(
+          { error: "No public videos or shorts found for this channel. Please verify the channel handle/URL." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({
+        kind: "channel",
+        channelTitle: channel.channelTitle,
+        channelAvatar: channel.channelAvatar,
+        channelUrl: channel.channelUrl,
+        items: channel.items,
+        total: channel.items.length,
+        videoCount: channel.items.filter((i) => !i.isShort).length,
+        shortsCount: channel.items.filter((i) => i.isShort).length,
+      });
+    }
+
+    return NextResponse.json(
+      { error: "Invalid YouTube link. Please provide a video, shorts, or channel URL (e.g. @ChannelName)." },
+      { status: 400 }
+    );
+  } catch (err: any) {
+    console.error("[api/youtube/import] GET error:", err);
+    return NextResponse.json({ error: err.message || "Failed to inspect YouTube URL" }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/youtube/import
+ * Imports a single video OR a batch of channel videos/shorts into the CMS.
+ */
 export async function POST(req: Request) {
   try {
     const session = await auth();
@@ -13,61 +82,19 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { url, categoryId, deskId, status = "DRAFT", type = "VIDEO" } = body;
+    const { url, items, categoryId, deskId, status = "DRAFT", type = "VIDEO" } = body;
 
-    if (!url || typeof url !== "string") {
-      return NextResponse.json({ error: "YouTube URL is required." }, { status: 400 });
-    }
-
-    const match = url.match(YT_REGEX);
-    if (!match || !match[1]) {
-      return NextResponse.json(
-        { error: "Invalid YouTube URL. Please provide a valid YouTube video or Shorts link." },
-        { status: 400 }
-      );
-    }
-
-    const videoId = match[1];
-    const canonicalYtUrl = `https://www.youtube.com/watch?v=${videoId}`;
-
-    // Query official YouTube oEmbed endpoint (no API key required)
-    const oembedRes = await fetch(
-      `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalYtUrl)}&format=json`
-    );
-
-    if (!oembedRes.ok) {
-      return NextResponse.json(
-        { error: `Failed to fetch YouTube metadata (Status ${oembedRes.status}). Ensure the video is public.` },
-        { status: 400 }
-      );
-    }
-
-    const meta = await oembedRes.json();
-    const title = meta.title || `YouTube Video (${videoId})`;
-    const authorName = meta.author_name || "YouTube";
-    const highResThumb = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-    const thumbUrl = meta.thumbnail_url || highResThumb;
-
-    // Generate URL-friendly slug
-    const cleanTitle = title
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, "")
-      .trim()
-      .replace(/\s+/g, "-")
-      .slice(0, 70);
-    const slug = `${cleanTitle || "video"}-${videoId}`;
-
-    // Resolve category (use requested or first existing category)
+    // Resolve or create default category
     let targetCatId = categoryId;
     if (!targetCatId) {
       const defaultCategory = await prisma.category.findFirst({
+        where: { active: true },
         select: { id: true },
       });
       targetCatId = defaultCategory?.id;
     }
 
     if (!targetCatId) {
-      // Create a default "వీడియోలు / Videos" category if none exists
       const newCat = await prisma.category.create({
         data: {
           name: "వీడియోలు",
@@ -77,6 +104,126 @@ export async function POST(req: Request) {
       });
       targetCatId = newCat.id;
     }
+
+    // --- BATCH IMPORT MODE ---
+    if (Array.isArray(items) && items.length > 0) {
+      const toImport: YouTubeItemPreview[] = items;
+      let importedCount = 0;
+      let skippedCount = 0;
+      const createdIds: string[] = [];
+
+      for (const it of toImport) {
+        const vid = it.videoId || extractVideoId(it.url);
+        if (!vid) continue;
+
+        const canonicalYtUrl = it.isShort
+          ? `https://www.youtube.com/shorts/${vid}`
+          : `https://www.youtube.com/watch?v=${vid}`;
+        const thumbUrl = it.thumbnail || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+        const title = it.title?.trim() || `YouTube Video (${vid})`;
+
+        const cleanTitle = title
+          .toLowerCase()
+          .replace(/[^\w\s-]/g, "")
+          .trim()
+          .replace(/\s+/g, "-")
+          .slice(0, 60);
+        const slug = `${cleanTitle || "video"}-${vid}`;
+
+        // Deduplication check
+        const existing = await prisma.content.findUnique({
+          where: { slug },
+          select: { id: true },
+        });
+
+        if (existing) {
+          skippedCount++;
+          continue;
+        }
+
+        const isShort = Boolean(it.isShort);
+        const resolvedType = isShort ? "REEL" : type === "ARTICLE" ? "ARTICLE" : "VIDEO";
+
+        const content = await prisma.content.create({
+          data: {
+            type: resolvedType,
+            title,
+            slug,
+            summary: `${isShort ? "Shorts" : "వీడియో"}: ${title}`,
+            body: `<p>వీడియో చూడండి:</p><p><iframe src="https://www.youtube.com/embed/${vid}" width="100%" height="450" frameborder="0" allowfullscreen></iframe></p>`,
+            featuredImage: thumbUrl,
+            payload: {
+              videoUrl: canonicalYtUrl,
+              featuredVideo: canonicalYtUrl,
+              thumbnailUrl: thumbUrl,
+              source: "youtube",
+              videoId: vid,
+              isShort,
+            },
+            categoryId: targetCatId,
+            deskId: deskId || null,
+            authorId: session.user.id,
+            status: status === "PUBLISHED" ? "PUBLISHED" : "DRAFT",
+            publishedAt: status === "PUBLISHED" ? new Date() : null,
+          },
+        });
+
+        createdIds.push(content.id);
+        importedCount++;
+      }
+
+      return NextResponse.json({
+        success: true,
+        importedCount,
+        skippedCount,
+        total: toImport.length,
+        createdIds,
+        message: `Import complete: ${importedCount} items imported${skippedCount > 0 ? `, ${skippedCount} already existed` : ""}.`,
+      });
+    }
+
+    // --- SINGLE VIDEO IMPORT MODE ---
+    if (!url || typeof url !== "string") {
+      return NextResponse.json({ error: "YouTube URL or items array is required." }, { status: 400 });
+    }
+
+    const videoId = extractVideoId(url);
+    if (!videoId) {
+      return NextResponse.json(
+        { error: "Invalid YouTube URL. Please provide a valid YouTube video or Shorts link." },
+        { status: 400 }
+      );
+    }
+
+    const isShort = url.includes("/shorts/");
+    const canonicalYtUrl = isShort
+      ? `https://www.youtube.com/shorts/${videoId}`
+      : `https://www.youtube.com/watch?v=${videoId}`;
+
+    // Query official YouTube oEmbed endpoint (no API key required)
+    const oembedRes = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalYtUrl)}&format=json`
+    ).catch(() => null);
+
+    let title = `YouTube Video (${videoId})`;
+    let authorName = "YouTube";
+    let thumbUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+    if (oembedRes && oembedRes.ok) {
+      const meta = await oembedRes.json().catch(() => ({}));
+      if (meta.title) title = meta.title;
+      if (meta.author_name) authorName = meta.author_name;
+      if (meta.thumbnail_url) thumbUrl = meta.thumbnail_url;
+    }
+
+    // Generate URL-friendly slug
+    const cleanTitle = title
+      .toLowerCase()
+      .replace(/[^\w\s-]/g, "")
+      .trim()
+      .replace(/\s+/g, "-")
+      .slice(0, 70);
+    const slug = `${cleanTitle || "video"}-${videoId}`;
 
     // Check if content with this slug already exists
     const existing = await prisma.content.findUnique({
@@ -93,11 +240,11 @@ export async function POST(req: Request) {
       });
     }
 
-    const contentType = type === "ARTICLE" ? "ARTICLE" : "VIDEO";
+    const resolvedType = isShort ? "REEL" : type === "ARTICLE" ? "ARTICLE" : "VIDEO";
 
     const content = await prisma.content.create({
       data: {
-        type: contentType,
+        type: resolvedType,
         title,
         slug,
         summary: `చూడండి: ${title} (${authorName})`,
@@ -110,6 +257,7 @@ export async function POST(req: Request) {
           authorName,
           source: "youtube",
           videoId,
+          isShort,
         },
         categoryId: targetCatId,
         deskId: deskId || null,
@@ -128,11 +276,10 @@ export async function POST(req: Request) {
       editUrl: `/admin/content/${content.id}`,
     });
   } catch (err: any) {
-    console.error("YouTube import error:", err);
+    console.error("[api/youtube/import] POST error:", err);
     return NextResponse.json(
       { error: err?.message || "Failed to import YouTube video." },
       { status: 500 }
     );
   }
 }
-
