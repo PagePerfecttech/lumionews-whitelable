@@ -79,14 +79,22 @@ export default function LoginPage() {
         if (data?.branding?.siteTitle) {
           setSiteBranding(data.branding);
         }
-        if (data?.success && (data.status?.setupComplete || data.status?.hasAdmin)) {
-          setSetupDone(true);
+        if (data?.success) {
+          if (data.status?.setupComplete || data.status?.hasAdmin) {
+            setSetupDone(true);
+          } else if (data.status?.hasAdmin === false && data.status?.setupComplete === false) {
+            // Truly a fresh install with zero admin users
+            setSetupDone(false);
+          } else {
+            setSetupDone(true);
+          }
         } else {
-          setSetupDone(false);
+          // Fail safe: If error or inconclusive, never show wizard link to public
+          setSetupDone(true);
         }
       })
       .catch(() => {
-        if (active) setSetupDone(false);
+        if (active) setSetupDone(true);
       });
     return () => {
       active = false;
