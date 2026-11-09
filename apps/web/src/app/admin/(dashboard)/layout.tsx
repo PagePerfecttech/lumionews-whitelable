@@ -47,9 +47,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Central SaaS Fleet Licensing & Remote Kill-Switch Guard
   const license = await getLicenseStatus();
+  if (license.status === "UNLICENSED") {
+    redirect("/unlicensed");
+  }
   if (
-    license.isManaged &&
-    (license.status === "SUSPENDED" || license.status === "EXPIRED" || license.status === "CANCELLED")
+    license.status === "SUSPENDED" ||
+    license.status === "EXPIRED" ||
+    license.status === "CANCELLED"
   ) {
     redirect("/admin/suspended");
   }

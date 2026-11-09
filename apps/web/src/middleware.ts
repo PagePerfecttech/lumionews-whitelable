@@ -37,6 +37,35 @@ export async function middleware(req: NextRequest) {
   // hard-cache the redirect while you're wiring the subdomain up locally.
   const perma = process.env.NODE_ENV === "production";
 
+  // ---- 0. MANDATORY SAAS LICENSE ENFORCEMENT (FRONTEND + BACKEND) ----------
+  // If SAAS_LICENSE_KEY is not configured, block entire instance with error screen
+  const hasLicenseKey = Boolean(process.env.SAAS_LICENSE_KEY?.trim());
+  const isUnlicensedPath = pathname === "/unlicensed";
+  const isSyncWebhook = pathname === "/api/saas/sync";
+
+  if (!hasLicenseKey) {
+    if (isUnlicensedPath) {
+      return NextResponse.next();
+    }
+    // Block API endpoints with 403 Forbidden
+    if (pathname.startsWith("/api/")) {
+      if (isSyncWebhook) {
+        return NextResponse.next();
+      }
+      return NextResponse.json(
+        {
+          success: false,
+          error: "UNLICENSED: SAAS_LICENSE_KEY is not configured in environment variables.",
+          code: "ERR_MISSING_LICENSE_KEY",
+          hubUrl: process.env.SAAS_HUB_URL || "https://app.smsinfotek.in",
+        },
+        { status: 403 }
+      );
+    }
+    // Block both frontend and admin pages
+    return NextResponse.redirect(new URL("/unlicensed", origin));
+  }
+
   // ---- legacy /content/* redirects to /admin/content/* -----------------
   if (pathname === "/content" || pathname.startsWith("/content/")) {
     const target = pathname.replace(/^\/content/, "/admin/content");
@@ -144,7 +173,8 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Page paths only - skip _next internals, /api routes, and anything with a
-  // file extension (assets, sitemap.xml, robots.txt, …).
-  matcher: ["/((?!_next/|api/|.*\\..*).*)"],
+  // Matches all page routes and API routes; skips _next internal assets and static files
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|txt|xml)$).*)",
+  ],
 };

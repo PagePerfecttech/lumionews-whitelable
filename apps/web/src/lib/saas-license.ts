@@ -9,7 +9,8 @@ export type LicenseStatus =
   | "SUSPENDED"
   | "EXPIRED"
   | "CANCELLED"
-  | "UNLINKED";
+  | "UNLINKED"
+  | "UNLICENSED";
 
 export type LockScope = "ADMIN_ONLY" | "FULL_SITE";
 
@@ -47,28 +48,29 @@ const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const FAILOVER_BUFFER_MS = 24 * 60 * 60 * 1000; // 24 hours fallback buffer
 
 /**
- * Returns default unlinked standalone license info.
- * If SAAS_HUB_URL is not set, this standalone instance runs fully open without locks.
+ * Checks whether this instance has a configured SaaS license key.
  */
-function getDefaultUnlinkedLicense(): LicenseInfo {
+export function hasConfiguredLicenseKey(): boolean {
+  const key = process.env.SAAS_LICENSE_KEY?.trim();
+  return Boolean(key && key.length > 5);
+}
+
+/**
+ * Returns the unconfigured / unlicensed status block.
+ * When SAAS_LICENSE_KEY is missing, both frontend and backend are locked.
+ */
+export function getUnlicensedLicenseInfo(): LicenseInfo {
   return {
-    isManaged: false,
-    status: "ACTIVE",
-    planId: "standalone",
-    planName: "Standalone License",
+    isManaged: true,
+    status: "UNLICENSED",
+    planId: "none",
+    planName: "Unlicensed Installation",
     validUntil: null,
-    lockScope: "ADMIN_ONLY",
-    features: {
-      enableEpaper: true,
-      enableMobileApi: true,
-      enableYouTubeSync: true,
-      enableLiveTv: true,
-      enableMandiRates: true,
-      enablePreciousMetals: true,
-      enablePolls: true,
-      enableStringers: true,
-    },
+    lockScope: "FULL_SITE",
+    suspensionReason: "SAAS_LICENSE_KEY is not configured in environment variables. An active license from Lumio SaaS Hub (app.smsinfotek.in) is required.",
+    features: {},
     lastSyncedAt: new Date().toISOString(),
+    hubUrl: process.env.SAAS_HUB_URL || "https://app.smsinfotek.in",
   };
 }
 
@@ -150,15 +152,15 @@ export async function readLicenseCache(): Promise<LicenseInfo | null> {
  * Contacts Central Super Admin Hub to perform periodic heartbeat sync.
  */
 export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Promise<LicenseInfo> {
-  const hubUrl = process.env.SAAS_HUB_URL?.trim();
+  const hubUrl = process.env.SAAS_HUB_URL?.trim() || "https://app.smsinfotek.in";
   const licenseKey = process.env.SAAS_LICENSE_KEY?.trim();
   const clientSecret = process.env.SAAS_CLIENT_SECRET?.trim();
 
-  // If hub credentials are not configured, treat as unlinked standalone
-  if (!hubUrl || !licenseKey || !clientSecret) {
-    const defaultLic = getDefaultUnlinkedLicense();
-    await saveLicenseCache(defaultLic);
-    return defaultLic;
+  // If license credentials are not configured, instance is UNLICENSED (blocks both frontend & backend)
+  if (!licenseKey || !clientSecret) {
+    const unlic = getUnlicensedLicenseInfo();
+    await saveLicenseCache(unlic);
+    return unlic;
   }
 
   const cached = await readLicenseCache();
@@ -215,7 +217,7 @@ export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Prom
       console.warn(`[SaaS License] Hub heartbeat returned status: ${res.status}`);
       // Fail-safe: Keep using existing cache if present
       if (cached) return cached;
-      return getDefaultUnlinkedLicense();
+      return getUnlicensedLicenseInfo();
     }
 
     const data = await res.json();
@@ -247,7 +249,7 @@ export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Prom
         return cached;
       }
     }
-    return cached || getDefaultUnlinkedLicense();
+    return cached || getUnlicensedLicenseInfo();
   }
 }
 
@@ -256,12 +258,12 @@ export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Prom
  * Reads cache first for 0ms latency; triggers background refresh if stale (> 6 hours).
  */
 export async function getLicenseStatus(forceRefresh = false): Promise<LicenseInfo> {
-  const hubUrl = process.env.SAAS_HUB_URL?.trim();
   const licenseKey = process.env.SAAS_LICENSE_KEY?.trim();
+  const clientSecret = process.env.SAAS_CLIENT_SECRET?.trim();
 
-  // If no hub credentials configured, always run in autonomous standalone mode
-  if (!hubUrl || !licenseKey) {
-    return getDefaultUnlinkedLicense();
+  // If no license key configured, instance is unconditionally UNLICENSED (blocks frontend & backend)
+  if (!licenseKey || !clientSecret) {
+    return getUnlicensedLicenseInfo();
   }
 
   if (forceRefresh) {
@@ -269,8 +271,8 @@ export async function getLicenseStatus(forceRefresh = false): Promise<LicenseInf
   }
 
   const cached = await readLicenseCache();
-  if (!cached) {
-    // First time running with hub credentials: sync immediately
+  if (!cached || cached.status === "UNLICENSED") {
+    // Sync immediately with hub
     return syncLicenseWithHub();
   }
 
@@ -344,4 +346,23 @@ export async function verifyMasterSsoToken(token: string): Promise<{
     return { valid: false, error: err?.message || "Token verification failed" };
   }
 }
+
+/**
+ * Evaluates whether the requested area ("ADMIN" or "FRONTEND") is locked.
+ */
+export function isLicenseLocked(license: LicenseInfo, area: "ADMIN" | "FRONTEND" = "ADMIN"): boolean {
+  if (license.status === "UNLICENSED") {
+    return true; // Unconditionally locked for both
+  }
+  if (
+    license.status === "SUSPENDED" ||
+    license.status === "EXPIRED" ||
+    license.status === "CANCELLED"
+  ) {
+    if (license.lockScope === "FULL_SITE") return true;
+    return area === "ADMIN";
+  }
+  return false;
+}
+
 
