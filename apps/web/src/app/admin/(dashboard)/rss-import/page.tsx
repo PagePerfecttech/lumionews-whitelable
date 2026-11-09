@@ -101,6 +101,7 @@ export default function RssImportPage() {
   const [importLanguage, setImportLanguage] = useState<"TELUGU" | "ENGLISH">("TELUGU");
   const [saveMedia, setSaveMedia] = useState<boolean>(true);
   const [extractWebArticle, setExtractWebArticle] = useState<boolean>(true);
+  const [aiRewrite, setAiRewrite] = useState<boolean>(true);
 
   // Selection & Import state
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set());
@@ -275,6 +276,7 @@ export default function RssImportPage() {
           saveMedia,
           extractWebArticle,
           language: importLanguage,
+          aiRewrite,
         }),
       });
 
@@ -502,6 +504,18 @@ export default function RssImportPage() {
 
           {/* Media & Web scraping toggles */}
           <div className="flex flex-col justify-end space-y-2 pt-1">
+            <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              <input
+                type="checkbox"
+                checked={aiRewrite}
+                onChange={(e) => setAiRewrite(e.target.checked)}
+                className="h-4 w-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500"
+              />
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="size-3.5 text-emerald-500" />
+                AI Content Rewriter (AdSense Originality Safe)
+              </span>
+            </label>
             <label className="flex items-center gap-2 cursor-pointer text-xs">
               <input
                 type="checkbox"

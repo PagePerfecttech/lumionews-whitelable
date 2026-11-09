@@ -19,6 +19,15 @@ let _config: Record<string, string> = {};
 
 const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 
+function getBrandHashtags(article: any): string {
+  const brandNameEn = (_config.site_title || getTenantConfig().name || "News").replace(/[^a-zA-Z0-9]/g, "");
+  const brandNameTe = (_config.site_title_local || getTenantConfig().nameLocal || "").replace(/\s+/g, "");
+  const catEn = (article.categoryNameEn || "News").replace(/[^a-zA-Z0-9]/g, "");
+  const tags = [`#${brandNameEn}`, `#TeluguNews`, `#${catEn}`];
+  if (brandNameTe) tags.unshift(`#${brandNameTe}`);
+  return tags.join(" ");
+}
+
 // Telegram
 async function postTelegram(article: any) {
   const token = cfg(_config, "telegram_bot_token", "TELEGRAM_BOT_TOKEN");
@@ -69,7 +78,7 @@ async function postTwitter(article: any) {
 
   // OAuth 1.0a signing
   const url = "https://api.twitter.com/2/tweets";
-  const tweetText = `${article.title}\n\n${article.summary?.slice(0, 150) || ""}\n\n${SITE_URL}/article/${article.slug}\n\n#రాయలసీమ #RayalaseemaNews #${article.categoryNameEn?.replace(/\s/g, "") || "News"}`;
+  const tweetText = `${article.title}\n\n${article.summary?.slice(0, 150) || ""}\n\n${SITE_URL}/article/${article.slug}\n\n${getBrandHashtags(article)}`;
 
   const oauthParams = getOAuthParams(apiKey, accessToken);
   const signature = generateOAuthSignature("POST", url, oauthParams, apiSecret, accessSecret);
@@ -92,7 +101,7 @@ async function postFacebook(article: any) {
   const pageId = cfg(_config, "facebook_page_id", "FACEBOOK_PAGE_ID");
   if (!pageToken || !pageId) throw new Error("Facebook not configured");
 
-  const message = `📰 ${article.title}\n\n${article.summary || ""}\n\n#రాయలసీమ #RayalaseemaNews`;
+  const message = `📰 ${article.title}\n\n${article.summary || ""}\n\n${getBrandHashtags(article)}`;
   const link = `${SITE_URL}/article/${article.slug}`;
 
   const res = await fetch(`https://graph.facebook.com/v19.0/${pageId}/feed`, {
@@ -145,7 +154,7 @@ async function postInstagram(article: any) {
   if (!article.featuredImage) throw new Error("Instagram requires an image");
 
   // Step 1: Create media container
-  const caption = `📰 ${article.title}\n\n${article.summary || ""}\n\n🔗 Link in bio\n\n#రాయలసీమ #RayalaseemaNews #TeluguNews #${article.categoryNameEn?.replace(/\s/g, "") || "News"}`;
+  const caption = `📰 ${article.title}\n\n${article.summary || ""}\n\n🔗 Link in bio\n\n${getBrandHashtags(article)}`;
 
   const createRes = await fetch(`https://graph.facebook.com/v19.0/${igAccountId}/media`, {
     method: "POST",
@@ -204,7 +213,7 @@ async function postPinterest(article: any) {
     body: JSON.stringify({
       board_id: boardId,
       title: article.title.slice(0, 100),
-      description: `${article.summary?.slice(0, 500) || ""}\n\n#రాయలసీమ #TeluguNews`,
+      description: `${article.summary?.slice(0, 500) || ""}\n\n${getBrandHashtags(article)}`,
       link: `${SITE_URL}/article/${article.slug}`,
       media_source: { source_type: "image_url", url: article.featuredImage },
     }),

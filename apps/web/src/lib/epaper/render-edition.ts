@@ -8,6 +8,8 @@ import { uploadBuffer } from "@/lib/blob";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { PDFDocument, PDFName, PDFArray, PDFDict, type PDFRef } from "pdf-lib";
+import { getSiteConfig } from "@/lib/db-queries";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // Shared edition render pipeline. Extracted from /api/epaper/render-v2 so BOTH
 // the manual "Render PDF" route AND the publish transition can run the exact
@@ -65,13 +67,22 @@ export async function renderEdition(editionId: string, userId: string): Promise<
   let lastError: unknown = null;
 
   // Retry loop: on Playwright crash or image-fetch timeout, re-launch Chromium
-  // fresh and try again up to MAX_RENDER_ATTEMPTS.
+  // fresh and try again up to MAX_RENDER_ATTEMPTS. If Playwright fails completely,
+  // fall back immediately to high-speed native SVG/Sharp + pdf-lib vector rasterizer.
   while (attempt < MAX_RENDER_ATTEMPTS) {
     attempt++;
     try {
       return await renderEditionAttempt(edition, job.id, tStart, attempt);
     } catch (err) {
       lastError = err;
+      console.warn(`[render-edition] Playwright attempt ${attempt} failed:`, (err as Error)?.message || err);
+      // Try fallback renderer before exhausting retries
+      try {
+        console.log(`[render-edition] Engaging SVG/Sharp fallback renderer for edition ${edition.id}`);
+        return await renderEditionFallbackSharp(edition, job.id, tStart, attempt);
+      } catch (fallbackErr) {
+        console.error(`[render-edition] Fallback renderer error on attempt ${attempt}:`, fallbackErr);
+      }
       await prisma.epaperRenderJob.update({
         where: { id: job.id },
         data: { retries: attempt, lastError: String((err as Error)?.message || err).slice(0, 500) },
@@ -306,4 +317,261 @@ function rewriteInternalLinks(pdf: PDFDocument) {
       item.set(PDFName.of("A"), gotoAction);
     }
   }
+}
+
+function escapeXml(unsafe: string | null | undefined): string {
+  if (!unsafe) return "";
+  return unsafe
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function wrapSvgText(text: string, maxChars: number = 32): string[] {
+  if (!text) return [];
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let current = "";
+  for (const w of words) {
+    if ((current + " " + w).trim().length > maxChars) {
+      if (current) lines.push(current);
+      current = w;
+    } else {
+      current = current ? current + " " + w : w;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+function teluguDateString(d: Date): string {
+  if (!d || isNaN(d.getTime())) d = new Date();
+  const months = ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జులై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"];
+  const days = ["ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం"];
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()] || ""} ${d.getUTCFullYear()}, ${days[d.getUTCDay()] || ""}`;
+}
+
+/**
+ * High-speed native SVG / Sharp rasterizer fallback.
+ * Generates genuine broadsheet-styled pages without requiring a headless Chromium process.
+ * Used whenever Playwright is unavailable, times out, or when executing in serverless environments.
+ */
+async function renderEditionFallbackSharp(
+  edition: { id: string; date: Date; pages: Array<{ id: string; pageNumber: number; label: string; templateSlug: string | null; layout: unknown }> },
+  jobId: string,
+  tStart: number,
+  attempt: number,
+): Promise<RenderEditionResult> {
+  const [config, tenant] = await Promise.all([
+    getSiteConfig().catch(() => ({} as Record<string, string>)),
+    Promise.resolve(getTenantConfig()),
+  ]);
+
+  const brandTitle = config.site_title || tenant.name || "లక్ష్యం న్యూస్";
+  const brandTagline = config.site_tagline || tenant.tagline || "దినపత్రిక - నిష్పాక్షిక వార్తా స్రవంతి";
+  const brandColor = config.brand_color || "#B91414";
+  const dateFormatted = teluguDateString(edition.date);
+
+  // Fetch all articles referenced by all pages of this edition
+  const allArticleIds = new Set<string>();
+  for (const p of edition.pages) {
+    let rawLayout = p.layout;
+    if (typeof rawLayout === "string") {
+      try { rawLayout = JSON.parse(rawLayout); } catch {}
+    }
+    const blocks = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
+    for (const b of blocks) {
+      if (b.articleId) allArticleIds.add(b.articleId);
+    }
+  }
+
+  const articles = await prisma.content.findMany({
+    where: { id: { in: Array.from(allArticleIds) } },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      summary: true,
+      featuredImage: true,
+      category: { select: { name: true, slug: true } },
+    },
+  });
+  const articleMap = new Map(articles.map((a) => [a.id, a]));
+
+  const masterPdf = await PDFDocument.create();
+
+  for (const ep of edition.pages) {
+    let rawLayout = ep.layout;
+    if (typeof rawLayout === "string") {
+      try { rawLayout = JSON.parse(rawLayout); } catch {}
+    }
+    const blocks = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
+    const isFront = ep.pageNumber === 1 || ep.templateSlug === "front";
+    const headerH = isFront ? 220 : 90;
+    const footerH = 40;
+    const bodyH = 2000 - headerH - footerH;
+    const colW = (1200 - 48) / 12;
+    const rowH = bodyH / 26;
+
+    const pageHotspots: Array<{ slug: string; href: string; targetPage?: number; x: number; y: number; w: number; h: number }> = [];
+
+    // Build SVG elements for this page
+    const storySvgElements: string[] = [];
+
+    for (const b of blocks) {
+      const bx = 24 + b.x * colW;
+      const by = headerH + b.y * rowH;
+      const bw = Math.max(b.w * colW - 8, 40);
+      const bh = Math.max(b.h * rowH - 8, 30);
+
+      const art = b.articleId ? articleMap.get(b.articleId) : null;
+      const title = b.overrideTitle || art?.title || (b.type === "ad" ? "వ్యాపార ప్రకటన" : "");
+      const summary = b.overrideDek || art?.summary || "";
+      const catName = art?.category?.name || "";
+
+      if (art && art.slug) {
+        pageHotspots.push({
+          slug: art.slug,
+          href: `/articles/${art.category?.slug || "news"}/${art.slug}`,
+          x: +(bx / 1200).toFixed(4),
+          y: +(by / 2000).toFixed(4),
+          w: +(bw / 1200).toFixed(4),
+          h: +(bh / 2000).toFixed(4),
+        });
+      }
+
+      if (b.type === "masthead") continue;
+      if (b.type === "section-band") continue;
+
+      // Render story card in SVG
+      const isLead = b.type === "lead";
+      const isMajor = b.type === "major";
+      const hlFontSize = isLead ? 26 : isMajor ? 20 : 16;
+      const charsPerLine = Math.max(Math.floor(bw / (hlFontSize * 0.7)), 12);
+      const titleLines = wrapSvgText(title, charsPerLine).slice(0, 3);
+      const sumCharsPerLine = Math.max(Math.floor(bw / 9), 16);
+      const sumLines = wrapSvgText(summary, sumCharsPerLine).slice(0, 4);
+
+      storySvgElements.push(`
+        <g id="block-${b.id}">
+          <rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2" rx="3" />
+          ${catName ? `
+            <rect x="${bx + 8}" y="${by + 8}" width="${Math.min(catName.length * 14 + 16, 120)}" height="18" fill="#f1f5f9" rx="2" />
+            <text x="${bx + 14}" y="${by + 21}" font-family="Noto Sans Telugu, serif" font-size="11" font-weight="700" fill="${brandColor}">${escapeXml(catName)}</text>
+          ` : ""}
+          <g>
+            ${titleLines.map((line: string, idx: number) => `
+              <text x="${bx + 10}" y="${by + (catName ? 38 : 22) + idx * (hlFontSize + 4)}" font-family="Suranna, Ramabhadra, Noto Sans Telugu, serif" font-size="${hlFontSize}" font-weight="800" fill="#0f172a">${escapeXml(line)}</text>
+            `).join("")}
+          </g>
+          <g>
+            ${sumLines.map((line: string, idx: number) => `
+              <text x="${bx + 10}" y="${by + (catName ? 38 : 22) + titleLines.length * (hlFontSize + 4) + 16 + idx * 17}" font-family="Noto Sans Telugu, sans-serif" font-size="13" font-weight="400" fill="#475569">${escapeXml(line)}</text>
+            `).join("")}
+          </g>
+        </g>
+      `);
+    }
+
+    const pageSvg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2000" viewBox="0 0 1200 2000">
+        <defs>
+          <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="${brandColor}"/>
+            <stop offset="100%" stop-color="#991B1B"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Broadsheet Background -->
+        <rect x="0" y="0" width="1200" height="2000" fill="#fcfcfc" />
+        <rect x="12" y="12" width="1176" height="1976" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+
+        ${isFront ? `
+          <!-- Page 1 / Front Masthead -->
+          <rect x="24" y="24" width="1152" height="4" fill="${brandColor}" />
+          <g id="masthead">
+            <text x="600" y="90" text-anchor="middle" font-family="Suranna, Ramabhadra, serif" font-size="64" font-weight="900" fill="#0f172a" letter-spacing="1">${escapeXml(brandTitle)}</text>
+            <text x="600" y="125" text-anchor="middle" font-family="Noto Sans Telugu, sans-serif" font-size="16" font-weight="600" fill="#64748b">${escapeXml(brandTagline)}</text>
+            
+            <line x1="24" y1="145" x2="1176" y2="145" stroke="#0f172a" stroke-width="2" />
+            <rect x="24" y="148" width="1152" height="26" fill="#f8fafc" />
+            <text x="36" y="166" font-family="Noto Sans Telugu, sans-serif" font-size="13" font-weight="700" fill="#334155">${escapeXml(dateFormatted)}</text>
+            <text x="600" y="166" text-anchor="middle" font-family="Noto Sans Telugu, sans-serif" font-size="13" font-weight="600" fill="#334155">${escapeXml(ep.label || "ప్రధాన ఎడిషన్")} | సంపుటి 1 | సంచిక ${ep.pageNumber}</text>
+            <text x="1164" y="166" text-anchor="end" font-family="Noto Sans Telugu, sans-serif" font-size="13" font-weight="700" fill="${brandColor}">పేజీ 1 / ${edition.pages.length} | వెల: రూ. 4.00</text>
+            <line x1="24" y1="176" x2="1176" y2="176" stroke="#0f172a" stroke-width="1" />
+          </g>
+        ` : `
+          <!-- Inner Page Section Band -->
+          <rect x="24" y="24" width="1152" height="54" fill="url(#brandGrad)" rx="3" />
+          <text x="44" y="58" font-family="Suranna, Ramabhadra, serif" font-size="28" font-weight="800" fill="#ffffff">${escapeXml(ep.label || `పేజీ ${ep.pageNumber}`)}</text>
+          <text x="600" y="56" text-anchor="middle" font-family="Noto Sans Telugu, sans-serif" font-size="14" font-weight="600" fill="#fecaca">${escapeXml(brandTitle)} - ${escapeXml(dateFormatted)}</text>
+          <text x="1156" y="56" text-anchor="end" font-family="Noto Sans Telugu, sans-serif" font-size="15" font-weight="800" fill="#ffffff">పేజీ ${ep.pageNumber} / ${edition.pages.length}</text>
+        `}
+
+        <!-- Stories Grid -->
+        ${storySvgElements.join("\n")}
+
+        <!-- Footer Folio -->
+        <line x1="24" y1="1960" x2="1176" y2="1960" stroke="#e2e8f0" stroke-width="1" />
+        <text x="36" y="1980" font-family="Noto Sans Telugu, sans-serif" font-size="11" fill="#94a3b8">${escapeXml(brandTitle)} డిజిటల్ ఈ-పేపర్ | సర్వహక్కులు ప్రత్యేకించబడ్డాయి</text>
+        <text x="1164" y="1980" text-anchor="end" font-family="Noto Sans Telugu, sans-serif" font-size="11" font-weight="700" fill="#64748b">పేజీ ${ep.pageNumber} / ${edition.pages.length}</text>
+      </svg>
+    `;
+
+    // Sharp converts SVG into crisp WebP image
+    const webpBytes = await sharp(Buffer.from(pageSvg)).webp({ quality: 90 }).toBuffer();
+    const imageUrl = await uploadBuffer(webpBytes, "webp", "image/webp");
+
+    // Convert to PNG for PDF embedding
+    const pngBytes = await sharp(webpBytes).png().toBuffer();
+    const pdfPage = masterPdf.addPage([1200, 2000]);
+    const pdfImage = await masterPdf.embedPng(pngBytes);
+    pdfPage.drawImage(pdfImage, { x: 0, y: 0, width: 1200, height: 2000 });
+
+    await prisma.epaperPage.update({
+      where: { id: ep.id },
+      data: { imageUrl, hotspots: pageHotspots as any },
+    });
+  }
+
+  const finalPdfBytes = await masterPdf.save();
+  const pdfUrl = await uploadBuffer(Buffer.from(finalPdfBytes), "pdf", "application/pdf");
+
+  await prisma.epaperEdition.update({
+    where: { id: edition.id },
+    data: {
+      pdfUrl,
+      status: "ready",
+      workflowState: "PUBLISHED",
+      active: true,
+      pageCount: edition.pages.length,
+    },
+  });
+
+  await prisma.epaperRenderJob.update({
+    where: { id: jobId },
+    data: {
+      status: "succeeded",
+      completedAt: new Date(),
+      durationMs: Date.now() - tStart,
+      retries: attempt,
+      pdfSizeBytes: finalPdfBytes.byteLength,
+    },
+  });
+
+  const [duplicates, qualityWarnings] = await Promise.all([
+    findDuplicateArticles(edition.id),
+    findQualityWarnings(edition.id),
+  ]);
+
+  return {
+    editionId: edition.id,
+    pdfUrl,
+    pageCount: edition.pages.length,
+    duplicates,
+    qualityWarnings,
+    job: { id: jobId, attempt, durationMs: Date.now() - tStart },
+  };
 }

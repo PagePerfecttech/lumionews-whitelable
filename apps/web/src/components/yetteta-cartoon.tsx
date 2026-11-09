@@ -74,7 +74,7 @@ export function YettetaCartoon({ items }: { items: { id: string; title: string; 
           fontSize: "var(--fs-tiny)",
           color: "#999",
         }}>
-          కార్టూనిస్ట్: RSN స్పెషల్
+          కార్టూనిస్ట్: ప్రత్యేక వ్యంగ్య చిత్రం
         </div>
       </div>
 

@@ -26,13 +26,17 @@
 
 import type { LocationEntry, LocationMention, NerResult, Confidence, LocationKind } from "./types";
 
-interface DetectArgs {
+export interface DetectArgs {
   /** Article headline. Title-matches always get HIGH confidence. */
   title: string;
   /** Article body - plain text OR HTML. We strip HTML tags before scanning. */
   body: string;
   /** Gazetteer fed from the District/Constituency/Mandal Prisma tables. */
   gazetteer: LocationEntry[];
+  /** Optional category slug of the article (e.g. "entertainment", "tollywood", "bollywood") */
+  categorySlug?: string;
+  /** When true, suppresses location tagging when matched terms are movie titles or film entities */
+  isEntertainment?: boolean;
 }
 
 const KIND_RANK: Record<LocationKind, number> = {
@@ -40,6 +44,21 @@ const KIND_RANK: Record<LocationKind, number> = {
   CONSTITUENCY: 2,
   DISTRICT: 1,
 };
+
+const ENTERTAINMENT_CATEGORIES = new Set([
+  "entertainment",
+  "cinema",
+  "tollywood",
+  "bollywood",
+  "hollywood",
+  "south-cinema",
+  "ott",
+  "movie-reviews",
+]);
+
+const CINEMA_CONTEXT_RE = /(?:సినిమా|మూవీ|చిత్రం|చిత్రంలో|డైరెక్టర్|దర్శకుడు|హీరో|నటుడు|నటి|హీరోయిన్|ట్రైలర్|టీజర్|పాట|సాంగ్|రివ్యూ|సమీక్ష|బాక్సాఫీస్|ఓటీటీ|షూటింగ్|ఫస్ట్ లుక్|రిలీజ్|movie|film|cinema|trailer|teaser|song|actor|actress|director|review|box office|ott|first look|release|starring)/i;
+
+const CIVIC_MARKERS_RE = /(?:కలెక్టర్|మున్సిపాలిటీ|పోలీస్|ఎస్పీ|స్టేషన్|ప్రమాదం|కోర్టు|అరెస్ట్|హాస్పిటల్|సర్పంచ్|ఎమ్మెల్యే|ఎంపీ|పంచాయతీ|తహసీల్దార్|ఆర్డీవో|collector|municipality|police|sp|station|accident|court|arrest|hospital|mandal office)/i;
 
 function stripHtml(s: string): string {
   return s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -68,7 +87,12 @@ function bestConfidence(a: Confidence, b: Confidence): Confidence {
  * Telugu (Telugu word boundaries are unreliable across stem variants;
  * substring is conservative enough for proper nouns).
  */
-function findMatches(haystack: string, loc: LocationEntry): { firstOffset: number; occurrences: number; matched: string } | null {
+function findMatches(
+  haystack: string,
+  loc: LocationEntry,
+  isEntertainment: boolean,
+  hasCivicMarkers: boolean,
+): { firstOffset: number; occurrences: number; matched: string } | null {
   const variants = [loc.nameEn, loc.name].filter(Boolean);
   let firstOffset = Infinity;
   let occurrences = 0;
@@ -81,11 +105,29 @@ function findMatches(haystack: string, loc: LocationEntry): { firstOffset: numbe
       ? new RegExp(`\\b${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi")
       : new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
     const matches = [...haystack.matchAll(re)];
-    if (matches.length > 0) {
-      occurrences += matches.length;
-      const firstHere = matches[0].index ?? Infinity;
-      if (firstHere < firstOffset) {
-        firstOffset = firstHere;
+    
+    for (const m of matches) {
+      const matchIdx = m.index ?? 0;
+      const windowStart = Math.max(0, matchIdx - 35);
+      const windowEnd = Math.min(haystack.length, matchIdx + v.length + 35);
+      const localContext = haystack.slice(windowStart, windowEnd);
+
+      // Check if match is enclosed in quotes (e.g. 'అనకాపల్లి', "అనకాపల్లి", ‘అనకాపల్లి’, “అనకాపల్లి”)
+      const preChar = haystack.slice(Math.max(0, matchIdx - 2), matchIdx);
+      const postChar = haystack.slice(matchIdx + v.length, matchIdx + v.length + 2);
+      const isQuoted = /['"‘’“”]/.test(preChar) || /['"‘’“”]/.test(postChar);
+
+      // Check if immediately accompanied by cinema/entertainment terms
+      const isCinemaEntity = isQuoted || CINEMA_CONTEXT_RE.test(localContext);
+
+      // If this match is tied to cinema context or the article is entertainment without civic/legal markers, skip
+      if ((isCinemaEntity || isEntertainment) && !hasCivicMarkers) {
+        continue;
+      }
+
+      occurrences++;
+      if (matchIdx < firstOffset) {
+        firstOffset = matchIdx;
         matched = v;
       }
     }
@@ -170,9 +212,15 @@ export function detectLocations(args: DetectArgs): NerResult {
   const haystack = `${title} \n ${body}`;
   const titleLen = title.length + 3; // include the "\n " spacer
 
+  const isEntertainment = Boolean(
+    args.isEntertainment ||
+    (args.categorySlug && ENTERTAINMENT_CATEGORIES.has(args.categorySlug.toLowerCase()))
+  );
+  const hasCivicMarkers = CIVIC_MARKERS_RE.test(haystack);
+
   const all: LocationMention[] = [];
   for (const loc of args.gazetteer) {
-    const hit = findMatches(haystack, loc);
+    const hit = findMatches(haystack, loc, isEntertainment, hasCivicMarkers);
     if (!hit) continue;
     all.push({
       locationId: loc.id,

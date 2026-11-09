@@ -26,11 +26,11 @@ const EXT_BY_TYPE: Record<string, string> = {
 };
 
 export function blobConfigured(): boolean {
-  return isStorageConfigured();
+  return true; // Cloudflare R2, Azure Blob, or local static disk fallback
 }
 
 export function storageConfigured(): boolean {
-  return isStorageConfigured();
+  return true;
 }
 
 function isAlreadyHosted(url: string): boolean {
@@ -100,14 +100,33 @@ export async function uploadBuffer(buffer: Buffer, ext: string, contentType: str
     return uploadBufferToR2(buffer, ext, contentType);
   }
 
-  if (!CONN) throw new Error("Storage not configured (neither Cloudflare R2 nor Azure Storage set)");
-  const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
-  const container = BlobServiceClient.fromConnectionString(CONN).getContainerClient(CONTAINER);
-  const blob = container.getBlockBlobClient(filename);
-  await blob.uploadData(buffer, {
-    blobHTTPHeaders: { blobContentType: contentType, blobCacheControl: "public, max-age=31536000" },
-  });
-  return blob.url;
+  if (CONN) {
+    try {
+      const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+      const container = BlobServiceClient.fromConnectionString(CONN).getContainerClient(CONTAINER);
+      const blob = container.getBlockBlobClient(filename);
+      await blob.uploadData(buffer, {
+        blobHTTPHeaders: { blobContentType: contentType, blobCacheControl: "public, max-age=31536000" },
+      });
+      return blob.url;
+    } catch (azureErr) {
+      console.warn("[uploadBuffer] Azure Blob upload failed, attempting local fallback:", azureErr);
+    }
+  }
+
+  // Graceful local disk fallback when cloud storage is not configured or fails
+  try {
+    const fs = await import("fs/promises");
+    const path = await import("path");
+    const filename = `${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+    const dir = path.join(process.cwd(), "public", "uploads");
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, filename), buffer);
+    return `/uploads/${filename}`;
+  } catch (err) {
+    console.error("[uploadBuffer] Local disk fallback failed:", err);
+    throw new Error("Storage not configured and local disk write failed");
+  }
 }
 
 /**

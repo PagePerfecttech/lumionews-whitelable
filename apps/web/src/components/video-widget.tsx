@@ -1,6 +1,11 @@
 "use client";
 
 import { SmartImg } from "@/components/smart-img";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const tenant = getTenantConfig();
+const brandShort = tenant.shortName || "";
+const brandTitle = tenant.name || "News";
 
 interface VideoItem {
   id: string;
@@ -15,7 +20,7 @@ export function VideoWidget({ videos }: { videos: VideoItem[] }) {
       <div style={{ padding: "8px 8px 0" }}>
         <span className="section-tab">
           <svg width="14" height="14" fill="#fff" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-          <span className="section-label">RSN వీడియోలు</span>
+          <span className="section-label">{brandShort ? `${brandShort} వీడియోలు` : "తాజా వీడియోలు"}</span>
         </span>
       </div>
 
@@ -84,7 +89,7 @@ export function VideoWidget({ videos }: { videos: VideoItem[] }) {
                 {video.title}
               </p>
               <p style={{ fontSize: 11, color: "#5f6672", marginTop: 3 }}>
-                RSN News
+                {brandTitle}
               </p>
             </div>
           </a>

@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
+import { getPresetHomepageLayout } from "@/lib/preset-layouts";
 
 const EMPTY_LAYOUT = { version: 1, blocks: [] };
 
@@ -84,6 +85,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Template to clone not found" }, { status: 404 });
       }
       layout = src.draftLayout ?? src.layout;
+    } else if (body.preset) {
+      try {
+        layout = getPresetHomepageLayout(String(body.preset));
+      } catch {
+        layout = EMPTY_LAYOUT;
+      }
     }
 
     const t = await prisma.template.create({

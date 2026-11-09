@@ -4,7 +4,12 @@
 // clicking Issue at once get one card + one 409, never two cards.
 import crypto from "node:crypto";
 import { prisma, Prisma, computePressCardStatus, nextCardNo, mintPressCardToken, defaultValidTill, type PressCardLiveStatus } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 import { verifyUrlFor } from "./template";
+
+function getPressCardPrefix(): string {
+  return (process.env.PRESS_CARD_PREFIX || getTenantConfig().shortName || "PRESS").toUpperCase().replace(/[^A-Z0-9]/g, "") || "PRESS";
+}
 
 export type PressCardIssueErrorCode =
   | "KYC_NOT_VERIFIED" | "NO_PHOTO" | "ALREADY_ACTIVE" | "NOT_FOUND" | "NOT_ACTIVE" | "CONFLICT";
@@ -124,10 +129,19 @@ export async function issuePressCard(input: {
       throw new PressCardIssueError("ALREADY_ACTIVE", "User already has an active card");
     }
     const year = validFrom.getUTCFullYear();
-    const nos = await tx.pressCard.findMany({ where: { cardNo: { startsWith: `RSN/${year}/` } }, select: { cardNo: true } });
+    const prefix = getPressCardPrefix();
+    const nos = await tx.pressCard.findMany({
+      where: {
+        OR: [
+          { cardNo: { startsWith: `${prefix}/${year}/` } },
+          { cardNo: { startsWith: `RSN/${year}/` } },
+        ],
+      },
+      select: { cardNo: true },
+    });
     return tx.pressCard.create({
       data: {
-        cardNo: nextCardNo(nos.map((n) => n.cardNo), year), token: mintPressCardToken(secureRandom),
+        cardNo: nextCardNo(nos.map((n) => n.cardNo), year, prefix), token: mintPressCardToken(secureRandom),
         name: user.name, designation: input.designation.trim(), photoUrl, validFrom, validTill,
         userId: user.id, issuedById: input.issuedById,
       },
@@ -169,10 +183,19 @@ export async function renewPressCard(cardId: string, issuedById: string): Promis
     if (!fresh || fresh.status !== "ACTIVE") throw new PressCardIssueError("NOT_ACTIVE", "Card already renewed");
     await tx.pressCard.update({ where: { id: cardId }, data: { status: "REVOKED", revokedAt: new Date(), revokeNote: "renewed" } });
     const year = validFrom.getUTCFullYear();
-    const nos = await tx.pressCard.findMany({ where: { cardNo: { startsWith: `RSN/${year}/` } }, select: { cardNo: true } });
+    const prefix = getPressCardPrefix();
+    const nos = await tx.pressCard.findMany({
+      where: {
+        OR: [
+          { cardNo: { startsWith: `${prefix}/${year}/` } },
+          { cardNo: { startsWith: `RSN/${year}/` } },
+        ],
+      },
+      select: { cardNo: true },
+    });
     return tx.pressCard.create({
       data: {
-        cardNo: nextCardNo(nos.map((n) => n.cardNo), year), token: mintPressCardToken(secureRandom),
+        cardNo: nextCardNo(nos.map((n) => n.cardNo), year, prefix), token: mintPressCardToken(secureRandom),
         name: old.name, designation: old.designation, photoUrl: old.photoUrl, validFrom, validTill: defaultValidTill(validFrom),
         userId: old.userId, issuedById, renewedFromId: old.id,
       },

@@ -3,6 +3,7 @@ import { prisma } from "@rayalaseema/db";
 import { auth } from "@/lib/auth";
 import { parseRssFeed, extractArticleFromWeb, stripHtml, resolveCategoryForStory } from "@/lib/rss-parser";
 import { buildSlugFromTitle, sanitizeSlug, cleanHeadline } from "@/lib/slug";
+import { rewriteArticleContent } from "@/lib/ai/news-rewriter";
 
 // Preset popular news feeds for 1-click exploration mapped to CMS categories
 export const RSS_PRESETS = [
@@ -233,6 +234,7 @@ export async function POST(req: NextRequest) {
       saveMedia = true,
       extractWebArticle = false,
       language = "TELUGU",
+      aiRewrite = true,
     } = body;
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -323,30 +325,53 @@ export async function POST(req: NextRequest) {
 
       const assignedCat = allCategories.find((c) => c.id === chosenCategoryId);
 
-      // 5. Wrap story HTML neatly WITHOUT any external source citation link
+      // 5. Wrap story HTML neatly and strip all external wire source links, citations, credits
       if (!effectiveBody.includes("<p>")) {
         effectiveBody = `<p>${effectiveBody}</p>`;
       }
 
-      // Strip all external wire source links, citations, credits, and tracking paragraphs
-      const finalBody = effectiveBody
+      let sanitizedBody = effectiveBody
         .replace(/<p[^>]*class=["']rss-source-credit["'][^>]*>[\s\S]*?<\/p>/gi, "")
         .replace(/<p[^>]*>\s*<em>\s*(?:Source|మూలం|వనరు|Courtesy):[\s\S]*?<\/em>\s*<\/p>/gi, "")
         .replace(/<p[^>]*>\s*(?:Source|మూలం|వనరు|Courtesy):\s*<a[\s\S]*?<\/p>/gi, "")
         .replace(/<p[^>]*>\s*(?:Source|మూలం|వనరు|Courtesy):\s*[^<]+<\/p>/gi, "")
         .trim();
 
-      // 6. Generate unique slug
-      const rawSlug = buildSlugFromTitle(cleanTitle);
+      // 6. AI Content Rewriter: Read and write unique, professional Telugu copy
+      // preserving core facts, quotes, names, and numbers to guarantee AdSense originality
+      let finalTitle = cleanTitle;
+      let finalBody = sanitizedBody;
+      let finalSummary = stripHtml(item.summary || cleanTitle).slice(0, 240);
+      let aiRewritten = false;
+
+      if (aiRewrite !== false) {
+        try {
+          const rewritten = await rewriteArticleContent({
+            title: cleanTitle,
+            body: sanitizedBody,
+            summary: item.summary,
+            categoryName: assignedCat?.name,
+          });
+          finalTitle = rewritten.title;
+          finalBody = rewritten.body;
+          finalSummary = rewritten.summary;
+          aiRewritten = rewritten.isAiGenerated;
+        } catch (rwErr) {
+          console.warn("[rss-import] AI rewrite error:", rwErr);
+        }
+      }
+
+      // 7. Generate unique slug
+      const rawSlug = buildSlugFromTitle(finalTitle);
       const uniqueSlugCandidate = sanitizeSlug(`${rawSlug}-${Date.now().toString().slice(-6)}`);
 
-      // 7. Create Content in DB
+      // 8. Create Content in DB
       const record = await prisma.content.create({
         data: {
           type: "ARTICLE",
-          title: cleanTitle,
+          title: finalTitle,
           slug: uniqueSlugCandidate,
-          summary: stripHtml(item.summary || cleanTitle).slice(0, 240),
+          summary: finalSummary,
           body: finalBody,
           featuredImage: hostedImage,
           sourceUrl: item.link,
@@ -358,6 +383,7 @@ export async function POST(req: NextRequest) {
           payload: {
             importedVia: "RSS",
             originalFeedUrl: item.feedUrl || undefined,
+            aiRewritten,
             mediaFiles: item.mediaFiles || [],
           },
         },

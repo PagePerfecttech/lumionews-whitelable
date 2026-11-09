@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
+import { getTenantConfig } from "@rayalaseema/config";
 
 // POST /api/epaper/publish - body { editionId }
 // On PUBLISHED state transition, fire:
@@ -32,7 +33,8 @@ export async function POST(req: NextRequest) {
       data: { active: true, workflowState: "PUBLISHED", status: "ready" },
     });
 
-    const headline = `రాయలసీమ న్యూస్ - ${edition.date.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" })} ఎడిషన్ విడుదలైంది`;
+    const brandTitle = getTenantConfig().name || "న్యూస్";
+    const headline = `${brandTitle} - ${edition.date.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" })} ఎడిషన్ విడుదలైంది`;
     const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
     const editionUrl = `${siteUrl}/epaper?date=${edition.date.toISOString().slice(0, 10)}`;
 

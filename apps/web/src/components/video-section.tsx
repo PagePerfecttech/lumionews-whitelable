@@ -4,6 +4,10 @@ import "@/styles/video-section.css";
 import { useState } from "react";
 import Link from "next/link";
 import { SmartImg } from "@/components/smart-img";
+import { getTenantConfig } from "@rayalaseema/config";
+
+const tenant = getTenantConfig();
+const brandShort = tenant.shortName || "";
 
 export interface VideoItem {
   id: string;
@@ -51,7 +55,7 @@ export function VideoSection({ videos }: { videos: VideoItem[] }) {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7z" />
           </svg>
-          RSN వీడియోలు
+          {brandShort ? `${brandShort} వీడియోలు` : "తాజా వీడియోలు"}
         </span>
         <Link href="/videos" className="vs-all">అన్నీ చూడండి →</Link>
       </div>

@@ -131,7 +131,7 @@ export function getPresetHomepageLayout(theme = "broadsheet"): Layout {
         }, "sakshi_cb"),
         makeBlock("CategoryPair", {
           columns: [
-            { title: "ఆదివారం స్పెషల్", slug: "special-coverage", leadCount: 1, itemsCount: 4 },
+            { title: "ఆదివారం స్పెషల్", slug: "sunday-magazine", leadCount: 1, itemsCount: 4 },
             { title: "క్రీడలు", slug: "sports", leadCount: 1, itemsCount: 4 },
           ],
         }, "sakshi_cp"),

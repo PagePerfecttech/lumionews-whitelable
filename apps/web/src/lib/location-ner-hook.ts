@@ -78,9 +78,42 @@ async function loadGazetteer(): Promise<LocationEntry[]> {
  * Failure is non-fatal: caller catches + logs without rolling back the
  * publish.
  */
-export async function tagContentLocations(contentId: string, title: string, body: string): Promise<{ primaryConstituencyId: string | null; mentionCount: number }> {
+export async function tagContentLocations(
+  contentId: string,
+  title: string,
+  body: string,
+  options?: { categorySlug?: string; isEntertainment?: boolean },
+): Promise<{ primaryConstituencyId: string | null; mentionCount: number }> {
   const gaz = await loadGazetteer();
-  const result = detectLocations({ title, body, gazetteer: gaz });
+
+  // Inspect article category to prevent false-positive location tagging on movies / entertainment
+  let categorySlug = options?.categorySlug;
+  if (!categorySlug) {
+    const row = await prisma.content.findUnique({
+      where: { id: contentId },
+      select: { category: { select: { slug: true } } },
+    });
+    categorySlug = row?.category?.slug || "";
+  }
+
+  const isEntertainment = options?.isEntertainment ?? [
+    "entertainment",
+    "cinema",
+    "tollywood",
+    "bollywood",
+    "hollywood",
+    "south-cinema",
+    "ott",
+    "movie-reviews",
+  ].includes(categorySlug.toLowerCase());
+
+  const result = detectLocations({
+    title,
+    body,
+    gazetteer: gaz,
+    categorySlug,
+    isEntertainment,
+  });
   const primary = result.primary;
   const primaryConstituencyId =
     primary?.kind === "CONSTITUENCY" ? primary.locationId :

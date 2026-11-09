@@ -61,14 +61,15 @@ export function mintPressCardToken(random: () => number = Math.random): string {
   return out;
 }
 
-const CARD_RE = /^RSN\/(\d{4})\/(\d{3})$/;
-export function nextCardNo(existing: string[], year: number): string {
+const CARD_RE = /^[A-Z0-9]+\/(\d{4})\/(\d{3})$/;
+export function nextCardNo(existing: string[], year: number, prefix: string = "PRESS"): string {
   let max = 0;
   for (const c of existing) {
     const m = CARD_RE.exec(c);
     if (m && Number(m[1]) === year) max = Math.max(max, Number(m[2]));
   }
-  return `RSN/${year}/${String(max + 1).padStart(3, "0")}`;
+  const cleanPrefix = (prefix || "PRESS").toUpperCase().replace(/[^A-Z0-9]/g, "") || "PRESS";
+  return `${cleanPrefix}/${year}/${String(max + 1).padStart(3, "0")}`;
 }
 
 // One year of validity, inclusive: 06-10-2026 -> 05-10-2027. UTC calendar days.

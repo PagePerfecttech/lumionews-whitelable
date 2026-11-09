@@ -137,6 +137,18 @@ export default async function EpaperPage({
           },
           include: { pages: { orderBy: { pageNumber: "asc" } } },
         });
+        if (!selected && editionKey !== "main") {
+          selected = await prisma.epaperEdition.findFirst({
+            where: {
+              date: { gte: start, lt: end },
+              edition: "main",
+              status: "ready",
+              active: true,
+              NOT: { workflowState: "KILLED" },
+            },
+            include: { pages: { orderBy: { pageNumber: "asc" } } },
+          });
+        }
       }
     } catch (selErr) {
       console.error("[epaper] Failed to load selected edition:", selErr);

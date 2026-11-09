@@ -111,9 +111,13 @@ export async function TemplateRenderer({
     const configMap = Object.fromEntries(configRows.map((r) => [r.key, r.value]));
     const activePreset = (configMap["homepage_layout"] || configMap["theme_template"] || "broadsheet").toLowerCase().trim();
 
-    // If a custom template is assigned and activePreset is explicitly "custom", let the DB template win.
+    // If a custom template is assigned and activePreset is explicitly "custom" (or a non-default custom template is assigned to /), let the DB template win.
     // Otherwise, render the active preset layout chosen in Settings (broadsheet, digital_first, video_hub, magazine, hyperlocal).
-    if (activePreset !== "custom" && activePreset) {
+    if (activePreset === "custom" && tpl) {
+      rawLayout = tpl.layout;
+    } else if (tpl && (tpl as any).slug !== "default-homepage") {
+      rawLayout = tpl.layout;
+    } else if (activePreset && activePreset !== "custom") {
       rawLayout = getPresetHomepageLayout(activePreset);
     } else if (tpl) {
       rawLayout = tpl.layout;

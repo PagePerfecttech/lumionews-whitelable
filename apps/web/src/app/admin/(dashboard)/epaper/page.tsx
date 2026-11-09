@@ -657,6 +657,31 @@ function EpaperEditorPage() {
     finally { setBusy(null); }
   });
 
+  const runMidnightPipeline = kycGuard("generate the edition", async (targetDate: string) => {
+    setBusy("generating"); setError("");
+    try {
+      const res = await fetch(`/api/cron/epaper-generate?date=${targetDate}&force=true`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `Pipeline failed (${res.status})`);
+      }
+      setEdition(null);
+      loadRecentEditions();
+      toast("success", `⚡ Midnight pipeline completed for ${targetDate}! Main & District editions generated & published.`);
+      setGenerateDialogOpen(false);
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("date", targetDate);
+      params.set("variant", "main");
+      router.push(`${pathname}?${params.toString()}`);
+    } catch (e: any) {
+      toast("error", e.message || "Midnight pipeline failed");
+      setError(e.message);
+    }
+    finally { setBusy(null); }
+  });
+
   const renderEdition = async () => {
     if (!edition) return;
     // Duplicate-render guard: the server says the last render is still current
@@ -2135,7 +2160,7 @@ function EpaperEditorPage() {
               />
             </div>
           </div>
-          <DialogFooter className="gap-2">
+          <DialogFooter className="flex flex-col sm:flex-row gap-2">
             <Button
               type="button"
               variant="outline"
@@ -2145,10 +2170,18 @@ function EpaperEditorPage() {
               Cancel
             </Button>
             <Button
+              variant="outline"
               onClick={() => generateForDate(generateDate)}
               disabled={busy === "generating"}
             >
-              {busy === "generating" ? "Generating..." : "Generate"}
+              {busy === "generating" ? "Generating..." : "Draft Generate (Single)"}
+            </Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              onClick={() => runMidnightPipeline(generateDate)}
+              disabled={busy === "generating"}
+            >
+              {busy === "generating" ? "Running Pipeline..." : "⚡ Run Midnight Pipeline (Main + Districts)"}
             </Button>
           </DialogFooter>
         </DialogContent>

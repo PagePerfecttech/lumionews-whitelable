@@ -383,9 +383,6 @@ export async function fetchSectionBand(
   // normalize it (and tab hrefs below) to the bare slug.
   const brandHref = config.brandHref ? normalizeCategoryHref(config.brandHref) : categoryHref(slug);
 
-  const defaultPanel = buildBandPanel(defaultArts, config);
-  if (!defaultPanel.lead) return null;
-
   // Map extra category slug → its fetched articles for tab-panel assembly.
   const artsBySlug = new Map<string, BandArt[]>();
   extraSlugs.forEach((s, i) => artsBySlug.set(s, extraArts[i]));
@@ -410,15 +407,49 @@ export async function fetchSectionBand(
       select: { title: true, featuredImage: true, payload: true, publishedAt: true },
     });
     if (c && c.featuredImage) {
-      const p = (c.payload as Record<string, unknown> | null) || {};
       cartoon = {
         title: c.title,
-        caption: (p.caption as string) || c.title,
+        caption: (c.payload as any)?.caption || "",
         image: c.featuredImage,
-        date:
-          c.publishedAt?.toLocaleDateString("te-IN", { month: "long", day: "numeric" }) || "",
+        date: c.publishedAt ? new Date(c.publishedAt).toLocaleDateString("te-IN") : "",
       };
     }
+  }
+
+  const defaultPanel = buildBandPanel(defaultArts, config);
+  if (!defaultPanel.lead) {
+    // If no articles exist for this specific slug, fall back to top published articles so section doesn't collapse
+    const fallbackArts = await prisma.content.findMany({
+      where: { type: "ARTICLE", status: "PUBLISHED" },
+      orderBy: { publishedAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        summary: true,
+        featuredImage: true,
+        publishedAt: true,
+        viewCount: true,
+        category: { select: { name: true, slug: true } },
+        constituency: { select: { slug: true, name: true, district: { select: { slug: true, name: true } } } },
+        desk: { select: { name: true } },
+      },
+    });
+    if (fallbackArts.length > 0) {
+      const fallbackPanel = buildBandPanel(fallbackArts, config);
+      return {
+        brand,
+        brandHref,
+        tabs,
+        lead: fallbackPanel.lead,
+        grid: fallbackPanel.grid,
+        more: fallbackPanel.more,
+        trending: fallbackPanel.trending,
+        cartoon,
+      };
+    }
+    return null;
   }
 
   return {
@@ -456,9 +487,18 @@ export async function fetchCinemaBand(
         type: "ARTICLE",
         status: "PUBLISHED",
         category: {
-          slug: config.includeMovieReviews
-            ? { in: ["entertainment", "movie-reviews"] }
-            : "entertainment",
+          slug: {
+            in: [
+              "entertainment",
+              "cinema",
+              "movie-reviews",
+              "tollywood",
+              "bollywood",
+              "hollywood",
+              "ott",
+              "south-cinema",
+            ],
+          },
         },
       },
       orderBy: { publishedAt: "desc" },

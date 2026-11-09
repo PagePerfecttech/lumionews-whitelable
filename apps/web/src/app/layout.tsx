@@ -241,8 +241,21 @@ export default async function RootLayout({
       verificationFactCheckingPolicy: `${siteUrl}/editorial-standards`,
     },
   });
+  function shadeColor(color: string, percent: number): string {
+    if (!color || !color.startsWith("#")) return "#991B1B";
+    let hex = color.slice(1);
+    if (hex.length === 3) hex = hex.split("").map((c) => c + c).join("");
+    const num = parseInt(hex, 16);
+    if (isNaN(num)) return "#991B1B";
+    const amt = Math.round(2.55 * percent);
+    const R = Math.max(0, Math.min(255, (num >> 16) + amt));
+    const G = Math.max(0, Math.min(255, ((num >> 8) & 0x00ff) + amt));
+    const B = Math.max(0, Math.min(255, (num & 0x0000ff) + amt));
+    return `#${((1 << 24) + (R << 16) + (G << 8) + B).toString(16).slice(1)}`;
+  }
+
   const brandColor = config.brand_color || (tenant.theme as any).brandColor || (tenant.theme as any).primary || "#C41E3A";
-  const brandDark = config.brand_color_dark || "#1E40AF";
+  const brandDark = config.brand_color_dark || shadeColor(brandColor, -22);
   const brandSoft = `${brandColor}18`;
   const faviconUrl = (config as any)?.favicon_url || tenant.assets?.faviconUrl || "/favicon.ico";
 
@@ -262,9 +275,30 @@ export default async function RootLayout({
                 --brand: ${brandColor} !important;
                 --color-brand: ${brandColor} !important;
                 --brand-dark: ${brandDark} !important;
+                --color-brand-dark: ${brandDark} !important;
+                --color-brand-darker: ${brandDark} !important;
                 --brand-soft: ${brandSoft} !important;
+                --color-brand-bg: ${brandSoft} !important;
+                --brand-on: #FFFFFF !important;
+                --primary: ${brandColor} !important;
+                --color-primary: ${brandColor} !important;
+                --primary-foreground: #ffffff !important;
+                --color-primary-foreground: #ffffff !important;
+                --ring: ${brandColor} !important;
+                --color-ring: ${brandColor} !important;
                 --color-primary-500: ${brandColor} !important;
                 --color-primary-600: ${brandDark} !important;
+                --bullet-color: ${brandColor} !important;
+                --nav-bg: linear-gradient(180deg, ${brandColor} 0%, ${brandDark} 100%) !important;
+                --nav-tab-bg: ${brandDark} !important;
+                --tab-bg: ${brandDark} !important;
+              }
+              .dark {
+                --brand: ${brandColor} !important;
+                --color-brand: ${brandColor} !important;
+                --primary: ${brandColor} !important;
+                --color-primary: ${brandColor} !important;
+                --ring: ${brandColor} !important;
               }
             `,
           }}

@@ -241,6 +241,7 @@ function CreateModal({
   const [slugEdited, setSlugEdited] = useState(false);
   const [description, setDescription] = useState("");
   const [cloneFromId, setCloneFromId] = useState("");
+  const [preset, setPreset] = useState("broadsheet");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -258,6 +259,7 @@ function CreateModal({
         slug: slugify(slug || name),
         description: description || null,
         cloneFromId: cloneFromId || undefined,
+        preset: cloneFromId ? undefined : preset,
       }),
     });
     setSubmitting(false);
@@ -329,7 +331,30 @@ function CreateModal({
           style={{ ...inp, resize: "vertical" }}
         />
 
-        <Label>Clone from existing (optional)</Label>
+        <Label>Pre-filled Layout Preset</Label>
+        <div style={{ marginBottom: 12 }}>
+          <Select
+            value={preset}
+            onValueChange={(v) => {
+              setPreset(v);
+              if (v !== "blank") setCloneFromId("");
+            }}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="broadsheet">📰 Broadsheet (Traditional Regional Newspaper)</SelectItem>
+              <SelectItem value="digital_first">📱 Digital-First (ABP Live / Viral Media)</SelectItem>
+              <SelectItem value="video_hub">📺 Video Hub (TV9 Style / 24x7 Broadcast)</SelectItem>
+              <SelectItem value="magazine">📖 Magazine (Sakshi Style / Multimedia)</SelectItem>
+              <SelectItem value="hyperlocal">📍 Hyperlocal Portal (Town & District First)</SelectItem>
+              <SelectItem value="blank">⚪ Blank Canvas (Build from scratch)</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Label>Clone from existing (optional override)</Label>
         <div style={{ marginBottom: 12 }}>
           <Select
             value={cloneFromId || BLANK}
