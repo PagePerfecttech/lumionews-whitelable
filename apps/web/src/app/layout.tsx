@@ -296,6 +296,8 @@ export default async function RootLayout({
               .dark {
                 --brand: ${brandColor} !important;
                 --color-brand: ${brandColor} !important;
+                --brand-soft: #251212 !important;
+                --color-brand-bg: #251212 !important;
                 --primary: ${brandColor} !important;
                 --color-primary: ${brandColor} !important;
                 --ring: ${brandColor} !important;

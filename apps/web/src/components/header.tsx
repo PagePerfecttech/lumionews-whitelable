@@ -271,13 +271,13 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
 
   return (
     <>
-      <header className="bg-white">
+      <header className="bg-white dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 transition-colors">
         {/* Breaking News Ticker - 40px-tall row. Inner children share the
           parent's height via items-center + height: 100%, so the BREAKING
           badge and the ticker line up perfectly with no extra padding gap
           above or below the bar. Text bumped to 14px to match the taller
           row - 13px looked stranded in a 40px container. */}
-        <div style={{ background: "var(--brand-soft)", overflow: "hidden", whiteSpace: "nowrap" as const, height: 40, borderBottom: "1px solid #f3d0d0" }}>
+        <div style={{ background: "var(--brand-soft)", overflow: "hidden", whiteSpace: "nowrap" as const, height: 40, borderBottom: "1px solid var(--paper-edge, #f3d0d0)" }}>
           <div style={{ display: "flex", alignItems: "center", height: "100%" }}>
             <span className="font-telugu" style={{ background: "var(--color-brand)", color: "#fff", padding: "0 16px", height: "100%", fontSize: 15, fontWeight: 900, lineHeight: 1, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 96, textAlign: "center", whiteSpace: "nowrap" }}>
               బ్రేకింగ్ న్యూస్
@@ -301,7 +301,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                         {i > 0 && <span style={{ color: "var(--color-brand)", margin: "0 14px", fontSize: 11 }} aria-hidden="true">●</span>}
                         {/* Was href="#" - ticker items never navigated
                           (owner-reported 2026-08-10). */}
-                        <a href={`/breaking-news/${item.id}`} style={{ color: "#111", fontSize: 15, fontWeight: 700, lineHeight: 1, textDecoration: "none" }}>
+                        <a href={`/breaking-news/${item.id}`} className="text-gray-900 dark:text-slate-100" style={{ fontSize: 15, fontWeight: 700, lineHeight: 1, textDecoration: "none" }}>
                           {item.text}
                         </a>
                       </span>
@@ -318,9 +318,9 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
               style={{ padding: "6px 10px", background: "none", border: "none", cursor: "pointer", flexShrink: 0 }}
             >
               {tickerPaused ? (
-                <svg width="14" height="14" fill="#444" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+                <svg width="14" height="14" className="fill-gray-700 dark:fill-gray-300" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
               ) : (
-                <svg width="14" height="14" fill="#444" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+                <svg width="14" height="14" className="fill-gray-700 dark:fill-gray-300" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
               )}
             </button>
             <button
@@ -328,7 +328,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
               aria-label="Toggle search"
               style={{ padding: "6px 12px", background: "none", border: "none", cursor: "pointer", flexShrink: 0 }}
             >
-              <svg width="16" height="16" fill="none" stroke="#444" viewBox="0 0 24 24">
+              <svg width="16" height="16" fill="none" className="stroke-gray-700 dark:stroke-gray-300" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </button>
@@ -389,7 +389,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                       {(config.site_title || tenant.name).split(/\s+/).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase() || "LN"}
                     </div>
                     <div className="flex flex-col">
-                      <span className="font-extrabold text-2xl md:text-3xl text-gray-900 tracking-tight leading-none">
+                      <span className="font-extrabold text-2xl md:text-3xl text-gray-900 dark:text-white tracking-tight leading-none">
                         {config.site_title || tenant.name}
                       </span>
                       {(config.site_title_local || tenant.nameLocal) && (
@@ -464,7 +464,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
               <ThemeToggle />
               <button
                 type="button"
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-800 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 aria-label={mobileMenuOpen ? "మెనూ మూసివేయండి" : "మెనూ తెరవండి"}
                 aria-expanded={mobileMenuOpen}
@@ -511,7 +511,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                     {dropdownOpen && (
                       <div style={{
                         position: "absolute", right: 0, top: "100%",
-                        background: "#fff", border: "1px solid #e5e7eb",
+                        background: "var(--paper, #fff)", border: "1px solid var(--paper-edge, #e5e7eb)",
                         borderRadius: "0 0 10px 10px",
                         boxShadow: "0 12px 32px rgba(0,0,0,0.18)",
                         zIndex: 50,
@@ -528,11 +528,11 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                               onClick={() => setDropdownOpen(false)}
                               style={{
                                 display: "block", padding: "8px 16px",
-                                fontSize: 14, fontWeight: 700, color: "#333",
-                                textDecoration: "none", borderBottom: "1px solid #f5f5f5",
+                                fontSize: 14, fontWeight: 700, color: "var(--n-900, #333)",
+                                textDecoration: "none", borderBottom: "1px solid var(--paper-edge, #f5f5f5)",
                                 transition: "all 0.15s",
                               }}
-                              className="hover:bg-red-50 hover:text-[var(--color-brand)]"
+                              className="hover:bg-red-50 dark:hover:bg-slate-800 hover:text-[var(--color-brand)] dark:text-slate-100"
                             >
                               {dItem.name}
                             </Link>
@@ -608,22 +608,22 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
             onClick={() => setMobileMenuOpen(false)}
           />
           {/* Menu panel from bottom */}
-          <div id="rsn-mobile-menu" role="dialog" aria-modal="true" aria-label="ప్రధాన మెనూ" className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white rounded-t-2xl shadow-2xl max-h-[85vh] overflow-y-auto mobile-menu-slide">
+          <div id="rsn-mobile-menu" role="dialog" aria-modal="true" aria-label="ప్రధాన మెనూ" className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-t-2xl shadow-2xl max-h-[85vh] overflow-y-auto mobile-menu-slide">
             {/* Handle bar */}
             <div className="flex justify-center pt-3 pb-1">
-              <div className="w-10 h-1 bg-gray-300 rounded-full" />
+              <div className="w-10 h-1 bg-gray-300 dark:bg-slate-700 rounded-full" />
             </div>
 
             {/* Close + Title */}
-            <div className="flex items-center justify-between px-4 pb-2 border-b border-gray-100">
-              <span className="text-sm font-bold text-gray-800">మెనూ</span>
-              <button onClick={() => setMobileMenuOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100">
-                <svg className="w-4 h-4" fill="none" stroke="#666" strokeWidth={2.5} viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" /></svg>
+            <div className="flex items-center justify-between px-4 pb-2 border-b border-gray-100 dark:border-slate-800">
+              <span className="text-sm font-bold text-gray-800 dark:text-slate-200">మెనూ</span>
+              <button onClick={() => setMobileMenuOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
 
             {/* Quick Actions - uniform brand-red tints */}
-            <div className={`grid ${config.live_tv_enabled !== "false" ? "grid-cols-5" : "grid-cols-4"} gap-2 p-3 border-b border-gray-100`}>
+            <div className={`grid ${config.live_tv_enabled !== "false" ? "grid-cols-5" : "grid-cols-4"} gap-2 p-3 border-b border-gray-100 dark:border-slate-800`}>
               <Link href="/" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
                 <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>హోమ్</span>
@@ -648,7 +648,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
             </div>
 
             {/* Districts - horizontal scroll chips */}
-            <div className="px-3 py-2 border-b border-gray-100">
+            <div className="px-3 py-2 border-b border-gray-100 dark:border-slate-800">
               <p className="text-[10px] uppercase tracking-wider text-[var(--color-brand)] font-extrabold mb-2">
                 {config.regional_label || (config.site_title_local ? `${config.site_title_local} జిల్లాలు` : "ప్రాంతీయ జిల్లాలు")}
               </p>
@@ -658,7 +658,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                     key={`${item.href}-${i}`}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="shrink-0 px-3 py-1.5 rounded-full bg-gray-100 text-xs font-bold text-gray-700 hover:bg-red-50 hover:text-[var(--color-brand)]"
+                    className="shrink-0 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-slate-800 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-[var(--color-brand)]"
                   >
                     {item.name}
                   </Link>
@@ -675,7 +675,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                     key={`${item.href}-${i}`}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="px-3 py-2.5 rounded-lg bg-gray-50 text-xs font-bold text-gray-700 text-center hover:bg-red-50 hover:text-[var(--color-brand)] transition-colors"
+                    className="px-3 py-2.5 rounded-lg bg-gray-50 dark:bg-slate-800 text-xs font-bold text-gray-700 dark:text-gray-200 text-center hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-[var(--color-brand)] transition-colors"
                   >
                     {item.name}
                   </Link>
@@ -719,11 +719,11 @@ function ClientDateStrip() {
     >
       {today && (
         <>
-          <span className="text-[13px] font-bold text-gray-900 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-heading)" }}>
+          <span className="text-[13px] font-bold text-gray-900 dark:text-slate-100 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-heading)" }}>
             {today.wd}
           </span>
           <span className="text-[11px] text-gray-400 leading-none">·</span>
-          <span className="text-[12px] font-semibold text-gray-600 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-body)" }}>
+          <span className="text-[12px] font-semibold text-gray-600 dark:text-slate-300 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-body)" }}>
             {today.full}
           </span>
         </>

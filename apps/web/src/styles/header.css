@@ -113,6 +113,30 @@
         :is(.dark) .masthead-tile-live .masthead-tile-label {
           color: #f87171 !important;
         }
+        :is(.dark) .masthead-tile {
+          background: #1e293b;
+          border-color: rgba(255, 255, 255, 0.12);
+        }
+        :is(.dark) .masthead-tile:hover {
+          background: #334155;
+          border-color: rgba(255, 255, 255, 0.2);
+        }
+        :is(.dark) .masthead-tile-label {
+          color: #f1f5f9;
+        }
+        :is(.dark) .masthead-tile-breaking {
+          background: #2a1111;
+          border-color: rgba(248, 113, 113, 0.3);
+        }
+        :is(.dark) .masthead-tile-breaking:hover {
+          background: #3b1717;
+          border-color: rgba(248, 113, 113, 0.5);
+        }
+        :is(.dark) .masthead-ad-placeholder {
+          background: repeating-linear-gradient(45deg, #1e293b 0 10px, #0f172a 10px 20px);
+          border-color: rgba(255, 255, 255, 0.1);
+          color: #64748b;
+        }
         .masthead-tile-epaper {
           flex-direction: row;
           gap: 6px;

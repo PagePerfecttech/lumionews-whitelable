@@ -8,7 +8,7 @@
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -136,6 +136,31 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* Editorial & News tokens for dark theme */
+  --brand-soft: #251212;
+  --paper: #0f172a;
+  --paper-edge: rgba(255, 255, 255, 0.1);
+  --page-bg: #020617;
+
+  --n-0: #0f172a;
+  --n-50: #1e293b;
+  --n-100: #1e293b;
+  --n-200: #334155;
+  --n-300: #475569;
+  --n-500: #94a3b8;
+  --n-600: #cbd5e1;
+  --n-700: #e2e8f0;
+  --n-900: #f8fafc;
+
+  --color-brand-bg: #251212;
+  --color-text-primary: #f8fafc;
+  --color-text-body: #f8fafc;
+  --color-text-secondary: #cbd5e1;
+  --color-text-muted: #94a3b8;
+  --border-color: rgba(255, 255, 255, 0.1);
+
+  color-scheme: dark;
 }
 
 @layer base {
@@ -161,6 +186,76 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   color: #111827;
+}
+
+/* Universal dark theme overrides (preserving admin isolation) */
+.dark body {
+  background-color: #020617 !important;
+  color: #f8fafc !important;
+}
+
+.dark header.bg-white {
+  background-color: #0f172a !important;
+  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.dark .min-h-screen {
+  background-color: #020617 !important;
+}
+
+.dark .bg-white:not([data-keep-light]):not(.admin-root *):not(.admin-root) {
+  background-color: #0f172a !important;
+  color: #f8fafc;
+}
+
+.dark .bg-gray-50:not([data-keep-light]):not(.admin-root *):not(.admin-root) {
+  background-color: #0b1329 !important;
+}
+
+.dark .bg-gray-100:not([data-keep-light]):not(.admin-root *):not(.admin-root) {
+  background-color: #1e293b !important;
+}
+
+.dark .text-gray-900:not([data-keep-contrast]):not(.admin-root *):not(.admin-root) {
+  color: #f8fafc !important;
+}
+
+.dark .text-gray-800:not([data-keep-contrast]):not(.admin-root *):not(.admin-root) {
+  color: #f1f5f9 !important;
+}
+
+.dark .text-gray-700:not([data-keep-contrast]):not(.admin-root *):not(.admin-root) {
+  color: #e2e8f0 !important;
+}
+
+.dark .text-gray-600:not([data-keep-contrast]):not(.admin-root *):not(.admin-root) {
+  color: #cbd5e1 !important;
+}
+
+.dark .border-gray-100:not(.admin-root *):not(.admin-root),
+.dark .border-gray-200:not(.admin-root *):not(.admin-root),
+.dark .border-gray-300:not(.admin-root *):not(.admin-root) {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.dark .af,
+.dark .af-latest,
+.dark .af-mostread {
+  background-color: #0f172a !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.dark .af-breaking {
+  background-color: #251212 !important;
+  border-color: rgba(224, 27, 27, 0.4) !important;
+}
+
+.dark article[style*="background: #fff"],
+.dark article[style*="background:#fff"],
+.dark article[style*="background: rgb(255, 255, 255)"] {
+  background-color: #0f172a !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #f8fafc !important;
 }
 
 /* ===== Project additions - brand-red palette + Telugu fonts ==================
