@@ -55,6 +55,28 @@ export function hasConfiguredLicenseKey(): boolean {
   return Boolean(key && key.length > 5);
 }
 
+export function sanitizeHubUrl(rawUrl?: string): string {
+  const canonical = "https://app.smsinfotek.in";
+  if (!rawUrl || !rawUrl.trim()) return canonical;
+  let u = rawUrl.trim();
+  if (u.includes("saasnews.vercel.app")) {
+    u = u.replace("saasnews.vercel.app", "app.smsinfotek.in");
+  }
+  return u.replace(/\/+$/, "");
+}
+
+export function sanitizePaymentUrl(rawUrl?: string | null, licenseKey?: string): string {
+  if (!rawUrl) {
+    const hub = sanitizeHubUrl(process.env.SAAS_HUB_URL);
+    return licenseKey ? `${hub}/billing?licenseKey=${encodeURIComponent(licenseKey)}` : `${hub}/billing`;
+  }
+  let u = rawUrl.trim();
+  if (u.includes("saasnews.vercel.app")) {
+    u = u.replace("saasnews.vercel.app", "app.smsinfotek.in");
+  }
+  return u;
+}
+
 /**
  * Returns the unconfigured / unlicensed status block.
  * When SAAS_LICENSE_KEY is missing, both frontend and backend are locked.
@@ -70,7 +92,7 @@ export function getUnlicensedLicenseInfo(): LicenseInfo {
     suspensionReason: "SAAS_LICENSE_KEY is not configured in environment variables. An active license from Lumio SaaS Hub (app.smsinfotek.in) is required.",
     features: {},
     lastSyncedAt: new Date().toISOString(),
-    hubUrl: process.env.SAAS_HUB_URL || "https://app.smsinfotek.in",
+    hubUrl: sanitizeHubUrl(process.env.SAAS_HUB_URL),
   };
 }
 
@@ -152,7 +174,7 @@ export async function readLicenseCache(): Promise<LicenseInfo | null> {
  * Contacts Central Super Admin Hub to perform periodic heartbeat sync.
  */
 export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Promise<LicenseInfo> {
-  const hubUrl = process.env.SAAS_HUB_URL?.trim() || "https://app.smsinfotek.in";
+  const hubUrl = sanitizeHubUrl(process.env.SAAS_HUB_URL);
   const licenseKey = process.env.SAAS_LICENSE_KEY?.trim();
   const clientSecret = process.env.SAAS_CLIENT_SECRET?.trim();
 
@@ -231,7 +253,7 @@ export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Prom
       validUntil: data.validUntil || null,
       gracePeriodEnd: data.gracePeriodEnd || null,
       lockScope: (data.lockScope as LockScope) || "ADMIN_ONLY",
-      paymentUrl: data.paymentUrl || null,
+      paymentUrl: sanitizePaymentUrl(data.paymentUrl, licenseKey),
       suspensionReason: data.suspensionReason || null,
       features: data.features || {},
       lastSyncedAt: new Date().toISOString(),
@@ -407,13 +429,14 @@ export async function fetchRenewalPaymentUrl(): Promise<{
     };
   }
 
-  const hubUrl = process.env.SAAS_HUB_URL?.trim() || "https://app.smsinfotek.in";
+  const hubUrl = sanitizeHubUrl(process.env.SAAS_HUB_URL);
   const licenseKey = process.env.SAAS_LICENSE_KEY?.trim() || "";
 
-  // If cached license already has a working payment URL, return it
+  // If cached license already has a working payment URL, return it (sanitized to remove any stale endpoints)
   if (license.paymentUrl && license.paymentUrl.startsWith("http")) {
+    const cleanUrl = sanitizePaymentUrl(license.paymentUrl, licenseKey);
     return {
-      paymentUrl: license.paymentUrl,
+      paymentUrl: cleanUrl,
       amount: license.amount,
       planName: license.planName,
       currency: license.currency,
@@ -430,9 +453,10 @@ export async function fetchRenewalPaymentUrl(): Promise<{
     const signature = signPayload(payload, timestamp);
 
     const cleanHub = hubUrl.replace(/\/+$/, "");
-    const fallbackPaymentUrl =
-      process.env.SAAS_PAYMENT_URL ||
-      `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`;
+    const fallbackPaymentUrl = sanitizePaymentUrl(
+      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`,
+      licenseKey
+    );
 
     const res = await fetch(`${cleanHub}/api/v1/fleet/renew`, {
       method: "POST",
@@ -456,10 +480,10 @@ export async function fetchRenewalPaymentUrl(): Promise<{
     }
 
     const data = await res.json().catch(() => ({}));
-    const finalPaymentUrl = data.paymentUrl || fallbackPaymentUrl;
+    const finalPaymentUrl = sanitizePaymentUrl(data.paymentUrl || fallbackPaymentUrl, licenseKey);
 
     if (data.paymentUrl) {
-      const updated = { ...license, paymentUrl: data.paymentUrl };
+      const updated = { ...license, paymentUrl: finalPaymentUrl };
       await saveLicenseCache(updated);
     }
 
@@ -471,9 +495,10 @@ export async function fetchRenewalPaymentUrl(): Promise<{
     };
   } catch (err: any) {
     const cleanHub = hubUrl.replace(/\/+$/, "");
-    const fallbackPaymentUrl =
-      process.env.SAAS_PAYMENT_URL ||
-      `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`;
+    const fallbackPaymentUrl = sanitizePaymentUrl(
+      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`,
+      licenseKey
+    );
     return {
       paymentUrl: fallbackPaymentUrl,
       amount: license.amount,
