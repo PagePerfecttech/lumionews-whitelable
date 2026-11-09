@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { generateLicenseKey, generateClientSecret } from "@/lib/crypto";
 import { createSubscriptionPaymentLink } from "@/lib/razorpay";
+import { generateClientEnv } from "@/lib/env-generator";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,7 @@ export async function POST(req: NextRequest) {
 
     const {
       name,
+      nameLocal,
       domain,
       siteUrl,
       ownerName,
@@ -46,6 +48,21 @@ export async function POST(req: NextRequest) {
       planName = "Website Basic (₹499/mo)",
       amount = 49900, // ₹499 in paise
       features = {},
+
+      // Client Deployment .env Inputs
+      databaseUrl,
+      directUrl,
+      r2AccountId,
+      r2AccessKeyId,
+      r2SecretAccessKey,
+      r2BucketName,
+      r2PublicUrl,
+      primaryColor,
+      themeColor,
+      accentColor,
+      geminiApiKey,
+      googleAdsenseId,
+      onesignalAppId,
     } = body;
 
     if (!name || !domain || !siteUrl || !ownerEmail) {
@@ -76,6 +93,31 @@ export async function POST(req: NextRequest) {
       enableStringers: features.enableStringers ?? true,
     };
 
+    // Generate Complete Production .env Template for Vercel
+    const hubOrigin = req.nextUrl.origin;
+    const generatedEnv = generateClientEnv({
+      name,
+      nameLocal,
+      domain: cleanDomain,
+      siteUrl: cleanUrl,
+      hubUrl: hubOrigin,
+      licenseKey,
+      clientSecret,
+      databaseUrl,
+      directUrl,
+      r2AccountId,
+      r2AccessKeyId,
+      r2SecretAccessKey,
+      r2BucketName,
+      r2PublicUrl,
+      primaryColor,
+      themeColor,
+      accentColor,
+      geminiApiKey,
+      googleAdsenseId,
+      onesignalAppId,
+    });
+
     const tenant = await prisma.tenant.create({
       data: {
         name,
@@ -95,6 +137,25 @@ export async function POST(req: NextRequest) {
         currency: "INR",
         validUntil,
         features: mergedFeatures,
+        envTemplate: generatedEnv.envContent,
+        envConfig: {
+          databaseUrl,
+          directUrl,
+          r2AccountId,
+          r2AccessKeyId,
+          r2SecretAccessKey,
+          r2BucketName,
+          r2PublicUrl,
+          primaryColor,
+          themeColor,
+          accentColor,
+          geminiApiKey,
+          googleAdsenseId,
+          onesignalAppId,
+          authSecret: generatedEnv.authSecret,
+          kycEncryptionKey: generatedEnv.kycEncryptionKey,
+          cronSecret: generatedEnv.cronSecret,
+        },
       },
     });
 
@@ -120,21 +181,13 @@ export async function POST(req: NextRequest) {
       console.warn("[Tenant Creation] Razorpay link generation skipped:", e?.message);
     }
 
-    const hubOrigin = req.nextUrl.origin;
-    const envSnippet = [
-      `# --- Lumio SaaS Central Management ---`,
-      `SAAS_HUB_URL="${hubOrigin}"`,
-      `SAAS_LICENSE_KEY="${licenseKey}"`,
-      `SAAS_CLIENT_SECRET="${clientSecret}"`,
-    ].join("\n");
-
     return NextResponse.json({
       success: true,
       tenant: {
         ...tenant,
         razorpayPaymentLink: paymentUrl,
       },
-      envSnippet,
+      envContent: generatedEnv.envContent,
     });
   } catch (err: any) {
     console.error("[Tenant Provisioning Error]:", err?.message);

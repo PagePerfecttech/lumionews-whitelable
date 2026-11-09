@@ -72,3 +72,4 @@ You can deploy this control hub on Vercel as an independent project:
    SAAS_CLIENT_SECRET="sec_..."
    ```
 6. Paste these 3 variables into the client's Vercel deployment and redeploy. The client site is now fully under your centralized control!
+

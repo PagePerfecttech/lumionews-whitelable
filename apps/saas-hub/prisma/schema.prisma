@@ -47,6 +47,10 @@ model Tenant {
   razorpayCustomerId    String?
   razorpayPaymentLink   String?
 
+  // Generated Deployment Environment Template for Vercel
+  envTemplate           String?        @db.Text
+  envConfig             Json?
+
   // Invoices & Billing History
   invoices        Invoice[]
 

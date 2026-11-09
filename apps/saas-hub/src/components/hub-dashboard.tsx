@@ -27,6 +27,8 @@ export interface TenantItem {
   articleCount: number;
   userCount: number;
   installedVersion?: string | null;
+  envTemplate?: string | null;
+  envConfig?: any;
   _count?: { invoices: number };
 }
 
@@ -34,13 +36,20 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
   const [tenants, setTenants] = useState<TenantItem[]>(initialTenants);
   const [filter, setFilter] = useState<"ALL" | "ACTIVE" | "GRACE_PERIOD" | "SUSPENDED">("ALL");
   const [modalOpen, setModalOpen] = useState(false);
-  const [envModalTenant, setEnvModalTenant] = useState<TenantItem | null>(null);
+  const [wizardTab, setWizardTab] = useState<"PROFILE" | "DATABASE" | "BRANDING">("PROFILE");
+  const [envModalData, setEnvModalData] = useState<{
+    tenantName: string;
+    domain: string;
+    envContent: string;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // New Client Form State
-  const [formData, setFormData] = useState({
+  const initialFormState = {
+    // 1. Profile
     name: "",
+    nameLocal: "",
     domain: "",
     siteUrl: "",
     ownerName: "",
@@ -48,7 +57,26 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
     ownerPhone: "",
     planId: "website_basic",
     amount: "49900",
-  });
+
+    // 2. Database & Storage (.env)
+    databaseUrl: "",
+    directUrl: "",
+    r2AccountId: "",
+    r2AccessKeyId: "",
+    r2SecretAccessKey: "",
+    r2BucketName: "",
+    r2PublicUrl: "",
+
+    // 3. Branding & Integrations (.env)
+    primaryColor: "#C41E3A",
+    themeColor: "#0F172A",
+    accentColor: "#E11D48",
+    geminiApiKey: "",
+    googleAdsenseId: "",
+    onesignalAppId: "",
+  };
+
+  const [formData, setFormData] = useState(initialFormState);
   const [createLoading, setCreateLoading] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -111,7 +139,29 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
     }
   };
 
-  // Create New Tenant
+  // View / Fetch Stored .env Template
+  const handleViewEnv = async (tenant: TenantItem) => {
+    setActionLoading(`env-${tenant.id}`);
+    try {
+      const res = await fetch(`/api/tenants/${tenant.id}/env`);
+      const data = await res.json();
+      if (data?.success && data?.envContent) {
+        setEnvModalData({
+          tenantName: tenant.name,
+          domain: tenant.domain,
+          envContent: data.envContent,
+        });
+      } else {
+        alert(`Failed to load .env template: ${data?.error}`);
+      }
+    } catch {
+      alert("Error retrieving .env template.");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  // Create New Tenant & Generate .env
   const handleCreateTenant = async (e: React.FormEvent) => {
     e.preventDefault();
     setCreateLoading(true);
@@ -142,17 +192,13 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
       if (data?.success && data?.tenant) {
         setTenants((prev) => [data.tenant, ...prev]);
         setModalOpen(false);
-        setEnvModalTenant(data.tenant);
-        setFormData({
-          name: "",
-          domain: "",
-          siteUrl: "",
-          ownerName: "",
-          ownerEmail: "",
-          ownerPhone: "",
-          planId: "website_basic",
-          amount: "49900",
+        setEnvModalData({
+          tenantName: data.tenant.name,
+          domain: data.tenant.domain,
+          envContent: data.envContent,
         });
+        setFormData(initialFormState);
+        setWizardTab("PROFILE");
       } else {
         setCreateError(data?.error || "Failed to provision tenant.");
       }
@@ -163,17 +209,24 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
     }
   };
 
-  const copyEnvSnippet = (t: TenantItem) => {
-    const snippet = [
-      `# --- Lumio SaaS Central Management ---`,
-      `SAAS_HUB_URL="${window.location.origin}"`,
-      `SAAS_LICENSE_KEY="${t.licenseKey}"`,
-      `SAAS_CLIENT_SECRET="${t.clientSecret}"`,
-    ].join("\n");
-
-    navigator.clipboard.writeText(snippet);
+  // 1-Click Copy All .env
+  const copyEnvToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), 2200);
+  };
+
+  // Download .env file
+  const downloadEnvFile = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${filename}.env`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const calculateDaysRemaining = (validUntil: string) => {
@@ -201,18 +254,21 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
             Master Super Admin Control Plane
           </h1>
           <p style={{ margin: "4px 0 0", fontSize: 14, color: "#94a3b8" }}>
-            Centrally manage subscriptions, remote kill-switches, and 1-click CMS access for all client newspaper sites.
+            Centrally register clients, generate complete Vercel .env templates, manage subscriptions, and remotely freeze/unlock sites.
           </p>
         </div>
 
         <button
-          onClick={() => setModalOpen(true)}
+          onClick={() => {
+            setWizardTab("PROFILE");
+            setModalOpen(true);
+          }}
           style={{ display: "flex", alignItems: "center", gap: 8, background: "#4f46e5", color: "#fff", border: "none", padding: "12px 20px", borderRadius: 10, fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 4px 14px rgba(79, 70, 229, 0.35)", transition: "all 0.15s" }}
         >
           <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
           </svg>
-          Register New Newspaper Client
+          Register Client & Generate .env
         </button>
       </div>
 
@@ -241,7 +297,7 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
           <div style={{ fontSize: 32, fontWeight: 800, color: "#38bdf8", marginTop: 8 }}>
             ₹{Math.round(mrrTotal / 100).toLocaleString("en-IN")}
           </div>
-          <span style={{ fontSize: 12, color: "#6b7280" }}>Predictable subscription ARR: ₹{Math.round((mrrTotal * 12) / 100).toLocaleString("en-IN")}</span>
+          <span style={{ fontSize: 12, color: "#6b7280" }}>ARR: ₹{Math.round((mrrTotal * 12) / 100).toLocaleString("en-IN")}</span>
         </div>
       </div>
 
@@ -277,7 +333,7 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
         {filteredTenants.length === 0 ? (
           <div style={{ padding: "60px 20px", textAlign: "center", color: "#6b7280" }}>
             <p style={{ fontSize: 16, fontWeight: 600, color: "#9ca3af", margin: 0 }}>No clients found in this view</p>
-            <p style={{ fontSize: 13, margin: "6px 0 20px" }}>Click &quot;Register New Newspaper Client&quot; to provision your first newspaper client.</p>
+            <p style={{ fontSize: 13, margin: "6px 0 20px" }}>Click &quot;Register Client & Generate .env&quot; to provision your first newspaper client.</p>
             <button
               onClick={() => setModalOpen(true)}
               style={{ background: "#4f46e5", color: "#fff", border: "none", padding: "8px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}
@@ -383,6 +439,19 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
                     {/* Remote Actions */}
                     <td style={{ padding: "16px 20px", textAlign: "right" }}>
                       <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        {/* View .env Template */}
+                        <button
+                          onClick={() => handleViewEnv(t)}
+                          disabled={actionLoading === `env-${t.id}`}
+                          title="View and copy complete Vercel .env file template"
+                          style={{ background: "#064e3b", color: "#6ee7b7", border: "1px solid #059669", padding: "6px 10px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+                        >
+                          <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                          .env Template
+                        </button>
+
                         {/* 1-Click Master SSO Entry */}
                         <button
                           onClick={() => handleLaunchSso(t)}
@@ -414,15 +483,6 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
                         >
                           {actionLoading === `toggle-${t.id}` ? "..." : isSuspended ? "🟢 Unfreeze" : "🔒 Freeze"}
                         </button>
-
-                        {/* View .env keys */}
-                        <button
-                          onClick={() => setEnvModalTenant(t)}
-                          title="View deployment environment variables"
-                          style={{ background: "#1f2937", color: "#9ca3af", border: "1px solid #374151", padding: "6px 8px", borderRadius: 6, fontSize: 12, cursor: "pointer" }}
-                        >
-                          Keys
-                        </button>
                       </div>
                     </td>
                   </tr>
@@ -433,160 +493,559 @@ export function HubDashboard({ initialTenants }: { initialTenants: TenantItem[] 
         )}
       </div>
 
-      {/* Modal: Register New Client */}
+      {/* Modal: Register New Client & Generate .env Wizard */}
       {modalOpen && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0, 0, 0, 0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 20 }}>
-          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 16, maxWidth: 560, width: "100%", padding: "28px 24px", color: "#fff" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, borderBottom: "1px solid #1f2937", paddingBottom: 14 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Register New Newspaper Client</h2>
-              <button onClick={() => setModalOpen(false)} style={{ background: "transparent", border: "none", color: "#9ca3af", fontSize: 20, cursor: "pointer" }}>&times;</button>
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0, 0, 0, 0.8)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 20 }}>
+          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 16, maxWidth: 680, width: "100%", maxHeight: "90vh", overflowY: "auto", padding: "28px 26px", color: "#fff" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18, borderBottom: "1px solid #1f2937", paddingBottom: 14 }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Client Onboarding & .env Generator</h2>
+                <p style={{ margin: "4px 0 0", fontSize: 13, color: "#9ca3af" }}>
+                  Fill in the client details to provision their tenant and generate their complete Vercel `.env` configuration.
+                </p>
+              </div>
+              <button onClick={() => setModalOpen(false)} style={{ background: "transparent", border: "none", color: "#9ca3af", fontSize: 22, cursor: "pointer" }}>&times;</button>
+            </div>
+
+            {/* Wizard Steps Navigation */}
+            <div style={{ display: "flex", gap: 8, marginBottom: 20, background: "#090d16", padding: 6, borderRadius: 10, border: "1px solid #1f2937" }}>
+              <button
+                type="button"
+                onClick={() => setWizardTab("PROFILE")}
+                style={{
+                  flex: 1,
+                  background: wizardTab === "PROFILE" ? "#4f46e5" : "transparent",
+                  color: wizardTab === "PROFILE" ? "#fff" : "#9ca3af",
+                  border: "none",
+                  padding: "8px 12px",
+                  borderRadius: 6,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                1. Profile & Plan
+              </button>
+              <button
+                type="button"
+                onClick={() => setWizardTab("DATABASE")}
+                style={{
+                  flex: 1,
+                  background: wizardTab === "DATABASE" ? "#4f46e5" : "transparent",
+                  color: wizardTab === "DATABASE" ? "#fff" : "#9ca3af",
+                  border: "none",
+                  padding: "8px 12px",
+                  borderRadius: 6,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                2. DB & Storage (.env)
+              </button>
+              <button
+                type="button"
+                onClick={() => setWizardTab("BRANDING")}
+                style={{
+                  flex: 1,
+                  background: wizardTab === "BRANDING" ? "#4f46e5" : "transparent",
+                  color: wizardTab === "BRANDING" ? "#fff" : "#9ca3af",
+                  border: "none",
+                  padding: "8px 12px",
+                  borderRadius: 6,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                3. Branding & AI (Optional)
+              </button>
             </div>
 
             <form onSubmit={handleCreateTenant}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+              {/* TAB 1: PROFILE & SUBSCRIPTION */}
+              {wizardTab === "PROFILE" && (
                 <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>Publication Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Andhra Chronicle"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>Domain / Hostname</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. acps.smsinfotek.in"
-                    value={formData.domain}
-                    onChange={(e) => setFormData({ ...formData, domain: e.target.value, siteUrl: `https://${e.target.value.trim()}` })}
-                    style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
-                  />
-                </div>
-              </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Publication Name (English) <span style={{ color: "#f87171" }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Andhra Chronicle"
+                        value={formData.name}
+                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Native Title (Telugu/Regional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. ఆంధ్ర క్రానికల్"
+                        value={formData.nameLocal}
+                        onChange={(e) => setFormData({ ...formData, nameLocal: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
 
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>Live Website Full URL</label>
-                <input
-                  type="url"
-                  required
-                  placeholder="https://acps.smsinfotek.in"
-                  value={formData.siteUrl}
-                  onChange={(e) => setFormData({ ...formData, siteUrl: e.target.value })}
-                  style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
-                />
-              </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Domain / Hostname <span style={{ color: "#f87171" }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. acps.smsinfotek.in"
+                        value={formData.domain}
+                        onChange={(e) => {
+                          const dom = e.target.value.trim();
+                          setFormData({
+                            ...formData,
+                            domain: dom,
+                            siteUrl: dom ? `https://${dom}` : "",
+                            r2BucketName: dom ? `${dom.replace(/[^a-z0-9]/gi, "-")}-media` : "",
+                            r2PublicUrl: dom ? `https://media.${dom}` : "",
+                          });
+                        }}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Live Website Full URL <span style={{ color: "#f87171" }}>*</span>
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        placeholder="https://acps.smsinfotek.in"
+                        value={formData.siteUrl}
+                        onChange={(e) => setFormData({ ...formData, siteUrl: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>Owner Name</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Ravi Kumar"
-                    value={formData.ownerName}
-                    onChange={(e) => setFormData({ ...formData, ownerName: e.target.value })}
-                    style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>Owner Email</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="editor@andhrachronicle.in"
-                    value={formData.ownerEmail}
-                    onChange={(e) => setFormData({ ...formData, ownerEmail: e.target.value })}
-                    style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
-                  />
-                </div>
-              </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Client Owner Name
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Ravi Kumar"
+                        value={formData.ownerName}
+                        onChange={(e) => setFormData({ ...formData, ownerName: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Owner Email Address <span style={{ color: "#f87171" }}>*</span>
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="editor@andhrachronicle.in"
+                        value={formData.ownerEmail}
+                        onChange={(e) => setFormData({ ...formData, ownerEmail: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 18 }}>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>Owner WhatsApp / Phone</label>
-                  <input
-                    type="text"
-                    placeholder="+919876543210"
-                    value={formData.ownerPhone}
-                    onChange={(e) => setFormData({ ...formData, ownerPhone: e.target.value })}
-                    style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>Monthly Subscription Tier</label>
-                  <select
-                    value={formData.planId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      const amt = id === "website_basic" ? "49900" : id === "website_pro" ? "59900" : "99900";
-                      setFormData({ ...formData, planId: id, amount: amt });
-                    }}
-                    style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
-                  >
-                    <option value="website_basic">Website Basic (₹499 / mo)</option>
-                    <option value="website_pro">Website Pro + ePaper (₹599 / mo)</option>
-                    <option value="web_app_bundle">Web + Mobile App Bundle (₹999 / mo)</option>
-                  </select>
-                </div>
-              </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 18 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        WhatsApp / Phone Number
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="+919876543210"
+                        value={formData.ownerPhone}
+                        onChange={(e) => setFormData({ ...formData, ownerPhone: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Monthly Subscription Tier
+                      </label>
+                      <select
+                        value={formData.planId}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          const amt = id === "website_basic" ? "49900" : id === "website_pro" ? "59900" : "99900";
+                          setFormData({ ...formData, planId: id, amount: amt });
+                        }}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      >
+                        <option value="website_basic">Website Basic (₹499 / month)</option>
+                        <option value="website_pro">Website Pro + ePaper (₹599 / month)</option>
+                        <option value="web_app_bundle">Web + Mobile App Bundle (₹999 / month)</option>
+                      </select>
+                    </div>
+                  </div>
 
-              {createError && (
-                <div style={{ background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.3)", color: "#fca5a5", padding: "8px 12px", borderRadius: 6, fontSize: 12, marginBottom: 16 }}>
-                  {createError}
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
+                    <button
+                      type="button"
+                      onClick={() => setWizardTab("DATABASE")}
+                      style={{ background: "#4f46e5", color: "#fff", border: "none", padding: "10px 20px", borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+                    >
+                      Next: Database & Storage &rarr;
+                    </button>
+                  </div>
                 </div>
               )}
 
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  style={{ background: "#1f2937", color: "#9ca3af", border: "none", padding: "10px 18px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createLoading}
-                  style={{ background: "#4f46e5", color: "#fff", border: "none", padding: "10px 22px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: createLoading ? "not-allowed" : "pointer" }}
-                >
-                  {createLoading ? "Provisioning..." : "Provision Client"}
-                </button>
-              </div>
+              {/* TAB 2: DATABASE & STORAGE */}
+              {wizardTab === "DATABASE" && (
+                <div>
+                  <div style={{ marginBottom: 14 }}>
+                    <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                      Client PostgreSQL Database URL (`DATABASE_URL`)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="postgresql://user:pass@ep-cool.ap-southeast-1.aws.neon.tech/news_db?sslmode=require"
+                      value={formData.databaseUrl}
+                      onChange={(e) => setFormData({ ...formData, databaseUrl: e.target.value })}
+                      style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                    />
+                    <span style={{ fontSize: 11, color: "#6b7280" }}>
+                      Tip: Neon, Supabase, or Railway connection string. If left blank, a placeholder will be placed in the template.
+                    </span>
+                  </div>
+
+                  <div style={{ borderTop: "1px solid #1f2937", paddingTop: 14, marginTop: 14, marginBottom: 12 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: "#f8fafc" }}>Cloudflare R2 Media Storage</span>
+                    <span style={{ fontSize: 12, color: "#6b7280", display: "block", marginTop: 2 }}>
+                      Allows infinite image & PDF uploads without server disk bloat or bandwidth fees.
+                    </span>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        R2 Account ID (`R2_ACCOUNT_ID`)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="32-char Cloudflare account ID"
+                        value={formData.r2AccountId}
+                        onChange={(e) => setFormData({ ...formData, r2AccountId: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        R2 Access Key ID (`R2_ACCESS_KEY_ID`)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="R2 S3 API token ID"
+                        value={formData.r2AccessKeyId}
+                        onChange={(e) => setFormData({ ...formData, r2AccessKeyId: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        R2 Secret Access Key (`R2_SECRET_ACCESS_KEY`)
+                      </label>
+                      <input
+                        type="password"
+                        placeholder="R2 Secret Token"
+                        value={formData.r2SecretAccessKey}
+                        onChange={(e) => setFormData({ ...formData, r2SecretAccessKey: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        R2 Bucket Name (`R2_BUCKET_NAME`)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. client-news-media"
+                        value={formData.r2BucketName}
+                        onChange={(e) => setFormData({ ...formData, r2BucketName: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                      R2 Public URL (`R2_PUBLIC_URL`)
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://pub-xyz.r2.dev or https://media.clientnews.com"
+                      value={formData.r2PublicUrl}
+                      onChange={(e) => setFormData({ ...formData, r2PublicUrl: e.target.value })}
+                      style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                    />
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 20 }}>
+                    <button
+                      type="button"
+                      onClick={() => setWizardTab("PROFILE")}
+                      style={{ background: "#1f2937", color: "#9ca3af", border: "none", padding: "10px 18px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                    >
+                      &larr; Back
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWizardTab("BRANDING")}
+                      style={{ background: "#4f46e5", color: "#fff", border: "none", padding: "10px 20px", borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer" }}
+                    >
+                      Next: Branding & AI &rarr;
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 3: BRANDING & INTEGRATIONS */}
+              {wizardTab === "BRANDING" && (
+                <div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Primary Brand Color (`NEXT_PUBLIC_PRIMARY_COLOR`)
+                      </label>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <input
+                          type="color"
+                          value={formData.primaryColor}
+                          onChange={(e) => setFormData({ ...formData, primaryColor: e.target.value })}
+                          style={{ width: 40, height: 40, borderRadius: 6, border: "none", cursor: "pointer", background: "transparent" }}
+                        />
+                        <input
+                          type="text"
+                          value={formData.primaryColor}
+                          onChange={(e) => setFormData({ ...formData, primaryColor: e.target.value })}
+                          style={{ flex: 1, background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Theme Background (`NEXT_PUBLIC_THEME_COLOR`)
+                      </label>
+                      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                        <input
+                          type="color"
+                          value={formData.themeColor}
+                          onChange={(e) => setFormData({ ...formData, themeColor: e.target.value })}
+                          style={{ width: 40, height: 40, borderRadius: 6, border: "none", cursor: "pointer", background: "transparent" }}
+                        />
+                        <input
+                          type="text"
+                          value={formData.themeColor}
+                          onChange={(e) => setFormData({ ...formData, themeColor: e.target.value })}
+                          style={{ flex: 1, background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: 14 }}>
+                    <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                      Google Gemini API Key (`GEMINI_API_KEY`)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="AIzaSy... (from https://aistudio.google.com)"
+                      value={formData.geminiApiKey}
+                      onChange={(e) => setFormData({ ...formData, geminiApiKey: e.target.value })}
+                      style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                    />
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 18 }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        Google AdSense ID (`GOOGLE_ADSENSE_ID`)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="ca-pub-1234567890"
+                        value={formData.googleAdsenseId}
+                        onChange={(e) => setFormData({ ...formData, googleAdsenseId: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#9ca3af", marginBottom: 6 }}>
+                        OneSignal App ID (`ONESIGNAL_APP_ID`)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="UUID from onesignal.com"
+                        value={formData.onesignalAppId}
+                        onChange={(e) => setFormData({ ...formData, onesignalAppId: e.target.value })}
+                        style={{ width: "100%", background: "#090d16", border: "1px solid #374151", color: "#fff", padding: "10px 12px", borderRadius: 8, fontSize: 13 }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ background: "rgba(79, 70, 229, 0.1)", border: "1px solid rgba(79, 70, 229, 0.25)", padding: "12px 14px", borderRadius: 8, marginBottom: 16 }}>
+                    <div style={{ fontSize: 12, color: "#a5b4fc", fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}>
+                      <span>⚡ Auto-Generated Cryptographic Secrets</span>
+                    </div>
+                    <p style={{ margin: "4px 0 0", fontSize: 11, color: "#cbd5e1" }}>
+                      `AUTH_SECRET`, `NEXTAUTH_SECRET`, `KYC_ENCRYPTION_KEY`, `CRON_SECRET`, `SAAS_LICENSE_KEY`, and `SAAS_CLIENT_SECRET` will be cryptographically generated and inserted into the `.env` template automatically.
+                    </p>
+                  </div>
+
+                  {createError && (
+                    <div style={{ background: "rgba(239, 68, 68, 0.1)", border: "1px solid rgba(239, 68, 68, 0.3)", color: "#fca5a5", padding: "8px 12px", borderRadius: 6, fontSize: 12, marginBottom: 16 }}>
+                      {createError}
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", justifyContent: "space-between", marginTop: 20 }}>
+                    <button
+                      type="button"
+                      onClick={() => setWizardTab("DATABASE")}
+                      style={{ background: "#1f2937", color: "#9ca3af", border: "none", padding: "10px 18px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                    >
+                      &larr; Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={createLoading}
+                      style={{ background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", color: "#fff", border: "none", padding: "12px 24px", borderRadius: 8, fontSize: 13, fontWeight: 800, cursor: createLoading ? "not-allowed" : "pointer", boxShadow: "0 4px 14px rgba(16, 185, 129, 0.35)" }}
+                    >
+                      {createLoading ? "Provisioning & Generating .env..." : "🚀 Provision Client & Generate .env"}
+                    </button>
+                  </div>
+                </div>
+              )}
             </form>
           </div>
         </div>
       )}
 
-      {/* Modal: Deployment Environment Variables */}
-      {envModalTenant && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0, 0, 0, 0.75)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100, padding: 20 }}>
-          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 16, maxWidth: 620, width: "100%", padding: "28px 24px", color: "#fff" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, borderBottom: "1px solid #1f2937", paddingBottom: 14 }}>
+      {/* Modal: Full Generated .env Template Display */}
+      {envModalData && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0, 0, 0, 0.85)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 110, padding: 20 }}>
+          <div style={{ background: "#111827", border: "1px solid #1f2937", borderRadius: 16, maxWidth: 840, width: "100%", maxHeight: "92vh", display: "flex", flexDirection: "column", padding: "26px 28px", color: "#fff", boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.7)" }}>
+            {/* Modal Header */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, borderBottom: "1px solid #1f2937", paddingBottom: 14 }}>
               <div>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Client Deployment Variables</h2>
-                <p style={{ margin: "2px 0 0", fontSize: 12, color: "#9ca3af" }}>Copy and paste these 3 variables into the client&apos;s Vercel Environment Variables.</p>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                  <span style={{ background: "rgba(16, 185, 129, 0.15)", color: "#34d399", border: "1px solid rgba(16, 185, 129, 0.3)", padding: "2px 8px", borderRadius: 6, fontSize: 11, fontWeight: 700 }}>
+                    VERCEL .ENV READY
+                  </span>
+                  <span style={{ fontSize: 12, color: "#9ca3af" }}>{envModalData.domain}</span>
+                </div>
+                <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>
+                  Production .env Configuration: {envModalData.tenantName}
+                </h2>
               </div>
-              <button onClick={() => setEnvModalTenant(null)} style={{ background: "transparent", border: "none", color: "#9ca3af", fontSize: 20, cursor: "pointer" }}>&times;</button>
+              <button
+                onClick={() => setEnvModalData(null)}
+                style={{ background: "transparent", border: "none", color: "#9ca3af", fontSize: 24, cursor: "pointer", padding: "0 6px" }}
+              >
+                &times;
+              </button>
             </div>
 
-            <pre style={{ background: "#090d16", border: "1px solid #374151", borderRadius: 8, padding: 16, fontSize: 12, color: "#34d399", overflowX: "auto", fontFamily: "monospace", lineHeight: 1.6 }}>
-{`# --- Lumio SaaS Central Management ---
-SAAS_HUB_URL="${typeof window !== "undefined" ? window.location.origin : "https://hub.yourdomain.com"}"
-SAAS_LICENSE_KEY="${envModalTenant.licenseKey}"
-SAAS_CLIENT_SECRET="${envModalTenant.clientSecret}"`}
+            {/* Instruction Tip */}
+            <div style={{ background: "#0b0f19", border: "1px solid #1e293b", padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 12, color: "#94a3b8", display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ fontSize: 18 }}>💡</span>
+              <span>
+                <strong>Vercel 1-Click Paste:</strong> In your client&apos;s Vercel Dashboard &rarr; <strong>Settings &rarr; Environment Variables</strong>, simply click the first field and press <kbd style={{ background: "#1f2937", padding: "2px 6px", borderRadius: 4, color: "#f1f5f9" }}>Ctrl + V</kbd>. Vercel will automatically populate all variables at once!
+              </span>
+            </div>
+
+            {/* .env Code Block */}
+            <pre
+              style={{
+                flex: 1,
+                background: "#050811",
+                border: "1px solid #1e293b",
+                borderRadius: 10,
+                padding: "16px 18px",
+                fontSize: 12,
+                color: "#38bdf8",
+                overflowY: "auto",
+                overflowX: "auto",
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                lineHeight: 1.6,
+                margin: 0,
+              }}
+            >
+              {envModalData.envContent}
             </pre>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 20 }}>
-              <span style={{ fontSize: 12, color: "#6b7280" }}>License Key: {envModalTenant.licenseKey.slice(0, 16)}...</span>
-              <button
-                onClick={() => copyEnvSnippet(envModalTenant)}
-                style={{ background: copied ? "#10b981" : "#4f46e5", color: "#fff", border: "none", padding: "10px 18px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer" }}
-              >
-                {copied ? "Copied to Clipboard!" : "Copy Variables"}
-              </button>
+            {/* Action Buttons */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 18, borderTop: "1px solid #1f2937", paddingTop: 16 }}>
+              <span style={{ fontSize: 12, color: "#6b7280" }}>
+                Stored securely in SaaS Hub &bull; Re-accessible anytime
+              </span>
+
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => downloadEnvFile(envModalData.domain.replace(/[^a-z0-9]/gi, "-"), envModalData.envContent)}
+                  style={{ background: "#1f2937", color: "#e2e8f0", border: "1px solid #374151", padding: "10px 16px", borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  Download .env File
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => copyEnvToClipboard(envModalData.envContent)}
+                  style={{
+                    background: copied ? "#10b981" : "#4f46e5",
+                    color: "#fff",
+                    border: "none",
+                    padding: "10px 22px",
+                    borderRadius: 8,
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    boxShadow: "0 4px 14px rgba(79, 70, 229, 0.35)",
+                    transition: "all 0.15s",
+                  }}
+                >
+                  {copied ? (
+                    <>
+                      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                      </svg>
+                      Copied All Variables!
+                    </>
+                  ) : (
+                    <>
+                      <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                      </svg>
+                      Copy All .env for Vercel
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -594,4 +1053,3 @@ SAAS_CLIENT_SECRET="${envModalTenant.clientSecret}"`}
     </div>
   );
 }
-
