@@ -42,6 +42,28 @@ function homepageFreshCutoff(): Date {
   return new Date(Date.now() - HOMEPAGE_MAX_AGE_HOURS * 3600 * 1000);
 }
 
+// Auto-publish scheduled articles whose scheduledAt has matured.
+// Throttled to run at most once every 30 seconds per server isolate so
+// scheduled news publishes on-demand even on Vercel Hobby accounts without minute crons.
+let lastScheduledCheck = 0;
+export async function lazyPublishDueScheduledContent() {
+  const now = Date.now();
+  if (now - lastScheduledCheck < 30_000) return;
+  lastScheduledCheck = now;
+  try {
+    const nowDate = new Date(now);
+    await prisma.content.updateMany({
+      where: {
+        status: "SCHEDULED",
+        scheduledAt: { lte: nowDate },
+      },
+      data: {
+        status: "PUBLISHED",
+      },
+    });
+  } catch {}
+}
+
 // ---------- Helpers ----------
 
 // Project ARTICLE-type payload fields onto the row so consumers can read
@@ -160,6 +182,7 @@ export async function getSiteConfig(): Promise<Record<string, string>> {
 // ---------- Article queries (type=ARTICLE) ----------
 
 export async function getFeaturedArticles(limit = 6, freshOnly = false) {
+  await lazyPublishDueScheduledContent();
   const rows = await prisma.content.findMany({
     where: {
       type: "ARTICLE", status: "PUBLISHED", featured: true,
@@ -180,6 +203,7 @@ export async function getFeaturedArticles(limit = 6, freshOnly = false) {
 }
 
 export async function getLatestArticles(limit = 12, freshOnly = false) {
+  await lazyPublishDueScheduledContent();
   return prisma.content.findMany({
     where: {
       type: "ARTICLE", status: "PUBLISHED",
