@@ -267,13 +267,32 @@ export async function getHomepageData() {
         where: { type: "ARTICLE", status: "PUBLISHED", breaking: true, publishedAt: { gte: homepageFreshCutoff() } },
         orderBy: { publishedAt: "desc" },
       }),
-    ]).then(([flashes, brk]) => {
+    ]).then(async ([flashes, brk]) => {
+      let brkRowsList = brk;
+      if (flashes.length === 0 && brk.length === 0) {
+        const recent = await prisma.content.findMany({
+          where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
+          orderBy: { publishedAt: "desc" },
+          take: 10,
+        });
+        if (recent.length > 0) {
+          const recentIds = recent.map((r) => r.id);
+          await prisma.content.updateMany({
+            where: { id: { in: recentIds } },
+            data: { breaking: true, publishedAt: new Date() },
+          });
+          brkRowsList = await prisma.content.findMany({
+            where: { id: { in: recentIds } },
+            orderBy: { publishedAt: "desc" },
+          });
+        }
+      }
       const now = new Date();
       const flashRows = flashes
         .map(projectBreakingNews)
         .filter((b) => !b.expiresAt || b.expiresAt > now)
         .sort((a, b) => a.priority - b.priority);
-      const brkRows = brk.map((r) => ({ ...r, headline: r.title, priority: -1, expiresAt: null }));
+      const brkRows = brkRowsList.map((r) => ({ ...r, headline: r.title, priority: -1, expiresAt: null }));
       return [...brkRows, ...flashRows];
     }),
     prisma.category.findMany({

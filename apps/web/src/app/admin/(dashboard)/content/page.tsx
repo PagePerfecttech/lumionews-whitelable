@@ -492,6 +492,61 @@ export default function ContentListPage() {
     }
   };
 
+  const handleBulkBreaking = async (breakingVal: boolean) => {
+    if (selectedRows.length === 0) return;
+    setBulkLoading(true);
+    try {
+      const responses = await Promise.all(
+        selectedRows.map((r) =>
+          fetch(`/api/content/${r.id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ breaking: breakingVal }),
+          }).then(async (res) => ({ res, data: await res.json().catch(() => ({})) }))
+        )
+      );
+
+      const failed = responses.filter(({ res }) => !res.ok).length;
+      const succeeded = responses.length - failed;
+      if (succeeded > 0) {
+        setRows((prev) =>
+          prev.map((r) => (rowSelection[r.id] ? { ...r, breaking: breakingVal } : r))
+        );
+        toast.success(
+          breakingVal
+            ? `Marked ${succeeded} article${succeeded === 1 ? "" : "s"} as Breaking News.`
+            : `Removed breaking status from ${succeeded} article${succeeded === 1 ? "" : "s"}.`
+        );
+      }
+      if (failed > 0) {
+        toast.warning(`${failed} failed to update`);
+      }
+      setRowSelection({});
+    } catch {
+      toast.error("Some updates failed");
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleMakeRecentBreaking = async () => {
+    setBulkLoading(true);
+    try {
+      const res = await fetch("/api/content/make-recent-breaking", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        toast.success(data.message || `Marked ${data.count || 10} recent articles as Breaking News!`);
+        load();
+      } else {
+        toast.error(data.error || "Failed to mark recent articles as breaking news");
+      }
+    } catch {
+      toast.error("Request failed");
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!confirmDelete) return;
     setBulkLoading(true);
@@ -752,6 +807,24 @@ export default function ContentListPage() {
                   >
                     Unpublish {selectedRows.length}
                   </Button>
+                  <Button
+                    variant="outline"
+                    className="border-red-300 bg-red-50 text-red-700 hover:bg-red-100 font-semibold"
+                    disabled={bulkLoading}
+                    onClick={kycGuard("mark breaking", () => handleBulkBreaking(true))}
+                    title="Mark selected articles as Breaking News"
+                  >
+                    ⚡ Mark Breaking {selectedRows.length}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="border-slate-200 text-slate-700 hover:bg-slate-100"
+                    disabled={bulkLoading}
+                    onClick={kycGuard("remove breaking", () => handleBulkBreaking(false))}
+                    title="Remove breaking flag"
+                  >
+                    Remove Breaking
+                  </Button>
                   {deletableSelected.length > 0 && (
                     <Button
                       variant="outline"
@@ -778,6 +851,19 @@ export default function ContentListPage() {
               >
                 <RefreshCwIcon size={16} className={cn("opacity-70", loading && "animate-spin")} />
               </Button>
+              <WithTooltip
+                side="bottom"
+                text={"Automatically mark the 10 most recent published articles as Breaking News\nand refresh the public breaking ticker."}
+              >
+                <Button
+                  variant="outline"
+                  className="border-red-300 bg-red-50 text-red-700 hover:bg-red-100 font-semibold"
+                  disabled={bulkLoading || loading}
+                  onClick={handleMakeRecentBreaking}
+                >
+                  ⚡ Set Recent 10 as Breaking
+                </Button>
+              </WithTooltip>
               <WithTooltip
                 side="bottom"
                 text={"Bulk-fetch from NewsData.io, translate to Telugu via Azure OpenAI,\nand save as DRAFT in the review queue."}

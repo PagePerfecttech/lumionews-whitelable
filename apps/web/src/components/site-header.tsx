@@ -14,19 +14,54 @@ import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
 import { isFeatureAllowed } from "@/lib/saas-license";
 
-// Breaking ticker rows. Only the homepage used to fetch these and every
-// other route passed [] - so the ticker sat empty across hubs and articles
-// (owner-reported 2026-08-10). Fetched here once per request burst; pages
-// can still pass their own rows (or [] to suppress).
+// Breaking ticker rows. Union of standalone flashes + ARTICLEs ticked breaking.
+// Auto-heals by promoting recent published articles if breaking list is empty.
 const getBreaking = cache(async () => {
   try {
-    const rows = await prisma.content.findMany({
-      where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
-      orderBy: { createdAt: "desc" },
-      take: 6,
-      select: { id: true, title: true },
-    });
-    return rows.map((b) => ({ id: b.id, text: b.title }));
+    const dayAgo = new Date(Date.now() - 24 * 3600 * 1000);
+    let [flashes, brkArticles] = await Promise.all([
+      prisma.content.findMany({
+        where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+        select: { id: true, title: true },
+      }),
+      prisma.content.findMany({
+        where: {
+          type: "ARTICLE",
+          status: "PUBLISHED",
+          breaking: true,
+          deletedAt: null,
+          publishedAt: { gte: dayAgo },
+        },
+        orderBy: { publishedAt: "desc" },
+        take: 10,
+        select: { id: true, title: true },
+      }),
+    ]);
+
+    if (flashes.length === 0 && brkArticles.length === 0) {
+      const recent = await prisma.content.findMany({
+        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
+        orderBy: { publishedAt: "desc" },
+        take: 10,
+        select: { id: true, title: true },
+      });
+      if (recent.length > 0) {
+        const recentIds = recent.map((r) => r.id);
+        await prisma.content.updateMany({
+          where: { id: { in: recentIds } },
+          data: { breaking: true, publishedAt: new Date() },
+        });
+        brkArticles = recent;
+      }
+    }
+
+    const combined = [
+      ...brkArticles.map((b) => ({ id: b.id, text: b.title })),
+      ...flashes.map((b) => ({ id: b.id, text: b.title })),
+    ];
+    return combined.slice(0, 10);
   } catch {
     return [];
   }
