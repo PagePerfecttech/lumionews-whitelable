@@ -155,11 +155,11 @@ export function SubscriptionCockpit({
         setLicense((prev) => ({ ...prev, paymentUrl: data.paymentUrl }));
         window.open(data.paymentUrl, "_blank", "noopener,noreferrer");
       } else {
-        const hubBilling = `${license.hubUrl || "https://app.smsinfotek.in"}/billing`;
+        const hubBilling = license.paymentUrl || `${license.hubUrl || "https://app.smsinfotek.in"}/billing`;
         window.open(hubBilling, "_blank", "noopener,noreferrer");
       }
     } catch {
-      const hubBilling = `${license.hubUrl || "https://app.smsinfotek.in"}/billing`;
+      const hubBilling = license.paymentUrl || `${license.hubUrl || "https://app.smsinfotek.in"}/billing`;
       window.open(hubBilling, "_blank", "noopener,noreferrer");
     } finally {
       setIsRenewing(false);
@@ -229,7 +229,7 @@ export function SubscriptionCockpit({
             <span>{errorMessage}</span>
           </div>
           <a
-            href={`${license.hubUrl || "https://app.smsinfotek.in"}/billing`}
+            href={license.paymentUrl || `${license.hubUrl || "https://app.smsinfotek.in"}/billing`}
             target="_blank"
             rel="noopener noreferrer"
             className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 transition flex items-center justify-center gap-1.5 self-start sm:self-auto shrink-0"

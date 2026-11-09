@@ -58,7 +58,8 @@ export async function POST() {
     const renewal = await fetchRenewalPaymentUrl();
     const rawHub = process.env.SAAS_HUB_URL || "https://app.smsinfotek.in";
     const cleanHub = rawHub.replace("saasnews.vercel.app", "app.smsinfotek.in").replace(/\/+$/, "");
-    const fallbackHub = `${cleanHub}/billing`;
+    const rawKey = process.env.SAAS_LICENSE_KEY?.trim() || "";
+    const fallbackHub = `${cleanHub}/billing${rawKey ? `?licenseKey=${encodeURIComponent(rawKey)}` : ""}`;
     return NextResponse.json({
       success: true,
       paymentUrl: renewal.paymentUrl || fallbackHub,
