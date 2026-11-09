@@ -114,6 +114,19 @@ async function categoryHeatMap(referenceTime = Date.now()): Promise<Record<strin
   return heat;
 }
 
+// Related category fallback mapping to ensure specialized section pages
+// (like National, International, Business) never remain empty when wire feeds
+// or reporters tag articles under closely related sub-beats.
+const RELATED_CATEGORY_MAP: Record<string, string[]> = {
+  national: ["national", "politics", "crime", "special-coverage"],
+  international: ["international", "world", "nri", "technology"],
+  "andhra-pradesh": ["andhra-pradesh", "politics", "crime"],
+  telangana: ["telangana", "politics", "crime"],
+  business: ["business", "markets", "economy"],
+  sports: ["sports", "cricket"],
+  entertainment: ["entertainment", "cinema", "movie-reviews"],
+};
+
 async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]> {
   // Date-anchored window when provided (a specific edition date) - the pool is
   // restricted to articles PUBLISHED within [since, until). Without a window it
@@ -128,7 +141,9 @@ async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]>
   };
   // Honor template-level rules where possible at the DB level for perf.
   if (input.templateRules?.categorySlug) {
-    (where as Record<string, unknown>).category = { slug: input.templateRules.categorySlug };
+    const cat = String(input.templateRules.categorySlug);
+    const pool = RELATED_CATEGORY_MAP[cat] || [cat];
+    (where as Record<string, unknown>).category = { slug: { in: pool } };
   }
   if (input.templateRules?.districtSlug) {
     (where as Record<string, unknown>).constituency = {
@@ -197,7 +212,10 @@ function scoreFit(
   // waives the image/length gates - used by the top-up pass so a thin category
   // still fills its own page instead of leaving empty blocks.
   if (!relaxCategory) {
-    if (f.categorySlug && f.categorySlug !== a.categorySlug) return -1;
+    if (f.categorySlug) {
+      const pool = RELATED_CATEGORY_MAP[f.categorySlug] || [f.categorySlug];
+      if (!pool.includes(a.categorySlug)) return -1;
+    }
     if (f.districtSlug && f.districtSlug !== a.districtSlug) return -1;
   }
   if (!relaxQuality) {
@@ -208,6 +226,10 @@ function scoreFit(
   }
 
   let s = 0;
+  // Reward exact category match
+  if (f.categorySlug && f.categorySlug === a.categorySlug) {
+    s += 25;
+  }
 
   // Slot type preferences
   switch (slot.type) {
