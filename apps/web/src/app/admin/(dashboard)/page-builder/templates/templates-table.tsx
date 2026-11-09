@@ -140,7 +140,7 @@ export function TemplatesTable({ initialRows }: { initialRows: Row[] }) {
               <tr key={r.id} style={{ borderTop: "1px solid #f3f4f6" }}>
                 <td style={td}>
                   <Link
-                    href={`/page-builder/templates/${r.id}`}
+                    href={`/admin/page-builder/templates/${r.id}`}
                     style={{ color: "#111827", fontWeight: 600, textDecoration: "none" }}
                   >
                     {r.name}
@@ -186,7 +186,7 @@ export function TemplatesTable({ initialRows }: { initialRows: Row[] }) {
                 <td style={td}>{r.versionCount}</td>
                 <td style={td}>{new Date(r.updatedAt).toLocaleString()}</td>
                 <td style={{ ...td, textAlign: "right" }}>
-                  <Link href={`/page-builder/templates/${r.id}`} style={actionLink}>Edit</Link>
+                  <Link href={`/admin/page-builder/templates/${r.id}`} style={actionLink}>Edit</Link>
                   <button
                     onClick={() => {
                       setShowCreate(true);

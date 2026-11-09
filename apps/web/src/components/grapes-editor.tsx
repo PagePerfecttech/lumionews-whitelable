@@ -452,7 +452,7 @@ export function GrapesEditor({ id, name, slug, initialProject, html, css, webUrl
 
       {/* Top bar */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderBottom: "1px solid #e5e7eb", background: "#fff" }}>
-        <a href="/page-builder/visual" style={{ color: "#6b7280", textDecoration: "none", fontSize: 13 }}>← Back</a>
+        <a href="/admin/page-builder/visual" style={{ color: "#6b7280", textDecoration: "none", fontSize: 13 }}>← Back</a>
         <div>
           <div style={{ fontSize: 14, fontWeight: 700, color: "#111827" }}>{name}</div>
           <div style={{ fontSize: 11, color: "#6b7280" }}>/page/{slug}</div>

@@ -75,6 +75,12 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL(target + url.search, origin), 307);
   }
 
+  // ---- legacy /page-builder/* redirects to /admin/page-builder/* -------
+  if ((pathname === "/page-builder" || pathname.startsWith("/page-builder/")) && !pathname.startsWith("/page-builder/preview")) {
+    const target = pathname.replace(/^\/page-builder/, "/admin/page-builder");
+    return NextResponse.redirect(new URL(target + url.search, origin), 307);
+  }
+
   // ---- admin route perimeter security ------------------------------------
   if (
     pathname === "/admin/login" ||
