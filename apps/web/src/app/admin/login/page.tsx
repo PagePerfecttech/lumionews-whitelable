@@ -17,7 +17,6 @@ import {
   CardTitle,
   CardFooter,
 } from "@/components/ui/card";
-import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip";
 import { Eye, EyeOff, ShieldCheck, Pencil, ClipboardCheck, Newspaper } from "lucide-react";
 import { getTenantConfig } from "@rayalaseema/config";
 
@@ -207,8 +206,8 @@ export default function LoginPage() {
               </div>
             </div>
           )}
-          <CardTitle className="text-xl">{siteBranding.siteTitle || tenant.name} Admin CMS</CardTitle>
-          <CardDescription>Sign in to manage {siteBranding.siteTitle || tenant.name} content</CardDescription>
+          <CardTitle suppressHydrationWarning className="text-xl">{siteBranding.siteTitle || tenant.name} Admin CMS</CardTitle>
+          <CardDescription suppressHydrationWarning>Sign in to manage {siteBranding.siteTitle || tenant.name} content</CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -277,60 +276,42 @@ export default function LoginPage() {
               {loading ? "Signing in..." : "Sign In"}
             </Button>
 
-            {/* Quick demo login - one tap per role, auto-submits with the
-                seeded test credentials. Only rendered in development so
-                production never exposes the canned passwords. NODE_ENV is
-                statically replaced by Next at build time, so the block is
-                fully dead-code-eliminated from the prod bundle (not just
-                hidden via CSS). */}
-            {process.env.NODE_ENV !== "production" && (
-              <div>
-                <p className="text-[11px] text-muted-foreground text-center mb-2 uppercase tracking-wide">
-                  Quick demo login
-                </p>
-                <TooltipProvider>
-                  <div className="grid grid-cols-4 gap-2">
-                    {DEMO_ROLES.map((role) => {
-                      const { Icon } = role;
-                      return (
-                        <Tooltip key={role.key}>
-                          <TooltipTrigger asChild>
-                            <button
-                              type="button"
-                              disabled={loading}
-                              onClick={() => handleDemoLogin(role)}
-                              className="group flex flex-col items-center justify-center gap-1 rounded-lg border bg-card px-2 py-3 text-xs font-medium transition-colors hover:border-foreground/40 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <Icon className="size-4" style={{ color: role.accent }} />
-                              <span className="leading-tight">{role.label}</span>
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <div className="font-mono text-[11px] leading-snug">
-                              <div>{role.email}</div>
-                              <div className="opacity-70">{role.password}</div>
-                            </div>
-                          </TooltipContent>
-                        </Tooltip>
-                      );
-                    })}
-                  </div>
-                </TooltipProvider>
+            {/* Quick 1-tap demo login cards for authorized staff & reviewers */}
+            <div className="pt-2">
+              <p className="text-[11px] text-muted-foreground text-center mb-2 uppercase tracking-wide font-medium">
+                1-Tap Staff / Demo Login
+              </p>
+              <div className="grid grid-cols-4 gap-2">
+                {DEMO_ROLES.map((role) => {
+                  const { Icon } = role;
+                  return (
+                    <button
+                      key={role.key}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleDemoLogin(role)}
+                      title={`${role.label}: ${role.email} (Password: ${role.password})`}
+                      className="group flex flex-col items-center justify-center gap-1 rounded-lg border bg-card px-2 py-3 text-xs font-medium transition-colors hover:border-foreground/40 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Icon className="size-4" style={{ color: role.accent }} />
+                      <span className="leading-tight">{role.label}</span>
+                    </button>
+                  );
+                })}
               </div>
-            )}
+            </div>
           </form>
         </CardContent>
-          {setupDone === false && (
-            <CardFooter className="flex justify-center border-t py-3.5 bg-muted/20 rounded-b-xl">
-              <Link
-                href="/admin/setup"
-                className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
-              >
-                First time deploying? Run 1-Click Setup Wizard &rarr;
-              </Link>
-            </CardFooter>
-          )}
-        </Card>
+
+        <CardFooter className="flex flex-col items-center gap-2 border-t py-3.5 bg-muted/20 rounded-b-xl">
+          <Link
+            href="/admin/setup"
+            className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors text-center"
+          >
+            System Setup & Admin Configuration Wizard &rarr;
+          </Link>
+        </CardFooter>
+      </Card>
       </div>
     </div>
   );

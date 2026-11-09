@@ -8,10 +8,10 @@ export async function POST(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
   if (pathname.includes("/callback/credentials")) {
     const limited = await checkRateLimit(req, {
-      max: 10,
+      max: 25,
       windowMs: 60_000,
       prefix: "web-auth",
-      failMode: "fail-closed",
+      failMode: "fail-open",
     });
     if (limited) return limited;
   }

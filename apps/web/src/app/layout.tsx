@@ -324,6 +324,11 @@ export default async function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: stringifyJsonLd(orgLd) }}
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__SITE_LOGO__ = ${JSON.stringify((config as any)?.logo_url || (config as any)?.footer_logo_url || "/placeholder-news.svg")};`,
+          }}
+        />
       </head>
       <body className="font-telugu antialiased" data-template={(config as any).theme_template || (config as any).homepage_layout || "broadsheet"} suppressHydrationWarning>
         {/* Google Tag Manager (noscript) - must be immediately after <body> */}
@@ -378,12 +383,6 @@ export default async function RootLayout({
             </Script>
           </>
         )}
-
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.__SITE_LOGO__ = ${JSON.stringify((config as any)?.logo_url || (config as any)?.footer_logo_url || "/placeholder-news.svg")};`,
-          }}
-        />
 
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           {children}

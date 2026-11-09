@@ -7,44 +7,26 @@ import { Moon, Sun } from "lucide-react";
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [currentTheme, setCurrentTheme] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
-    const docDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
-    const active = resolvedTheme || theme || (docDark ? "dark" : "light");
-    setCurrentTheme(active === "dark" ? "dark" : "light");
-  }, [resolvedTheme, theme]);
-
-  const isDark =
-    mounted &&
-    (currentTheme === "dark" ||
-      resolvedTheme === "dark" ||
-      theme === "dark" ||
-      (typeof document !== "undefined" &&
-        document.documentElement.classList.contains("dark")));
-
-  const handleToggle = () => {
-    const nextTheme = isDark ? "light" : "dark";
-    setCurrentTheme(nextTheme);
-    setTheme(nextTheme);
-    if (typeof document !== "undefined") {
-      if (nextTheme === "dark") {
-        document.documentElement.classList.add("dark");
-      } else {
-        document.documentElement.classList.remove("dark");
-      }
-      try {
-        localStorage.setItem("theme", nextTheme);
-      } catch {}
-    }
-  };
+  }, []);
 
   if (!mounted) {
     return (
-      <div className={`size-8 rounded-full border border-black/10 dark:border-white/10 opacity-30 ${className}`} />
+      <div
+        className={`size-8 rounded-full border border-black/10 dark:border-white/10 opacity-30 ${className}`}
+        aria-hidden="true"
+      />
     );
   }
+
+  const isDark = resolvedTheme === "dark" || theme === "dark";
+
+  const handleToggle = () => {
+    const nextTheme = isDark ? "light" : "dark";
+    setTheme(nextTheme);
+  };
 
   return (
     <button
@@ -62,4 +44,3 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
     </button>
   );
 }
-

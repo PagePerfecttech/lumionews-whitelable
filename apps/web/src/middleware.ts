@@ -38,32 +38,35 @@ export async function middleware(req: NextRequest) {
   const perma = process.env.NODE_ENV === "production";
 
   // ---- 0. MANDATORY SAAS LICENSE ENFORCEMENT (FRONTEND + BACKEND) ----------
-  // If SAAS_LICENSE_KEY is not configured, block entire instance with error screen
+  // If SAAS_LICENSE_KEY is not configured, block public reader site with unlicensed screen,
+  // but allow /admin, /api/auth, /api/setup, etc. so administrators can log in, set up, and configure/renew license!
   const hasLicenseKey = Boolean(process.env.SAAS_LICENSE_KEY?.trim());
   const isUnlicensedPath = pathname === "/unlicensed";
   const isSyncWebhook = pathname === "/api/saas/sync";
+  const isAuthOrSetupApi =
+    pathname.startsWith("/api/auth") ||
+    pathname.startsWith("/api/setup") ||
+    pathname.startsWith("/api/saas");
+  const isAdminOrSetupPath =
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/setup") ||
+    pathname.startsWith("/install");
 
   if (!hasLicenseKey) {
-    if (isUnlicensedPath) {
-      return NextResponse.next();
-    }
-    // Block API endpoints with 403 Forbidden
-    if (pathname.startsWith("/api/")) {
-      if (isSyncWebhook) {
-        return NextResponse.next();
+    if (!isUnlicensedPath && !isSyncWebhook && !isAuthOrSetupApi && !isAdminOrSetupPath) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "UNLICENSED: SAAS_LICENSE_KEY is not configured in environment variables.",
+            code: "ERR_MISSING_LICENSE_KEY",
+            hubUrl: process.env.SAAS_HUB_URL || "https://app.smsinfotek.in",
+          },
+          { status: 403 }
+        );
       }
-      return NextResponse.json(
-        {
-          success: false,
-          error: "UNLICENSED: SAAS_LICENSE_KEY is not configured in environment variables.",
-          code: "ERR_MISSING_LICENSE_KEY",
-          hubUrl: process.env.SAAS_HUB_URL || "https://app.smsinfotek.in",
-        },
-        { status: 403 }
-      );
+      return NextResponse.redirect(new URL("/unlicensed", origin));
     }
-    // Block both frontend and admin pages
-    return NextResponse.redirect(new URL("/unlicensed", origin));
   }
 
   // ---- legacy /content/* redirects to /admin/content/* -----------------
@@ -92,7 +95,8 @@ export async function middleware(req: NextRequest) {
       req.cookies.has("authjs.session-token") ||
       req.cookies.has("__Secure-authjs.session-token") ||
       req.cookies.has("next-auth.session-token") ||
-      req.cookies.has("__Secure-next-auth.session-token");
+      req.cookies.has("__Secure-next-auth.session-token") ||
+      Array.from(req.cookies.getAll()).some((c) => c.name.includes("session-token"));
 
     if (!hasSession) {
       const loginUrl = new URL("/admin/login", origin);

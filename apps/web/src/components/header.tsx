@@ -701,33 +701,42 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
 // after mount. Keeps the masthead grid height stable via a
 // min-height fallback while the value is null.
 function ClientDateStrip() {
+  const [mounted, setMounted] = useState(false);
   const [today, setToday] = useState<{ wd: string; full: string } | null>(null);
+
   useEffect(() => {
+    setMounted(true);
     const d = new Date();
     setToday({
       wd: d.toLocaleDateString("te-IN", { weekday: "long" }),
       full: d.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" }),
     });
   }, []);
+
+  if (!mounted || !today) {
+    return (
+      <div
+        className="hidden md:flex items-baseline gap-1.5 mt-0.5 self-stretch"
+        style={{ minHeight: 20 }}
+        aria-hidden="true"
+      />
+    );
+  }
+
   return (
     <div
       className="hidden md:flex items-baseline gap-1.5 mt-0.5 self-stretch"
       // Flush with the logo's left edge (owner call 2026-08-10) - the old
       // 14% indent aligned it under the wordmark text instead.
       style={{ minHeight: 20 }}
-      suppressHydrationWarning
     >
-      {today && (
-        <>
-          <span className="text-[13px] font-bold text-gray-900 dark:text-slate-100 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-heading)" }}>
-            {today.wd}
-          </span>
-          <span className="text-[11px] text-gray-400 leading-none">·</span>
-          <span className="text-[12px] font-semibold text-gray-600 dark:text-slate-300 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-body)" }}>
-            {today.full}
-          </span>
-        </>
-      )}
+      <span className="text-[13px] font-bold text-gray-900 dark:text-slate-100 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-heading)" }}>
+        {today.wd}
+      </span>
+      <span className="text-[11px] text-gray-400 leading-none">·</span>
+      <span className="text-[12px] font-semibold text-gray-600 dark:text-slate-300 leading-tight whitespace-nowrap" style={{ fontFamily: "var(--font-telugu-body)" }}>
+        {today.full}
+      </span>
     </div>
   );
 }
