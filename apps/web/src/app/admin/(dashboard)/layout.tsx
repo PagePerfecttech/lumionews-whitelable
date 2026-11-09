@@ -65,6 +65,28 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect(landingFor(initialRole));
   }
 
+  // Modular Plan Feature Gates: If the client's current subscription disables a module,
+  // block direct URL navigation and redirect to /admin/subscription with locked notice.
+  const features = license.features || {};
+  if (pathname.startsWith("/admin/epaper") && features.enableEpaper === false) {
+    redirect("/admin/subscription?locked=epaper");
+  }
+  if (pathname.startsWith("/admin/mandi") && features.enableMandiRates === false) {
+    redirect("/admin/subscription?locked=mandi");
+  }
+  if (pathname.startsWith("/admin/precious-metals") && features.enablePreciousMetals === false) {
+    redirect("/admin/subscription?locked=precious-metals");
+  }
+  if (pathname.startsWith("/admin/polls") && features.enablePolls === false) {
+    redirect("/admin/subscription?locked=polls");
+  }
+  if ((pathname.startsWith("/admin/youtube") || pathname.startsWith("/admin/trending")) && features.enableYouTubeSync === false) {
+    redirect("/admin/subscription?locked=youtube");
+  }
+  if (pathname.startsWith("/admin/app-comments") && features.enableMobileApi === false) {
+    redirect("/admin/subscription?locked=mobile");
+  }
+
   // Suppress the banner on screens that already render their own KYC UI:
   //   - /onboarding/*  - the full onboarding form (admin staff)
   //   - /reporter/*    - the reporter portal has its own big KYC card

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
-import { blockedResponse, getAppUser, unauthorizedResponse } from "@/lib/mobile-auth";
+import { blockedResponse, getAppUser, unauthorizedResponse, assertMobileApiAllowed } from "@/lib/mobile-auth";
 import { validateCommentBody } from "@/lib/mobile-validate";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -36,6 +36,8 @@ function serialize(row: Row, likedIds: Set<string>) {
 
 // GET /api/mobile/comments?contentId=…&offset=0&limit=20
 export async function GET(req: NextRequest) {
+  const notAllowed = await assertMobileApiAllowed();
+  if (notAllowed) return notAllowed;
   const { searchParams } = new URL(req.url);
   const contentId = (searchParams.get("contentId") || "").trim();
   if (!contentId) {
@@ -134,6 +136,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/mobile/comments  { contentId, body, parentId? }
 export async function POST(req: NextRequest) {
+  const notAllowed = await assertMobileApiAllowed();
+  if (notAllowed) return notAllowed;
   // Comment flood control, keyed on IP. In-memory + per-process, so with more
   // than one server instance the effective cap is 10/min *per instance*.
   const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "mobile-comment" });

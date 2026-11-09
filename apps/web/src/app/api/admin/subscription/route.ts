@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import {
+  getLicenseStatus,
+  fetchRenewalPaymentUrl,
+  SAAS_CATALOG_PLANS,
+  syncLicenseWithHub,
+} from "@/lib/saas-license";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/admin/subscription
+ * Returns the client newspaper's current plan, payment details,
+ * module feature gates, and the available SaaS tiers for comparison.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
+    const forceSync = req.nextUrl.searchParams.get("sync") === "true";
+    const license = forceSync ? await syncLicenseWithHub() : await getLicenseStatus();
+
+    // Mask license key for UI display (e.g., LN-LIVE-A1B2-****-****-9F0E)
+    const rawKey = process.env.SAAS_LICENSE_KEY || "";
+    const maskedKey = rawKey.length > 12
+      ? `${rawKey.slice(0, 12)}-****-****-${rawKey.slice(-4)}`
+      : rawKey || "Not configured";
+
+    return NextResponse.json({
+      success: true,
+      license: {
+        ...license,
+        maskedKey,
+        amountFormatted: `₹${((license.amount || 49900) / 100).toLocaleString("en-IN")}`,
+      },
+      availablePlans: SAAS_CATALOG_PLANS,
+    });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/admin/subscription
+ * Generates or retrieves an active Razorpay payment link for renewing the subscription.
+ */
+export async function POST() {
+  try {
+    const session = await auth();
+    if (!session?.user) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+
+    const renewal = await fetchRenewalPaymentUrl();
+    if (renewal.paymentUrl) {
+      return NextResponse.json({
+        success: true,
+        paymentUrl: renewal.paymentUrl,
+        amount: renewal.amount,
+        planName: renewal.planName,
+      });
+    }
+
+    return NextResponse.json({
+      success: false,
+      error: renewal.error || "Unable to generate payment link. Please contact administrator.",
+    }, { status: 400 });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+  }
+}
+

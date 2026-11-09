@@ -11,6 +11,7 @@ import { landingFor } from "@/lib/roles";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
+import { getLicenseStatus } from "@/lib/saas-license";
 
 export default async function DashboardPage() {
   const tenant = getTenantConfig();
@@ -69,11 +70,15 @@ export default async function DashboardPage() {
     }
   }
 
-  const [stats, siteConfig] = await Promise.all([
+  const [stats, siteConfig, license] = await Promise.all([
     getDashboardStats(),
     getSiteConfig().catch(() => ({} as Record<string, string>)),
+    getLicenseStatus().catch(() => null),
   ]);
   const siteName = (siteConfig as Record<string, string>)?.site_title || (siteConfig as Record<string, string>)?.site_title_local || tenant.name;
+
+  const validUntilDate = license?.validUntil ? new Date(license.validUntil) : null;
+  const daysLeft = validUntilDate ? Math.ceil((validUntilDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null;
 
   const statCards = [
     { label: "Published", value: stats.publishedArticles, color: "#16a34a", href: "/admin/content?status=PUBLISHED", icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" },
@@ -114,6 +119,58 @@ export default async function DashboardPage() {
 
         {/* Trending desk breakout alert (spec 12.11); renders nothing when quiet */}
         <BreakoutBanner />
+
+        {/* Subscription & Plan Status Hero Bar */}
+        {license && license.isManaged && (
+          <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #e5e7eb", padding: "16px 20px", marginBottom: 20, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 14, boxShadow: "0 1px 2px rgba(0,0,0,0.04)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 10, background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#16a34a", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+              </div>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 15, fontWeight: 800, color: "#111827" }}>
+                    {license.planName || "Website Basic Plan"}
+                  </span>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: license.status === "ACTIVE" ? "#dcfce7" : "#fef3c7", color: license.status === "ACTIVE" ? "#15803d" : "#b45309" }}>
+                    ● {license.status}
+                  </span>
+                </div>
+                <p style={{ fontSize: 12, color: "#6b7280", marginTop: 2 }}>
+                  Subscription Fee: <strong>₹{((license.amount || 49900) / 100).toLocaleString("en-IN")}/month</strong> • {daysLeft !== null ? `${daysLeft} days until next renewal` : "Managed license"}
+                </p>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <Link
+                href="/admin/subscription"
+                style={{ padding: "8px 14px", borderRadius: 8, background: "#f3f4f6", color: "#374151", fontSize: 12, fontWeight: 700, textDecoration: "none", border: "1px solid #e5e7eb" }}
+              >
+                Plan Features & Details &rarr;
+              </Link>
+              {license.paymentUrl ? (
+                <a
+                  href={license.paymentUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ padding: "8px 16px", borderRadius: 8, background: "#10b981", color: "#fff", fontSize: 12, fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  💳 Renew / Pay Now
+                </a>
+              ) : (
+                <Link
+                  href="/admin/subscription"
+                  style={{ padding: "8px 16px", borderRadius: 8, background: "#10b981", color: "#fff", fontSize: 12, fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
+                  💳 Renew / Pay Now
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Stats Grid */}
         <div className="stat-grid">

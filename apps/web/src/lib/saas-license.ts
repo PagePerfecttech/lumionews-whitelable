@@ -365,4 +365,186 @@ export function isLicenseLocked(license: LicenseInfo, area: "ADMIN" | "FRONTEND"
   return false;
 }
 
+/**
+ * Checks whether a specific modular feature is unlocked for this client.
+ */
+export async function isFeatureAllowed(feature: keyof LicenseFeatures): Promise<boolean> {
+  const license = await getLicenseStatus();
+  if (license.status === "UNLICENSED") return false;
+  if (isLicenseLocked(license, "ADMIN")) return false;
+
+  // Check explicit feature flag from SaaS Hub
+  if (license.features && license.features[feature] !== undefined) {
+    return Boolean(license.features[feature]);
+  }
+
+  // Default tiers
+  if (feature === "enableEpaper") {
+    return license.planId === "website_pro" || license.planId === "web_app_bundle";
+  }
+  if (feature === "enableMobileApi") {
+    return license.planId === "web_app_bundle";
+  }
+
+  return true;
+}
+
+/**
+ * Contacts the Central SaaS Hub to fetch or generate an instant Razorpay renewal payment link.
+ */
+export async function fetchRenewalPaymentUrl(): Promise<{
+  paymentUrl: string | null;
+  amount?: number;
+  planName?: string;
+  currency?: string;
+  error?: string;
+}> {
+  const license = await getLicenseStatus();
+  if (license.status === "UNLICENSED") {
+    return {
+      paymentUrl: null,
+      error: "Instance is unlicensed. Please configure SAAS_LICENSE_KEY first.",
+    };
+  }
+
+  const hubUrl = process.env.SAAS_HUB_URL?.trim() || "https://app.smsinfotek.in";
+  const licenseKey = process.env.SAAS_LICENSE_KEY?.trim() || "";
+
+  // If cached license already has a working payment URL, return it
+  if (license.paymentUrl && license.paymentUrl.startsWith("http")) {
+    return {
+      paymentUrl: license.paymentUrl,
+      amount: license.amount,
+      planName: license.planName,
+      currency: license.currency,
+    };
+  }
+
+  try {
+    const payload = JSON.stringify({
+      request: "renewal_link",
+      licenseKey,
+      timestamp: Date.now(),
+    });
+    const timestamp = Date.now();
+    const signature = signPayload(payload, timestamp);
+
+    const cleanHub = hubUrl.replace(/\/+$/, "");
+    const res = await fetch(`${cleanHub}/api/v1/fleet/renew`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-License-Key": licenseKey,
+        "X-Timestamp": String(timestamp),
+        "X-Signature": signature,
+      },
+      body: payload,
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      return {
+        paymentUrl: null,
+        amount: license.amount,
+        planName: license.planName,
+        currency: license.currency,
+        error: `Hub renewal service returned status ${res.status}`,
+      };
+    }
+
+    const data = await res.json();
+    if (data.paymentUrl) {
+      const updated = { ...license, paymentUrl: data.paymentUrl };
+      await saveLicenseCache(updated);
+      return {
+        paymentUrl: data.paymentUrl,
+        amount: data.amount || license.amount,
+        planName: data.planName || license.planName,
+        currency: data.currency || license.currency,
+      };
+    }
+
+    return {
+      paymentUrl: null,
+      amount: license.amount,
+      planName: license.planName,
+      currency: license.currency,
+      error: "Renewal link is not yet assigned by the Central Hub administrator.",
+    };
+  } catch (err: any) {
+    return {
+      paymentUrl: null,
+      amount: license.amount,
+      planName: license.planName,
+      currency: license.currency,
+      error: err?.message || "Failed to contact Central Hub for renewal link",
+    };
+  }
+}
+
+export const SAAS_CATALOG_PLANS = [
+  {
+    code: "website_basic",
+    name: "Website Basic",
+    priceFormatted: "₹499 / month",
+    amount: 49900,
+    currency: "INR",
+    billingCycle: "Monthly",
+    description: "Standard white-label news portal with breaking news ticker, YouTube sync, 24x7 Live TV, Mandi rates, and Gold/Silver widgets.",
+    features: [
+      { key: "enableWebPortal", name: "Responsive News Portal & Admin CMS", included: true },
+      { key: "enableBreakingNews", name: "Live Breaking News Ticker", included: true },
+      { key: "enableYouTubeSync", name: "YouTube Channel Auto-Sync & Video IQ", included: true },
+      { key: "enableLiveTv", name: "24x7 Live TV Stream Player", included: true },
+      { key: "enableMandiRates", name: "Mandi Market Rates Widget", included: true },
+      { key: "enablePreciousMetals", name: "Gold & Silver Live Rates", included: true },
+      { key: "enablePolls", name: "Interactive Reader Polls", included: true },
+      { key: "enableEpaper", name: "Digital PDF ePaper Edition", included: false, note: "Requires Website Pro" },
+      { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: false, note: "Requires Newsroom Suite" },
+    ],
+  },
+  {
+    code: "website_pro",
+    name: "Website Pro + ePaper",
+    priceFormatted: "₹599 / month",
+    amount: 59900,
+    currency: "INR",
+    isPopular: true,
+    billingCycle: "Monthly",
+    description: "Everything in Basic plus interactive digital PDF ePaper edition with crop & share, edition archive, and ePaper advertisement placements.",
+    features: [
+      { key: "enableWebPortal", name: "Responsive News Portal & Admin CMS", included: true },
+      { key: "enableBreakingNews", name: "Live Breaking News Ticker", included: true },
+      { key: "enableYouTubeSync", name: "YouTube Channel Auto-Sync & Video IQ", included: true },
+      { key: "enableLiveTv", name: "24x7 Live TV Stream Player", included: true },
+      { key: "enableMandiRates", name: "Mandi Market Rates Widget", included: true },
+      { key: "enablePreciousMetals", name: "Gold & Silver Live Rates", included: true },
+      { key: "enablePolls", name: "Interactive Reader Polls", included: true },
+      { key: "enableEpaper", name: "Digital PDF ePaper Edition", included: true, highlight: true },
+      { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: false, note: "Requires Newsroom Suite" },
+    ],
+  },
+  {
+    code: "web_app_bundle",
+    name: "Newsroom Suite + Mobile Apps",
+    priceFormatted: "₹999 / month",
+    amount: 99900,
+    currency: "INR",
+    billingCycle: "Monthly",
+    description: "Complete media enterprise: Web Portal + ePaper + Journalist Mobile Field Reporting System + Consumer Mobile App (Android & iOS) with Push Notifications.",
+    features: [
+      { key: "enableWebPortal", name: "Responsive News Portal & Admin CMS", included: true },
+      { key: "enableBreakingNews", name: "Live Breaking News Ticker", included: true },
+      { key: "enableYouTubeSync", name: "YouTube Channel Auto-Sync & Video IQ", included: true },
+      { key: "enableLiveTv", name: "24x7 Live TV Stream Player", included: true },
+      { key: "enableMandiRates", name: "Mandi Market Rates Widget", included: true },
+      { key: "enablePreciousMetals", name: "Gold & Silver Live Rates", included: true },
+      { key: "enablePolls", name: "Interactive Reader Polls", included: true },
+      { key: "enableEpaper", name: "Digital PDF ePaper Edition", included: true },
+      { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: true, highlight: true },
+    ],
+  },
+];
+
+
 

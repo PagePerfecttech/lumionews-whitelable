@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { TemplateSelector } from "@/components/template-selector";
 
@@ -235,6 +236,23 @@ export default function SettingsPage() {
               {saving ? "Saving..." : "Save All Settings"}
             </Button>
           </div>
+        </div>
+
+        {/* SaaS Subscription & License Quick Card */}
+        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: "16px 20px", marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ fontSize: 24 }}>💳</span>
+            <div>
+              <h3 style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", margin: 0 }}>SaaS Subscription & Plan Entitlements</h3>
+              <p style={{ fontSize: 12, color: "#64748b", margin: "2px 0 0" }}>Check active plan, renew before expiration, pay via Razorpay, or review feature locks.</p>
+            </div>
+          </div>
+          <Link
+            href="/admin/subscription"
+            style={{ fontSize: 12, fontWeight: 700, background: "#0f172a", color: "#fff", padding: "8px 14px", borderRadius: 8, textDecoration: "none", whiteSpace: "nowrap" }}
+          >
+            Manage Subscription &rarr;
+          </Link>
         </div>
 
         {/* Settings Sections */}

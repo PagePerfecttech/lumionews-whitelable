@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { bearerToken, encodeSecret, signAppToken, verifyAppToken } from "./mobile-jwt";
+import { isFeatureAllowed } from "@/lib/saas-license";
 import {
   parseClientIds,
   validateGoogleTokenInfo,
@@ -38,6 +39,22 @@ export function isMobileAuthConfigured(): boolean {
 /** Uniform 503 for deployments where the mobile auth env is not set. */
 export function authNotConfiguredResponse() {
   return NextResponse.json({ error: "auth not configured" }, { status: 503 });
+}
+
+/** 403 Forbidden when Mobile App API is not part of the active SaaS plan tier. */
+export async function assertMobileApiAllowed(): Promise<NextResponse | null> {
+  const allowed = await isFeatureAllowed("enableMobileApi");
+  if (!allowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Mobile App API is not included in your publication's current subscription plan. Upgrade to Newsroom Suite + Mobile Apps (₹999/mo).",
+        code: "PLAN_UPGRADE_REQUIRED",
+      },
+      { status: 403 }
+    );
+  }
+  return null;
 }
 
 export async function signMobileToken(appUserId: string): Promise<string | null> {

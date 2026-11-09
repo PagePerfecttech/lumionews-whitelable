@@ -12,6 +12,7 @@ import { MastheadAdSlot } from "./masthead-ad-slot";
 import { getMenuItems, type MenuItem } from "@/lib/menu";
 import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
 // Breaking ticker rows. Only the homepage used to fetch these and every
 // other route passed [] - so the ticker sat empty across hubs and articles
@@ -70,11 +71,12 @@ export async function SiteHeader({
 }: Props) {
   // undefined = caller didn't opt in/out -> self-fetch. An explicit [] still
   // suppresses the ticker.
-  const [breaking, headerItems, mobileItems, siteConfig] = await Promise.all([
+  const [breaking, headerItems, mobileItems, siteConfig, isEpaperAllowed] = await Promise.all([
     breakingNews ?? getBreaking(),
     getMenuItems("HEADER"),
     getMenuItems("MOBILE"),
     Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(),
+    isFeatureAllowed("enableEpaper").catch(() => true),
   ]);
 
   // Resolve the section sub-nav for this page: find the HEADER section item
@@ -103,6 +105,7 @@ export async function SiteHeader({
       secondaryItems={secondaryItems}
       secondaryParentTarget={secondaryParentTarget}
       secondarySticky={secondarySticky}
+      enableEpaper={isEpaperAllowed}
       mastheadAdSlot={mastheadAdSlot ?? <MastheadAdSlot config={siteConfig} />}
     />
   );

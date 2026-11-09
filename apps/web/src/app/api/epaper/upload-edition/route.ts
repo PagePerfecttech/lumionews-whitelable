@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,18 @@ interface UploadPageInput {
 export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
+
+  const isEpaperAllowed = await isFeatureAllowed("enableEpaper");
+  if (!isEpaperAllowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Digital ePaper publishing is not enabled on your current subscription plan. Upgrade to Website Pro (₹599/mo).",
+        code: "FEATURE_LOCKED",
+      },
+      { status: 403 }
+    );
+  }
 
   try {
     const contentType = req.headers.get("content-type") || "";

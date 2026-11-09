@@ -173,9 +173,10 @@ interface HeaderProps {
   // provided, replaces the inline AdSense fallback below so DB ads (admin-
   // created at /ads with position=LEADERBOARD) take priority over AdSense.
   mastheadAdSlot?: React.ReactNode;
+  enableEpaper?: boolean;
 }
 
-export function Header({ config: initialConfig = {}, breakingNews: initialBreaking = [], mastheadAdSlot, headerItems, mobileItems, secondaryItems, secondaryParentTarget, secondarySticky }: HeaderProps) {
+export function Header({ config: initialConfig = {}, breakingNews: initialBreaking = [], mastheadAdSlot, headerItems, mobileItems, secondaryItems, secondaryParentTarget, secondarySticky, enableEpaper = true }: HeaderProps) {
   const tenant = getTenantConfig();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -211,10 +212,10 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
     if (breakingNews.length === 0) {
       fetch("/api/breaking-news").then((r) => r.json()).then((data) => {
         if (Array.isArray(data)) setBreakingNews(data.map((b: any) => ({ id: b.id, text: b.headline || b.text })));
-      }).catch(() => {});
+      }).catch(() => { });
     }
     if (Object.keys(config).length === 0) {
-      fetch("/api/config").then((r) => r.json()).then(setConfig).catch(() => {});
+      fetch("/api/config").then((r) => r.json()).then(setConfig).catch(() => { });
     }
     // Fallback for client-only pages (no SSR menu prop): fetch the HEADER menu
     // on mount. Pages rendered through SiteHeader already have `headerItems`,
@@ -226,7 +227,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
         const { top, drop } = buildHeaderNav(items);
         setAdminTop(top);
         setAdminDrop(drop);
-      }).catch(() => {});
+      }).catch(() => { });
     }
     // MOBILE menu (independent of HEADER) for the bottom-sheet drawer.
     if (!mobileItems) {
@@ -234,14 +235,16 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
         const items = Array.isArray(data?.items) ? data.items : [];
         const nav = buildMobileNav(items);
         if (nav) setMobileNav(nav);
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, []);
 
   // Active nav items come straight from the admin-published HEADER menu (Home
   // is always present; the rest fills in after the fetch resolves).
-  const activeMain = adminTop;
-  const activeDrop = adminDrop;
+  const rawMain = adminTop;
+  const rawDrop = adminDrop;
+  const activeMain = enableEpaper === false ? rawMain.filter((i) => i.slug !== "/epaper" && !i.slug?.startsWith("/epaper")) : rawMain;
+  const activeDrop = enableEpaper === false ? rawDrop.filter((i) => i.slug !== "/epaper" && !i.slug?.startsWith("/epaper")) : rawDrop;
   // Section sub-nav. Server-resolved + passed as a prop (stable for the page).
   const secondaryNav = secondaryItems ? buildSecondaryNav(secondaryItems, secondaryParentTarget) : [];
 
@@ -269,97 +272,97 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
   return (
     <>
       <header className="bg-white">
-      {/* Breaking News Ticker - 40px-tall row. Inner children share the
+        {/* Breaking News Ticker - 40px-tall row. Inner children share the
           parent's height via items-center + height: 100%, so the BREAKING
           badge and the ticker line up perfectly with no extra padding gap
           above or below the bar. Text bumped to 14px to match the taller
           row - 13px looked stranded in a 40px container. */}
-      <div style={{ background: "var(--brand-soft)", overflow: "hidden", whiteSpace: "nowrap" as const, height: 40, borderBottom: "1px solid #f3d0d0" }}>
-        <div style={{ display: "flex", alignItems: "center", height: "100%" }}>
-          <span className="font-telugu" style={{ background: "var(--color-brand)", color: "#fff", padding: "0 16px", height: "100%", fontSize: 15, fontWeight: 900, lineHeight: 1, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 96, textAlign: "center", whiteSpace: "nowrap" }}>
-            బ్రేకింగ్ న్యూస్
-          </span>
-          <div style={{ overflow: "hidden", flex: 1, height: "100%", display: "flex", alignItems: "center" }}>
-            <div
-              className="breaking-marquee font-telugu"
-              style={{
-                animationDuration: `${(config.ticker_speed || 30)}s`,
-                animationPlayState: tickerPaused ? "paused" : "running",
-              }}
-            >
-              {/* Two identical copies so the -50% loop is seamless. The second
+        <div style={{ background: "var(--brand-soft)", overflow: "hidden", whiteSpace: "nowrap" as const, height: 40, borderBottom: "1px solid #f3d0d0" }}>
+          <div style={{ display: "flex", alignItems: "center", height: "100%" }}>
+            <span className="font-telugu" style={{ background: "var(--color-brand)", color: "#fff", padding: "0 16px", height: "100%", fontSize: 15, fontWeight: 900, lineHeight: 1, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 96, textAlign: "center", whiteSpace: "nowrap" }}>
+              బ్రేకింగ్ న్యూస్
+            </span>
+            <div style={{ overflow: "hidden", flex: 1, height: "100%", display: "flex", alignItems: "center" }}>
+              <div
+                className="breaking-marquee font-telugu"
+                style={{
+                  animationDuration: `${(config.ticker_speed || 30)}s`,
+                  animationPlayState: tickerPaused ? "paused" : "running",
+                }}
+              >
+                {/* Two identical copies so the -50% loop is seamless. The second
                   copy is aria-hidden so screen readers announce each headline once.
                   Only render when there are items - otherwise the trailing
                   separators show up as stray dots on an empty ticker. */}
-              {breakingNews.length > 0 && [0, 1].map((copy) => (
-                <span key={copy} aria-hidden={copy === 1} style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
-                  {breakingNews.map((item, i) => (
-                    <span key={item.id || i} style={{ display: "inline-flex", alignItems: "center" }}>
-                      {i > 0 && <span style={{ color: "var(--color-brand)", margin: "0 14px", fontSize: 11 }} aria-hidden="true">●</span>}
-                      {/* Was href="#" - ticker items never navigated
+                {breakingNews.length > 0 && [0, 1].map((copy) => (
+                  <span key={copy} aria-hidden={copy === 1} style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
+                    {breakingNews.map((item, i) => (
+                      <span key={item.id || i} style={{ display: "inline-flex", alignItems: "center" }}>
+                        {i > 0 && <span style={{ color: "var(--color-brand)", margin: "0 14px", fontSize: 11 }} aria-hidden="true">●</span>}
+                        {/* Was href="#" - ticker items never navigated
                           (owner-reported 2026-08-10). */}
-                      <a href={`/breaking-news/${item.id}`} style={{ color: "#111", fontSize: 15, fontWeight: 700, lineHeight: 1, textDecoration: "none" }}>
-                        {item.text}
-                      </a>
-                    </span>
-                  ))}
-                  {/* trailing separator so the join between copies stays even */}
-                  <span style={{ color: "var(--color-brand)", margin: "0 14px", fontSize: 11 }} aria-hidden="true">●</span>
-                </span>
-              ))}
+                        <a href={`/breaking-news/${item.id}`} style={{ color: "#111", fontSize: 15, fontWeight: 700, lineHeight: 1, textDecoration: "none" }}>
+                          {item.text}
+                        </a>
+                      </span>
+                    ))}
+                    {/* trailing separator so the join between copies stays even */}
+                    <span style={{ color: "var(--color-brand)", margin: "0 14px", fontSize: 11 }} aria-hidden="true">●</span>
+                  </span>
+                ))}
+              </div>
             </div>
+            <button
+              onClick={() => setTickerPaused((p) => !p)}
+              aria-label={tickerPaused ? "Resume ticker" : "Pause ticker"}
+              style={{ padding: "6px 10px", background: "none", border: "none", cursor: "pointer", flexShrink: 0 }}
+            >
+              {tickerPaused ? (
+                <svg width="14" height="14" fill="#444" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
+              ) : (
+                <svg width="14" height="14" fill="#444" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+              )}
+            </button>
+            <button
+              onClick={() => setSearchOpen(!searchOpen)}
+              aria-label="Toggle search"
+              style={{ padding: "6px 12px", background: "none", border: "none", cursor: "pointer", flexShrink: 0 }}
+            >
+              <svg width="16" height="16" fill="none" stroke="#444" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </button>
           </div>
-          <button
-            onClick={() => setTickerPaused((p) => !p)}
-            aria-label={tickerPaused ? "Resume ticker" : "Pause ticker"}
-            style={{ padding: "6px 10px", background: "none", border: "none", cursor: "pointer", flexShrink: 0 }}
-          >
-            {tickerPaused ? (
-              <svg width="14" height="14" fill="#444" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-            ) : (
-              <svg width="14" height="14" fill="#444" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
-            )}
-          </button>
-          <button
-            onClick={() => setSearchOpen(!searchOpen)}
-            aria-label="Toggle search"
-            style={{ padding: "6px 12px", background: "none", border: "none", cursor: "pointer", flexShrink: 0 }}
-          >
-            <svg width="16" height="16" fill="none" stroke="#444" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </button>
         </div>
-      </div>
 
-      {/* Top price ticker bar removed - gold/silver/platinum, USD→INR and mandi
+        {/* Top price ticker bar removed - gold/silver/platinum, USD→INR and mandi
           prices now live inside the relevant homepage section headers
           (Business, National, Rayalaseema districts). `tickerSlot` is retained
           as an accepted prop for callers but is no longer rendered. */}
 
-      {/* Search panel - slow reveal via framer-motion, shadcn Input inside */}
-      <SearchBar open={searchOpen} onClose={() => setSearchOpen(false)} />
+        {/* Search panel - slow reveal via framer-motion, shadcn Input inside */}
+        <SearchBar open={searchOpen} onClose={() => setSearchOpen(false)} />
 
-      {/* Masthead - Eenadu style: Logo left, ad center, links right */}
-      <div className="container-news">
-        <div className="flex items-center py-1.5 gap-4">
-          {/* Left: Logo with date BELOW (Eenadu masthead convention).
+        {/* Masthead - Eenadu style: Logo left, ad center, links right */}
+        <div className="container-news">
+          <div className="flex items-center py-1.5 gap-4">
+            {/* Left: Logo with date BELOW (Eenadu masthead convention).
               Wrapping container is flex-col so the date sits under the wordmark
               instead of beside it with a vertical divider. */}
-          <div className="shrink-0 flex flex-col items-start gap-0.5">
-            <Link href="/" className="block">
-              {/* PNGs are tiny (165–211 KB) vs the 2.2 MB SVG masthead. Mobile
+            <div className="shrink-0 flex flex-col items-start gap-0.5">
+              <Link href="/" className="block">
+                {/* PNGs are tiny (165–211 KB) vs the 2.2 MB SVG masthead. Mobile
                   showed the old logo because the heavy SVG either failed to
                   decode or was served from a stale browser cache. The PNG fix
                   guarantees a fresh, light asset; responsive `<picture>` swaps
                   the icon-only square on phones for the full wordmark on
                   tablets+. */}
-              {/* Both renderings (icon on phone, wordmark on tablet+) flow
+                {/* Both renderings (icon on phone, wordmark on tablet+) flow
                 through next/image so the source PNGs get AVIF/WebP +
                 resized variants. The icon and wordmark are separate
                 <Image>s with classes that show/hide by breakpoint so
                 only one is visible at a time. */}
-              {/* The phone icon is above the fold on the viewport that ~90% of
+                {/* The phone icon is above the fold on the viewport that ~90% of
                 our readers use, so it is `priority` - lazy-loading it put the
                 masthead behind the hero in the request queue and pushed mobile
                 LCP out. `sizes` matters as much as the width prop: without it
@@ -369,113 +372,115 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 md, and marking it priority makes Next emit a preload that the
                 phone never uses (it then warns about exactly that). Desktop LCP
                 is already 0.7s, so it does not need the hint. */}
-              {config.logo_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={config.logo_url}
-                  alt={config.site_title_local || config.site_title || tenant.name}
-                  className="h-12 md:h-20 w-auto object-contain my-auto"
-                  style={{ maxHeight: 80, width: "auto" }}
-                />
-              ) : (
-                <div className="flex items-center gap-2.5 py-1">
-                  <div
-                    className="flex items-center justify-center text-white font-black text-xl md:text-2xl px-3 py-1.5 rounded-xl shadow-sm"
-                    style={{ background: "var(--color-brand)" }}
-                  >
-                    {(config.site_title || tenant.name).split(/\s+/).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase() || "LN"}
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="font-extrabold text-2xl md:text-3xl text-gray-900 tracking-tight leading-none">
-                      {config.site_title || tenant.name}
-                    </span>
-                    {(config.site_title_local || tenant.nameLocal) && (
-                      <span
-                        className="text-xs md:text-sm font-semibold tracking-wide mt-1"
-                        style={{ color: "var(--color-brand)" }}
-                      >
-                        {config.site_title_local || tenant.nameLocal}
+                {config.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={config.logo_url}
+                    alt={config.site_title_local || config.site_title || tenant.name}
+                    className="h-12 md:h-20 w-auto object-contain my-auto"
+                    style={{ maxHeight: 80, width: "auto" }}
+                  />
+                ) : (
+                  <div className="flex items-center gap-2.5 py-1">
+                    <div
+                      className="flex items-center justify-center text-white font-black text-xl md:text-2xl px-3 py-1.5 rounded-xl shadow-sm"
+                      style={{ background: "var(--color-brand)" }}
+                    >
+                      {(config.site_title || tenant.name).split(/\s+/).map((w: string) => w[0]).slice(0, 2).join("").toUpperCase() || "LN"}
+                    </div>
+                    <div className="flex flex-col">
+                      <span className="font-extrabold text-2xl md:text-3xl text-gray-900 tracking-tight leading-none">
+                        {config.site_title || tenant.name}
                       </span>
-                    )}
+                      {(config.site_title_local || tenant.nameLocal) && (
+                        <span
+                          className="text-xs md:text-sm font-semibold tracking-wide mt-1"
+                          style={{ color: "var(--color-brand)" }}
+                        >
+                          {config.site_title_local || tenant.nameLocal}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </Link>
-            {/* Day + date on ONE line, aligned under the wordmark's first
+                )}
+              </Link>
+              {/* Day + date on ONE line, aligned under the wordmark's first
                 Telugu letter "ర" - not under the map-icon at the start of
                 the logo. The logo's red map glyph occupies roughly the first
                 14% of the wordmark width; padding-left:14% (~44px @ h-16)
                 shifts the date row to start where the wordmark text starts. */}
-            {/* Date strip - populated client-side after hydration to
+              {/* Date strip - populated client-side after hydration to
               avoid the React #418 mismatch we used to throw on every
               page load (server's Date in IST and client's Date in any
               other timezone would produce different weekday names,
               which React 19 escalates to a hard error). SSR ships
               empty spans; useEffect fills them in. */}
-            <ClientDateStrip />
-          </div>
+              <ClientDateStrip />
+            </div>
 
-          {/* Center: Masthead ad slot. md:flex (was lg:flex) so tablets at
+            {/* Center: Masthead ad slot. md:flex (was lg:flex) so tablets at
               768px+ also see the leaderboard - they're a meaningful slice
               of Telugu mobile-to-tablet readers and were getting no ad. */}
-          <div className="hidden md:flex flex-1 items-center justify-center min-w-0">
-            {mastheadAdSlot ?? (
-              <div className="masthead-ad-slot">
-                <span className="masthead-ad-placeholder">
-                  Advertisement
-                  <span className="masthead-ad-placeholder-size">728 × 90</span>
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Right: stacked icon-tiles, Eenadu / TV9 masthead style. */}
-          <div className="hidden lg:flex flex-col items-end gap-1.5 shrink-0">
-            <div className="flex items-center gap-1.5">
-              {config.live_tv_enabled !== "false" && (
-                <LiveTVTrigger variant="masthead" />
+            <div className="hidden md:flex flex-1 items-center justify-center min-w-0">
+              {mastheadAdSlot ?? (
+                <div className="masthead-ad-slot">
+                  <span className="masthead-ad-placeholder">
+                    Advertisement
+                    <span className="masthead-ad-placeholder-size">728 × 90</span>
+                  </span>
+                </div>
               )}
-              <Link href="/latest-news-list" className="masthead-tile" aria-label="Latest news">
-                <svg className="size-5" fill="none" stroke="var(--n-700, #374151)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
-                <span className="masthead-tile-label">Latest</span>
-              </Link>
-              <Link href="/breaking-news" className="masthead-tile masthead-tile-breaking" aria-label="Breaking news">
-                <svg className="size-5" fill="none" stroke="var(--brand, #E01B1B)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
-                <span className="masthead-tile-label">Breaking</span>
-              </Link>
             </div>
-            <div className="flex items-center gap-1.5 w-full justify-end">
-              <Link href={EPAPER_URL} className="masthead-tile masthead-tile-epaper flex-1 text-center" aria-label="E-Paper">
-                <svg className="size-4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2"/></svg>
-                <span className="text-[11px] font-bold tracking-[0.08em]">E-PAPER</span>
-              </Link>
-              <ThemeToggle className="ml-1" />
-            </div>
-          </div>
 
-          {/* Mobile: hamburger */}
-          <div className="lg:hidden ml-auto flex items-center gap-1.5">
-            {config.live_tv_enabled !== "false" && <LiveTVTrigger />}
-            <ThemeToggle />
-            <button
-              type="button"
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label={mobileMenuOpen ? "మెనూ మూసివేయండి" : "మెనూ తెరవండి"}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="rsn-mobile-menu"
-            >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                {mobileMenuOpen ? (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                ) : (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            {/* Right: stacked icon-tiles, Eenadu / TV9 masthead style. */}
+            <div className="hidden lg:flex flex-col items-end gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5">
+                {config.live_tv_enabled !== "false" && (
+                  <LiveTVTrigger variant="masthead" />
                 )}
-              </svg>
-            </button>
+                <Link href="/latest-news-list" className="masthead-tile" aria-label="Latest news">
+                  <svg className="size-5" fill="none" stroke="var(--n-700, #374151)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 8h10M7 12h10M7 16h6" /></svg>
+                  <span className="masthead-tile-label">Latest</span>
+                </Link>
+                <Link href="/breaking-news" className="masthead-tile masthead-tile-breaking" aria-label="Breaking news">
+                  <svg className="size-5" fill="none" stroke="var(--brand, #E01B1B)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z" /></svg>
+                  <span className="masthead-tile-label">Breaking</span>
+                </Link>
+              </div>
+              <div className="flex items-center gap-1.5 w-full justify-end">
+                {enableEpaper !== false && (
+                  <Link href={EPAPER_URL} className="masthead-tile masthead-tile-epaper flex-1 text-center" aria-label="E-Paper">
+                    <svg className="size-4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2" /></svg>
+                    <span className="text-[11px] font-bold tracking-[0.08em]">E-PAPER</span>
+                  </Link>
+                )}
+                <ThemeToggle className="ml-1" />
+              </div>
+            </div>
+
+            {/* Mobile: hamburger */}
+            <div className="lg:hidden ml-auto flex items-center gap-1.5">
+              {config.live_tv_enabled !== "false" && <LiveTVTrigger />}
+              <ThemeToggle />
+              <button
+                type="button"
+                className="p-2 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                aria-label={mobileMenuOpen ? "మెనూ మూసివేయండి" : "మెనూ తెరవండి"}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="rsn-mobile-menu"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  {mobileMenuOpen ? (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  ) : (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                  )}
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
       </header>
 
       {/* Navigation Bar - sticky across the page scroll. Lives OUTSIDE <header>
@@ -539,9 +544,8 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 ) : (
                   <Link
                     href={item.slug}
-                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${
-                      isActive(item.slug) ? "bg-white/20" : ""
-                    }`}
+                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${isActive(item.slug) ? "bg-white/20" : ""
+                      }`}
                     style={{ color: "#fff" }}
                   >
                     {(item as any).isHome ? (
@@ -550,7 +554,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                       // "కర్నూలు" / "నంద్యాల" at 13px Noto Sans Telugu, so
                       // the icon no longer looks short next to the words.
                       <svg className="block" width="22" height="22" fill="#fff" viewBox="0 0 24 24" aria-label="Home">
-                        <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                        <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
                       </svg>
                     ) : (
                       item.name
@@ -576,14 +580,13 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 <li key={`sec-${i}-${item.slug}`} className="relative flex">
                   <Link
                     href={item.slug}
-                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${
-                      isActive(item.slug) ? "bg-white/20" : ""
-                    }`}
+                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${isActive(item.slug) ? "bg-white/20" : ""
+                      }`}
                     style={{ color: "#fff" }}
                   >
                     {item.isHome ? (
                       <svg className="block" width="20" height="20" fill="#fff" viewBox="0 0 24 24" aria-label="Home">
-                        <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                        <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" />
                       </svg>
                     ) : (
                       item.name
@@ -615,26 +618,28 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
             <div className="flex items-center justify-between px-4 pb-2 border-b border-gray-100">
               <span className="text-sm font-bold text-gray-800">మెనూ</span>
               <button onClick={() => setMobileMenuOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100">
-                <svg className="w-4 h-4" fill="none" stroke="#666" strokeWidth={2.5} viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
+                <svg className="w-4 h-4" fill="none" stroke="#666" strokeWidth={2.5} viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
 
             {/* Quick Actions - uniform brand-red tints */}
             <div className={`grid ${config.live_tv_enabled !== "false" ? "grid-cols-5" : "grid-cols-4"} gap-2 p-3 border-b border-gray-100`}>
               <Link href="/" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
-                <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>హోమ్</span>
               </Link>
               <Link href="/search" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
-                <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>వెతకండి</span>
               </Link>
-              <Link href={EPAPER_URL} onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
-                <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2"/></svg>
-                <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>ePaper</span>
-              </Link>
+              {enableEpaper !== false && (
+                <Link href={EPAPER_URL} onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
+                  <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2" /></svg>
+                  <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>ePaper</span>
+                </Link>
+              )}
               <Link href="/horoscope" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
-                <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5L12 3z"/></svg>
+                <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5L12 3z" /></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>రాశులు</span>
               </Link>
               {config.live_tv_enabled !== "false" && (

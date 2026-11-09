@@ -9,6 +9,7 @@ import { EpaperSearchInline } from "@/components/epaper-search-inline";
 import { EpaperDatePicker } from "@/components/epaper-date-picker";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,30 @@ export default async function EpaperPage({
   const { date, edition } = await searchParams.catch(() => ({} as { date?: string; edition?: string }));
   const config = await getSiteConfig().catch(() => ({}));
   const editionKey = edition || "main";
+
+  // SaaS Plan Feature Gate: Check if digital ePaper is enabled for this publication tier
+  const isEpaperAllowed = await isFeatureAllowed("enableEpaper");
+  if (!isEpaperAllowed) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#f8fafc" }}>
+        <SiteHeader />
+        <main style={{ maxWidth: 760, margin: "64px auto", padding: "0 20px", textAlign: "center" }}>
+          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 16, padding: "56px 24px", boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)" }}>
+            <div style={{ width: 68, height: 68, borderRadius: "50%", background: "#fef3c7", color: "#d97706", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 20 }}>
+              <Newspaper size={34} />
+            </div>
+            <h1 style={{ fontSize: 24, fontWeight: 800, color: "#0f172a", marginBottom: 10 }}>డిజిటల్ ఈ-పేపర్ అందుబాటులో లేదు</h1>
+            <p style={{ fontSize: 15, color: "#64748b", maxWidth: 520, margin: "0 auto 26px", lineHeight: 1.7 }}>
+              ఈ దినపత్రిక సబ్‌స్క్రిప్షన్ ప్లాన్‌లో ఈ-పేపర్ ఎడిషన్ ప్రస్తుతం చేర్చబడలేదు. తాజా వార్తలు మరియు బ్రేకింగ్ అప్‌డేట్స్ కోసం మా వెబ్‌సైట్ హోమ్‌పేజీని సందర్శించండి.
+            </p>
+            <Button asChild size="lg" style={{ background: "var(--brand, #B91414)", color: "#fff", fontWeight: 700 }}>
+              <a href="/">తాజా వార్తల హోమ్‌పేజీకి వెళ్లండి &rarr;</a>
+            </Button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   // On the epaper.* subdomain the /epaper subtree is served at the root, so
   // emit root-relative links instead of "/epaper..." to keep URLs clean.

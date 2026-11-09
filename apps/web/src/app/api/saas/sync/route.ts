@@ -82,14 +82,18 @@ export async function GET(req: NextRequest) {
       license: {
         isManaged: license.isManaged,
         status: license.status,
+        planId: license.planId,
         planName: license.planName,
         amount: license.amount,
+        currency: license.currency,
         validUntil: license.validUntil,
         gracePeriodEnd: license.gracePeriodEnd,
         lockScope: license.lockScope,
         paymentUrl: license.paymentUrl,
         suspensionReason: license.suspensionReason,
+        features: license.features,
         lastSyncedAt: license.lastSyncedAt,
+        hubUrl: license.hubUrl,
       },
     });
   } catch (err: any) {

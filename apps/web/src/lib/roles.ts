@@ -53,6 +53,7 @@ export function canVisit(role: Role | string | undefined, pathname: string): boo
     "/users",
     "/payments",
     "/settings",
+    "/subscription",
     "/categories",
     "/desks",
     "/ads",
