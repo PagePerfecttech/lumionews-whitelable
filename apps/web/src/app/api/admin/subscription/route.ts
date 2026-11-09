@@ -5,6 +5,7 @@ import {
   fetchRenewalPaymentUrl,
   SAAS_CATALOG_PLANS,
   syncLicenseWithHub,
+  sanitizePaymentUrl,
 } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
@@ -58,11 +59,27 @@ export async function POST() {
     const renewal = await fetchRenewalPaymentUrl();
     const rawHub = process.env.SAAS_HUB_URL || "https://app.smsinfotek.in";
     const cleanHub = rawHub.replace("saasnews.vercel.app", "app.smsinfotek.in").replace(/\/+$/, "");
-    const rawKey = process.env.SAAS_LICENSE_KEY?.trim() || "";
-    const fallbackHub = `${cleanHub}/billing${rawKey ? `?licenseKey=${encodeURIComponent(rawKey)}` : ""}`;
+
+    const hostDomain = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.NEXTAUTH_URL ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+      process.env.VERCEL_URL ||
+      ""
+    )
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/.*$/, "")
+      .trim();
+
+    const fallbackHub = hostDomain
+      ? `${cleanHub}/billing?d=${encodeURIComponent(hostDomain)}`
+      : `${cleanHub}/billing`;
+
+    const cleanPaymentUrl = sanitizePaymentUrl(renewal.paymentUrl || fallbackHub);
+
     return NextResponse.json({
       success: true,
-      paymentUrl: renewal.paymentUrl || fallbackHub,
+      paymentUrl: cleanPaymentUrl,
       amount: renewal.amount,
       planName: renewal.planName,
     });

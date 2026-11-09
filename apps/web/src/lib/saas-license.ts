@@ -65,15 +65,49 @@ export function sanitizeHubUrl(rawUrl?: string): string {
   return u.replace(/\/+$/, "");
 }
 
-export function sanitizePaymentUrl(rawUrl?: string | null, licenseKey?: string): string {
-  if (!rawUrl) {
-    const hub = sanitizeHubUrl(process.env.SAAS_HUB_URL);
-    return licenseKey ? `${hub}/billing?licenseKey=${encodeURIComponent(licenseKey)}` : `${hub}/billing`;
+export function sanitizePaymentUrl(rawUrl?: string | null, _licenseKey?: string): string {
+  const hub = sanitizeHubUrl(process.env.SAAS_HUB_URL);
+  const domain = (
+    process.env.SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXTAUTH_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    ""
+  )
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "")
+    .trim();
+
+  const domainFallback = domain ? `${hub}/billing?d=${encodeURIComponent(domain)}` : `${hub}/billing`;
+
+  if (!rawUrl || !rawUrl.trim()) {
+    return domainFallback;
   }
+
   let u = rawUrl.trim();
   if (u.includes("saasnews.vercel.app")) {
     u = u.replace("saasnews.vercel.app", "app.smsinfotek.in");
   }
+
+  // Remove raw licenseKey query param from URL to avoid leaking secret in browser address bars / history
+  try {
+    if (u.startsWith("http://") || u.startsWith("https://")) {
+      const parsed = new URL(u);
+      if (parsed.searchParams.has("licenseKey")) {
+        parsed.searchParams.delete("licenseKey");
+        if (domain && !parsed.searchParams.has("d") && !parsed.searchParams.has("session") && !parsed.searchParams.has("token")) {
+          parsed.searchParams.set("d", domain);
+        }
+        u = parsed.toString();
+      }
+    }
+  } catch {
+    // If not a full URL or parsing fails, do a regex scrub
+    u = u.replace(/([?&])licenseKey=[^&]*(&|$)/g, (_m, p1, p2) => (p2 === "&" ? p1 : ""));
+  }
+
   return u;
 }
 
@@ -454,8 +488,7 @@ export async function fetchRenewalPaymentUrl(): Promise<{
 
     const cleanHub = hubUrl.replace(/\/+$/, "");
     const fallbackPaymentUrl = sanitizePaymentUrl(
-      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`,
-      licenseKey
+      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing`
     );
 
     const res = await fetch(`${cleanHub}/api/v1/fleet/renew`, {
@@ -496,8 +529,7 @@ export async function fetchRenewalPaymentUrl(): Promise<{
   } catch (err: any) {
     const cleanHub = hubUrl.replace(/\/+$/, "");
     const fallbackPaymentUrl = sanitizePaymentUrl(
-      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`,
-      licenseKey
+      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing`
     );
     return {
       paymentUrl: fallbackPaymentUrl,
