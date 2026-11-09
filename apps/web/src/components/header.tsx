@@ -11,7 +11,6 @@ import { EPAPER_URL } from "@/lib/epaper-url";
 import { Button } from "@/components/ui/button";
 import { getTenantConfig } from "@rayalaseema/config";
 import { LiveTVTrigger } from "./live-tv-trigger";
-import { ThemeToggle } from "./theme-toggle";
 
 // Nav items are admin-managed via the Menu Builder (HEADER location) - there is
 // NO hardcoded menu here. The only constant is Home, which always leads the bar;
@@ -454,14 +453,12 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                     <span className="text-[11px] font-bold tracking-[0.08em]">E-PAPER</span>
                   </Link>
                 )}
-                <ThemeToggle className="ml-1" />
               </div>
             </div>
 
             {/* Mobile: hamburger */}
             <div className="lg:hidden ml-auto flex items-center gap-1.5">
               {config.live_tv_enabled !== "false" && <LiveTVTrigger />}
-              <ThemeToggle />
               <button
                 type="button"
                 className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-800 dark:text-slate-200 rounded-lg transition-colors cursor-pointer"

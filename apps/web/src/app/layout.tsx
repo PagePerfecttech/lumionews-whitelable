@@ -11,7 +11,6 @@ import { DeferredAnalytics } from "@/components/deferred-analytics";
 import "./globals.css";
 import { Geist, Noto_Sans_Telugu, Anek_Telugu } from "next/font/google";
 import { cn } from "@/lib/utils";
-import { ThemeProvider } from "@/components/theme-provider";
 import { LiveTVPlayer } from "@/components/live-tv-player";
 
 // Spec #4 E5 (#224) - fonts via next/font/google. Self-hosts the woff2
@@ -293,16 +292,13 @@ export default async function RootLayout({
                 --nav-tab-bg: ${brandDark} !important;
                 --tab-bg: ${brandDark} !important;
               }
-              .dark {
-                --brand: ${brandColor} !important;
-                --color-brand: ${brandColor} !important;
-                --brand-soft: #251212 !important;
-                --color-brand-bg: #251212 !important;
-                --primary: ${brandColor} !important;
-                --color-primary: ${brandColor} !important;
-                --ring: ${brandColor} !important;
-              }
             `,
+          }}
+        />
+        {/* Force Light Mode - clear any previously persisted dark class */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{document.documentElement.classList.remove('dark');localStorage.removeItem('theme');}catch(e){}`,
           }}
         />
         {/* No preconnects, deliberately. The ones that used to sit here
@@ -383,28 +379,26 @@ export default async function RootLayout({
             </Script>
           </>
         )}
+        {children}
+        {!isBackstageRoute && (
+          <>
+            {(config as any).live_tv_enabled !== "false" && (
+              <LiveTVPlayer
+                initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
+                channelTitle={(config as any).live_tv_title || `${config.site_title || tenant.name || "News"} Live TV`}
+              />
+            )}
+            {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,
+                push-notifications, SW register). DeferredFooterClients
+                holds them until requestIdleCallback fires so their script
+                evaluation stays off the LCP critical path. */}
+            <DeferredFooterClients />
+            {/* Sticky bottom anchor ad - md:hidden inside the component so it
+                only shows on phones. Highest-revenue mobile slot per IAB data. */}
+            <MobileAnchorSlot config={config as Record<string, string>} />
+          </>
+        )}
 
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          {children}
-          {!isBackstageRoute && (
-            <>
-              {(config as any).live_tv_enabled !== "false" && (
-                <LiveTVPlayer
-                  initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
-                  channelTitle={(config as any).live_tv_title || `${config.site_title || tenant.name || "News"} Live TV`}
-                />
-              )}
-              {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,
-                  push-notifications, SW register). DeferredFooterClients
-                  holds them until requestIdleCallback fires so their script
-                  evaluation stays off the LCP critical path. */}
-              <DeferredFooterClients />
-              {/* Sticky bottom anchor ad - md:hidden inside the component so it
-                  only shows on phones. Highest-revenue mobile slot per IAB data. */}
-              <MobileAnchorSlot config={config as Record<string, string>} />
-            </>
-          )}
-        </ThemeProvider>
       </body>
     </html>
   );
