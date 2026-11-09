@@ -149,18 +149,18 @@ export function SubscriptionCockpit({
 
       // Contact renewal endpoint
       const res = await fetch("/api/admin/subscription", { method: "POST" });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (data.success && data.paymentUrl) {
         setLicense((prev) => ({ ...prev, paymentUrl: data.paymentUrl }));
         window.open(data.paymentUrl, "_blank", "noopener,noreferrer");
       } else {
-        setErrorMessage(
-          data.error || "Payment link is currently being prepared. Please contact support or your SaaS Super Admin."
-        );
+        const hubBilling = `${license.hubUrl || "https://app.smsinfotek.in"}/billing`;
+        window.open(hubBilling, "_blank", "noopener,noreferrer");
       }
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Failed to initiate renewal. Please try again.");
+    } catch {
+      const hubBilling = `${license.hubUrl || "https://app.smsinfotek.in"}/billing`;
+      window.open(hubBilling, "_blank", "noopener,noreferrer");
     } finally {
       setIsRenewing(false);
     }
@@ -223,9 +223,19 @@ export function SubscriptionCockpit({
 
       {/* Error Alert */}
       {errorMessage && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-center gap-2 text-rose-800 text-sm">
-          <AlertTriangle className="w-4 h-4 text-rose-600" />
-          <span>{errorMessage}</span>
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-rose-800 text-sm">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+          <a
+            href={`${license.hubUrl || "https://app.smsinfotek.in"}/billing`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 transition flex items-center justify-center gap-1.5 self-start sm:self-auto shrink-0"
+          >
+            Open Central SaaS Portal <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         </div>
       )}
 

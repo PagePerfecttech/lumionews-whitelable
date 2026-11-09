@@ -430,6 +430,10 @@ export async function fetchRenewalPaymentUrl(): Promise<{
     const signature = signPayload(payload, timestamp);
 
     const cleanHub = hubUrl.replace(/\/+$/, "");
+    const fallbackPaymentUrl =
+      process.env.SAAS_PAYMENT_URL ||
+      `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`;
+
     const res = await fetch(`${cleanHub}/api/v1/fleet/renew`, {
       method: "POST",
       headers: {
@@ -444,40 +448,37 @@ export async function fetchRenewalPaymentUrl(): Promise<{
 
     if (!res.ok) {
       return {
-        paymentUrl: null,
+        paymentUrl: fallbackPaymentUrl,
         amount: license.amount,
         planName: license.planName,
         currency: license.currency,
-        error: `Hub renewal service returned status ${res.status}`,
       };
     }
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    const finalPaymentUrl = data.paymentUrl || fallbackPaymentUrl;
+
     if (data.paymentUrl) {
       const updated = { ...license, paymentUrl: data.paymentUrl };
       await saveLicenseCache(updated);
-      return {
-        paymentUrl: data.paymentUrl,
-        amount: data.amount || license.amount,
-        planName: data.planName || license.planName,
-        currency: data.currency || license.currency,
-      };
     }
 
     return {
-      paymentUrl: null,
-      amount: license.amount,
-      planName: license.planName,
-      currency: license.currency,
-      error: "Renewal link is not yet assigned by the Central Hub administrator.",
+      paymentUrl: finalPaymentUrl,
+      amount: data.amount || license.amount,
+      planName: data.planName || license.planName,
+      currency: data.currency || license.currency,
     };
   } catch (err: any) {
+    const cleanHub = hubUrl.replace(/\/+$/, "");
+    const fallbackPaymentUrl =
+      process.env.SAAS_PAYMENT_URL ||
+      `${cleanHub}/billing?licenseKey=${encodeURIComponent(licenseKey)}`;
     return {
-      paymentUrl: null,
+      paymentUrl: fallbackPaymentUrl,
       amount: license.amount,
       planName: license.planName,
       currency: license.currency,
-      error: err?.message || "Failed to contact Central Hub for renewal link",
     };
   }
 }

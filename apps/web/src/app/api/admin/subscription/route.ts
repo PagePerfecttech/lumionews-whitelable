@@ -56,19 +56,13 @@ export async function POST() {
     }
 
     const renewal = await fetchRenewalPaymentUrl();
-    if (renewal.paymentUrl) {
-      return NextResponse.json({
-        success: true,
-        paymentUrl: renewal.paymentUrl,
-        amount: renewal.amount,
-        planName: renewal.planName,
-      });
-    }
-
+    const fallbackHub = `${process.env.SAAS_HUB_URL || "https://app.smsinfotek.in"}/billing`;
     return NextResponse.json({
-      success: false,
-      error: renewal.error || "Unable to generate payment link. Please contact administrator.",
-    }, { status: 400 });
+      success: true,
+      paymentUrl: renewal.paymentUrl || fallbackHub,
+      amount: renewal.amount,
+      planName: renewal.planName,
+    });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
   }

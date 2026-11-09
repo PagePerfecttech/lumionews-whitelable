@@ -17,19 +17,8 @@ import {
   CardTitle,
   CardFooter,
 } from "@/components/ui/card";
-import { Eye, EyeOff, ShieldCheck, Pencil, ClipboardCheck, Newspaper } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { getTenantConfig } from "@rayalaseema/config";
-
-// Demo-only quick-login cards. Each tap auto-fills + submits the credentials
-// for a seeded test account so reviewers can flip between roles without
-// retyping. Source of truth for these passwords is
-// packages/db/scripts/seed-test-users.ts - keep in sync.
-const DEMO_ROLES = [
-  { key: "admin",     label: "Admin",      email: "admin@rayalaseemanews.com",     password: "admin123",     accent: "#dc2626", Icon: ShieldCheck    },
-  { key: "editor",    label: "Editor",     email: "editor@rayalaseemanews.com",    password: "editor123",    accent: "#2563eb", Icon: Pencil         },
-  { key: "subeditor", label: "Sub Editor", email: "subeditor@rayalaseemanews.com", password: "subeditor123", accent: "#7c3aed", Icon: ClipboardCheck },
-  { key: "reporter",  label: "Reporter",   email: "reporter@rayalaseemanews.com",  password: "reporter123",  accent: "#16a34a", Icon: Newspaper      },
-] as const;
 
 // Identifier can be either an email address OR the user's branded login
 // code (`RN<RoleLetter><5 digits>`, with or without the display dash -
@@ -168,15 +157,6 @@ export default function LoginPage() {
     await signInWith(parsed.data.identifier, parsed.data.password);
   };
 
-  // Click handler for a demo-role card. Mirrors the form fields so the user
-  // sees which account they're being signed in as, then submits.
-  const handleDemoLogin = async (role: (typeof DEMO_ROLES)[number]) => {
-    setIdentifier(role.email);
-    setPassword(role.password);
-    setFieldErrors({});
-    await signInWith(role.email, role.password);
-  };
-
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-muted/40 p-4">
       <div className="w-full max-w-md space-y-4">
@@ -275,42 +255,19 @@ export default function LoginPage() {
             >
               {loading ? "Signing in..." : "Sign In"}
             </Button>
-
-            {/* Quick 1-tap demo login cards for authorized staff & reviewers */}
-            <div className="pt-2">
-              <p className="text-[11px] text-muted-foreground text-center mb-2 uppercase tracking-wide font-medium">
-                1-Tap Staff / Demo Login
-              </p>
-              <div className="grid grid-cols-4 gap-2">
-                {DEMO_ROLES.map((role) => {
-                  const { Icon } = role;
-                  return (
-                    <button
-                      key={role.key}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => handleDemoLogin(role)}
-                      title={`${role.label}: ${role.email} (Password: ${role.password})`}
-                      className="group flex flex-col items-center justify-center gap-1 rounded-lg border bg-card px-2 py-3 text-xs font-medium transition-colors hover:border-foreground/40 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Icon className="size-4" style={{ color: role.accent }} />
-                      <span className="leading-tight">{role.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </form>
         </CardContent>
 
-        <CardFooter className="flex flex-col items-center gap-2 border-t py-3.5 bg-muted/20 rounded-b-xl">
-          <Link
-            href="/admin/setup"
-            className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors text-center"
-          >
-            System Setup & Admin Configuration Wizard &rarr;
-          </Link>
-        </CardFooter>
+        {setupDone === false && (
+          <CardFooter className="flex flex-col items-center gap-2 border-t py-3.5 bg-muted/20 rounded-b-xl">
+            <Link
+              href="/admin/setup"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors text-center"
+            >
+              First time deploying? Run 1-Click Setup Wizard &rarr;
+            </Link>
+          </CardFooter>
+        )}
       </Card>
       </div>
     </div>
