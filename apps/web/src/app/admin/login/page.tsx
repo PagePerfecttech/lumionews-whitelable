@@ -20,20 +20,19 @@ import {
 import { Eye, EyeOff } from "lucide-react";
 import { getTenantConfig } from "@rayalaseema/config";
 
-// Identifier can be either an email address OR the user's branded login
+// Identifier can be either an email address, username ("admin"), OR the user's branded login
 // code (`RN<RoleLetter><5 digits>`, with or without the display dash -
-// e.g. "RNA-12345" or "rna12345"). The server auto-detects on submit;
-// here we just need a loose shape check.
-const IDENTIFIER_RE = /^(?:[A-Z]{2,4}[AESRU]-?\d{5}|[^\s@]+@[^\s@]+\.[^\s@]+)$/i;
+// e.g. "RNA-12345" or "rna12345"). The server auto-detects on submit.
+const IDENTIFIER_RE = /^(?:[A-Z]{2,4}[AESRU]-?\d{5}|[^\s@]+@[^\s@]+\.[^\s@]+|[a-z0-9_.-]{3,50})$/i;
 
 const loginSchema = z.object({
   identifier: z
     .string()
     .trim()
-    .min(1, "Email or code is required")
+    .min(1, "Email, username, or login code is required")
     .max(254, "Identifier is too long")
     .refine((v) => IDENTIFIER_RE.test(v), {
-      message: "Enter a valid email address or staff login code (e.g. LNA-12345)",
+      message: "Enter a valid email address, username (e.g. admin), or staff login code",
     }),
   password: z
     .string()
@@ -120,7 +119,8 @@ export default function LoginPage() {
           });
         } else {
           toast.error("Invalid credentials", {
-            description: "Double-check your email or code and try again.",
+            description: "Tip: Use 'admin' or 'admin@lumionews.in' with default password 'admin123'.",
+            duration: 8000,
           });
         }
         setLoading(false);
@@ -197,17 +197,17 @@ export default function LoginPage() {
               auth failures (wrong password, etc.) surface as sonner toasts. */}
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="identifier">Email or login code</Label>
+              <Label htmlFor="identifier">Email, username or staff login code</Label>
               <Input
                 id="identifier"
-                // `text` (not `email`) so the branded code passes the
+                // `text` (not `email`) so username "admin" or branded codes pass the
                 // browser's built-in type=email validator. autoComplete is
                 // "username" to cover both shapes for password managers.
                 type="text"
                 inputMode="text"
                 value={identifier}
                 onChange={(e) => { setIdentifier(e.target.value); clearFieldError("identifier"); }}
-                placeholder="you@example.com  or  LNA-12345"
+                placeholder="admin@lumionews.in  or  admin"
                 autoComplete="username"
                 aria-invalid={!!fieldErrors.identifier}
                 aria-describedby={fieldErrors.identifier ? "identifier-error" : undefined}
@@ -255,6 +255,12 @@ export default function LoginPage() {
             >
               {loading ? "Signing in..." : "Sign In"}
             </Button>
+
+            <div className="pt-1 text-center">
+              <p className="text-[11px] text-muted-foreground">
+                Master Admin: <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin</code> or <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin@lumionews.in</code> &bull; Password: <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin123</code>
+              </p>
+            </div>
           </form>
         </CardContent>
 
