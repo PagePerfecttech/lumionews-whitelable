@@ -9,14 +9,30 @@
 // works out of the box.
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
+import crypto from "crypto";
+
+function timingSafeMatch(a?: string | null, b?: string | null): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 export async function POST(req: NextRequest) {
   const secret = process.env.MENU_REVALIDATE_SECRET;
-  if (secret) {
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        { error: "MENU_REVALIDATE_SECRET is not configured on the server." },
+        { status: 503 }
+      );
+    }
+  } else {
     const provided =
       req.headers.get("x-revalidate-secret") ||
       new URL(req.url).searchParams.get("secret");
-    if (provided !== secret) {
+    if (!timingSafeMatch(provided, secret)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   }

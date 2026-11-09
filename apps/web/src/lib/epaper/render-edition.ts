@@ -143,12 +143,12 @@ async function renderEditionAttempt(
             img.complete && img.naturalHeight !== 0
               ? Promise.resolve()
               : Promise.race([
-                  new Promise<void>((resolve) => {
-                    img.addEventListener("load", () => resolve(), { once: true });
-                    img.addEventListener("error", () => resolve(), { once: true });
-                  }),
-                  new Promise<void>((resolve) => setTimeout(resolve, 8000)),
-                ])
+                new Promise<void>((resolve) => {
+                  img.addEventListener("load", () => resolve(), { once: true });
+                  img.addEventListener("error", () => resolve(), { once: true });
+                }),
+                new Promise<void>((resolve) => setTimeout(resolve, 8000)),
+              ])
           )
         );
         if ((document as any).fonts?.ready) {
@@ -220,7 +220,7 @@ async function renderEditionAttempt(
 
       pdfByIndex[index] = pdfBytes;
     } finally {
-      await page.close().catch(() => {});
+      await page.close().catch(() => { });
     }
   };
 
@@ -379,7 +379,7 @@ async function renderEditionFallbackSharp(
   for (const p of edition.pages) {
     let rawLayout = p.layout;
     if (typeof rawLayout === "string") {
-      try { rawLayout = JSON.parse(rawLayout); } catch {}
+      try { rawLayout = JSON.parse(rawLayout); } catch { }
     }
     const blocks = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
     for (const b of blocks) {
@@ -405,7 +405,7 @@ async function renderEditionFallbackSharp(
   for (const ep of edition.pages) {
     let rawLayout = ep.layout;
     if (typeof rawLayout === "string") {
-      try { rawLayout = JSON.parse(rawLayout); } catch {}
+      try { rawLayout = JSON.parse(rawLayout); } catch { }
     }
     const blocks = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
     const isFront = ep.pageNumber === 1 || ep.templateSlug === "front";

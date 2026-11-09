@@ -102,7 +102,7 @@ function normalizeDate(raw?: string | number): string {
   try {
     const d = new Date(raw);
     if (!isNaN(d.getTime())) return d.toISOString();
-  } catch {}
+  } catch { }
   return new Date().toISOString();
 }
 
@@ -429,7 +429,7 @@ export async function extractArticleFromWeb(url: string): Promise<{ text: string
         };
       }
     }
-  } catch {}
+  } catch { }
   return null;
 }
 

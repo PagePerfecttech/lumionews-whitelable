@@ -205,9 +205,9 @@ export function valueToStorage(def: ProfileFieldDef, value: unknown): string | n
 
 /** Returns the kycStatus to set on the journalist when a request is submitted. */
 export function newKycStatusOnRequest(def: ProfileFieldDef, currentStatus: KycStatus): KycStatus | null {
-  // Submitting a KYC-critical change pauses earnings by flipping VERIFIED → SUBMITTED.
+  // Submitting a KYC-critical or Bank-critical change pauses earnings and payouts by flipping VERIFIED → SUBMITTED.
   // For other current statuses (PENDING / REJECTED / already SUBMITTED), leave as-is.
-  if (def.critical === "kyc" && currentStatus === KycStatus.VERIFIED) {
+  if ((def.critical === "kyc" || def.critical === "bank") && currentStatus === KycStatus.VERIFIED) {
     return KycStatus.SUBMITTED;
   }
   return null;

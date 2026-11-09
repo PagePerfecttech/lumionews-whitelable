@@ -21,21 +21,33 @@ const DISTRICT_EDITIONS = [
   { key: "annamayya", nameTe: "అన్నమయ్య", templateSlug: "district-annamayya" },
 ];
 
+import crypto from "crypto";
+
+function timingSafeMatch(a?: string | null, b?: string | null): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 /**
  * Validates request authorization:
- * Accepts Vercel Cron header, Bearer CRON_SECRET, query param ?secret=...,
- * or an authenticated admin/editor session.
+ * Accepts Vercel Cron header (only when running on Vercel), Bearer CRON_SECRET,
+ * query param ?secret=..., or an authenticated admin/editor session.
  */
 async function authorizeCron(req: NextRequest): Promise<boolean> {
   const secret = process.env.CRON_SECRET;
-  const isVercelCron = req.headers.get("x-vercel-cron") === "1";
+  // Only honor x-vercel-cron header when running on Vercel platform to prevent header spoofing on VPS/Docker
+  const isVercelRuntime = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+  const isVercelCron = isVercelRuntime && req.headers.get("x-vercel-cron") === "1";
   if (isVercelCron) return true;
 
   const authHeader = req.headers.get("authorization") || "";
-  if (secret && authHeader === `Bearer ${secret}`) return true;
+  if (secret && timingSafeMatch(authHeader, `Bearer ${secret}`)) return true;
 
   const spSecret = new URL(req.url).searchParams.get("secret");
-  if (secret && spSecret === secret) return true;
+  if (secret && timingSafeMatch(spSecret, secret)) return true;
 
   // Also allow logged-in Admin / Editor
   try {
@@ -134,15 +146,16 @@ async function handleGenerate(req: NextRequest) {
 
   const results: Record<string, unknown> = {};
 
-  // 2. Generate Main Newspaper Edition
+  // 2. Generate Main Newspaper Edition (Filter out district-specific templates so Main is a statewide broadsheet)
   if (!singleEditionParam || singleEditionParam === "main") {
     try {
+      const mainTemplates = allTemplates.filter((t) => !t.slug.startsWith("district-"));
       const mainResult = await generateSingleEdition({
         date: coverDate,
         dateStr: coverDateStr,
         editionKey: "main",
         title: `${coverDateStr} ప్రధాన ఎడిషన్`,
-        templates: allTemplates,
+        templates: mainTemplates.length > 0 ? mainTemplates : allTemplates,
         contentWindow,
         referenceTime,
       });
@@ -339,3 +352,4 @@ async function generateSingleEdition({
     status: "ready",
   };
 }
+

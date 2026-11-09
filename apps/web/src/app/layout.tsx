@@ -206,30 +206,30 @@ export default async function RootLayout({
       publicationNameTe: tenant.organization.publisherNameLocal,
       logoUrl: tenant.assets.logoLightUrl
         ? (tenant.assets.logoLightUrl.startsWith("http")
-            ? tenant.assets.logoLightUrl
-            : `${siteUrl}${tenant.assets.logoLightUrl}`)
+          ? tenant.assets.logoLightUrl
+          : `${siteUrl}${tenant.assets.logoLightUrl}`)
         : `${siteUrl}/logo.png`,
     },
     disambiguatingDescription: tenant.organization.disambiguatingDescription,
     sameAs,
     contactPoint: (config.contact_email || config.contact_phone || tenant.organization.contactEmail || tenant.organization.contactPhone)
       ? {
-          email: config.contact_email || tenant.organization.contactEmail,
-          phone: config.contact_phone || tenant.organization.contactPhone,
-          contactType: "editorial",
-        }
+        email: config.contact_email || tenant.organization.contactEmail,
+        phone: config.contact_phone || tenant.organization.contactPhone,
+        contactType: "editorial",
+      }
       : undefined,
     address: config.contact_address
       ? {
-          streetAddress: config.contact_address,
-          // Rich Results test flagged these as missing (2026-08-25). Values
-          // are constants for the registered office - the DB field holds the
-          // full one-line address for the footer.
-          locality: "Proddatur",
-          postalCode: "516360",
-          country: "IN",
-          region: "Andhra Pradesh",
-        }
+        streetAddress: config.contact_address,
+        // Rich Results test flagged these as missing (2026-08-25). Values
+        // are constants for the registered office - the DB field holds the
+        // full one-line address for the footer.
+        locality: "Proddatur",
+        postalCode: "516360",
+        country: "IN",
+        region: "Andhra Pradesh",
+      }
       : undefined,
     foundingDate: config.founding_date || undefined,
     policies: {
