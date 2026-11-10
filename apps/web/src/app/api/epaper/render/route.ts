@@ -86,7 +86,14 @@ export async function POST(req: NextRequest) {
     await prisma.epaperPage.deleteMany({ where: { editionId: edition.id } });
 
     const dateLabel = teluguDate(editionDate);
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({
+      args: [
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+      ],
+    });
     const page = await browser.newPage({ viewport: { width: 1200, height: 2000 }, deviceScaleFactor: 2 });
     const pdf = await PDFDocument.create();
     const pageRows: { pageNumber: number; label: string; imageUrl: string; hotspots: unknown }[] = [];

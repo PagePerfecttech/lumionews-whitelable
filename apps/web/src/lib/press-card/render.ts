@@ -120,7 +120,14 @@ async function renderPressCardPdfInner(card: CardData): Promise<Buffer> {
     fetchSignatureDataUri(),
   ]);
   const assets = { lockupDataUri: lockup, mainLogoDataUri: main, qrDataUri: qr, signatureDataUri: signature };
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+    ],
+  });
   try {
     const out = await PDFDocument.create();
     for (const side of ["front", "back"] as const) {

@@ -113,7 +113,15 @@ async function renderEditionAttempt(
   tStart: number,
   attempt: number,
 ): Promise<RenderEditionResult> {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+      "--font-render-hinting=none",
+    ],
+  });
   const masterPdf = await PDFDocument.create();
 
   // Render pages CONCURRENTLY (small pool) instead of one-by-one. Each page
