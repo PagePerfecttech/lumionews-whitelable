@@ -38,3 +38,4 @@ cmds = [
 
 [start]
 cmd = "bun run start"
+
