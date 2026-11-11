@@ -32,7 +32,7 @@ const securityHeaders = [
 ];
 
 const nextConfig = {
-  serverExternalPackages: ["sharp"],
+  serverExternalPackages: ["sharp", "playwright", "playwright-core"],
   transpilePackages: ["@rayalaseema/ui", "@rayalaseema/db", "@rayalaseema/seo-schema", "@rayalaseema/nlp", "@rayalaseema/config"],
   // inlineCss is ON, and it only works because the CSS is route-split.
   //
