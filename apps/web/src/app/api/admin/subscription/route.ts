@@ -5,6 +5,7 @@ import {
   fetchRenewalPaymentUrl,
   SAAS_CATALOG_PLANS,
   syncLicenseWithHub,
+  sanitizePaymentUrl,
 } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
@@ -56,19 +57,32 @@ export async function POST() {
     }
 
     const renewal = await fetchRenewalPaymentUrl();
-    if (renewal.paymentUrl) {
-      return NextResponse.json({
-        success: true,
-        paymentUrl: renewal.paymentUrl,
-        amount: renewal.amount,
-        planName: renewal.planName,
-      });
-    }
+    const rawHub = process.env.SAAS_HUB_URL || "https://app.smsinfotek.in";
+    const cleanHub = rawHub.replace("saasnews.vercel.app", "app.smsinfotek.in").replace(/\/+$/, "");
+
+    const hostDomain = (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.NEXTAUTH_URL ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+      process.env.VERCEL_URL ||
+      ""
+    )
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/.*$/, "")
+      .trim();
+
+    const fallbackHub = hostDomain
+      ? `${cleanHub}/billing?d=${encodeURIComponent(hostDomain)}`
+      : `${cleanHub}/billing`;
+
+    const cleanPaymentUrl = sanitizePaymentUrl(renewal.paymentUrl || fallbackHub);
 
     return NextResponse.json({
-      success: false,
-      error: renewal.error || "Unable to generate payment link. Please contact administrator.",
-    }, { status: 400 });
+      success: true,
+      paymentUrl: cleanPaymentUrl,
+      amount: renewal.amount,
+      planName: renewal.planName,
+    });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
   }

@@ -11,7 +11,6 @@ import { DeferredAnalytics } from "@/components/deferred-analytics";
 import "./globals.css";
 import { Geist, Noto_Sans_Telugu, Anek_Telugu } from "next/font/google";
 import { cn } from "@/lib/utils";
-import { ThemeProvider } from "@/components/theme-provider";
 import { LiveTVPlayer } from "@/components/live-tv-player";
 
 // Spec #4 E5 (#224) - fonts via next/font/google. Self-hosts the woff2
@@ -206,30 +205,30 @@ export default async function RootLayout({
       publicationNameTe: tenant.organization.publisherNameLocal,
       logoUrl: tenant.assets.logoLightUrl
         ? (tenant.assets.logoLightUrl.startsWith("http")
-            ? tenant.assets.logoLightUrl
-            : `${siteUrl}${tenant.assets.logoLightUrl}`)
+          ? tenant.assets.logoLightUrl
+          : `${siteUrl}${tenant.assets.logoLightUrl}`)
         : `${siteUrl}/logo.png`,
     },
     disambiguatingDescription: tenant.organization.disambiguatingDescription,
     sameAs,
     contactPoint: (config.contact_email || config.contact_phone || tenant.organization.contactEmail || tenant.organization.contactPhone)
       ? {
-          email: config.contact_email || tenant.organization.contactEmail,
-          phone: config.contact_phone || tenant.organization.contactPhone,
-          contactType: "editorial",
-        }
+        email: config.contact_email || tenant.organization.contactEmail,
+        phone: config.contact_phone || tenant.organization.contactPhone,
+        contactType: "editorial",
+      }
       : undefined,
     address: config.contact_address
       ? {
-          streetAddress: config.contact_address,
-          // Rich Results test flagged these as missing (2026-08-25). Values
-          // are constants for the registered office - the DB field holds the
-          // full one-line address for the footer.
-          locality: "Proddatur",
-          postalCode: "516360",
-          country: "IN",
-          region: "Andhra Pradesh",
-        }
+        streetAddress: config.contact_address,
+        // Rich Results test flagged these as missing (2026-08-25). Values
+        // are constants for the registered office - the DB field holds the
+        // full one-line address for the footer.
+        locality: "Proddatur",
+        postalCode: "516360",
+        country: "IN",
+        region: "Andhra Pradesh",
+      }
       : undefined,
     foundingDate: config.founding_date || undefined,
     policies: {
@@ -293,14 +292,13 @@ export default async function RootLayout({
                 --nav-tab-bg: ${brandDark} !important;
                 --tab-bg: ${brandDark} !important;
               }
-              .dark {
-                --brand: ${brandColor} !important;
-                --color-brand: ${brandColor} !important;
-                --primary: ${brandColor} !important;
-                --color-primary: ${brandColor} !important;
-                --ring: ${brandColor} !important;
-              }
             `,
+          }}
+        />
+        {/* Force Light Mode - clear any previously persisted dark class */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{document.documentElement.classList.remove('dark');localStorage.removeItem('theme');}catch(e){}`,
           }}
         />
         {/* No preconnects, deliberately. The ones that used to sit here
@@ -321,6 +319,11 @@ export default async function RootLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: stringifyJsonLd(orgLd) }}
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__SITE_LOGO__ = ${JSON.stringify((config as any)?.logo_url || (config as any)?.footer_logo_url || "/placeholder-news.svg")};`,
+          }}
         />
       </head>
       <body className="font-telugu antialiased" data-template={(config as any).theme_template || (config as any).homepage_layout || "broadsheet"} suppressHydrationWarning>
@@ -376,34 +379,26 @@ export default async function RootLayout({
             </Script>
           </>
         )}
+        {children}
+        {!isBackstageRoute && (
+          <>
+            {(config as any).live_tv_enabled !== "false" && (
+              <LiveTVPlayer
+                initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
+                channelTitle={(config as any).live_tv_title || `${config.site_title || tenant.name || "News"} Live TV`}
+              />
+            )}
+            {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,
+                push-notifications, SW register). DeferredFooterClients
+                holds them until requestIdleCallback fires so their script
+                evaluation stays off the LCP critical path. */}
+            <DeferredFooterClients />
+            {/* Sticky bottom anchor ad - md:hidden inside the component so it
+                only shows on phones. Highest-revenue mobile slot per IAB data. */}
+            <MobileAnchorSlot config={config as Record<string, string>} />
+          </>
+        )}
 
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.__SITE_LOGO__ = ${JSON.stringify((config as any)?.logo_url || (config as any)?.footer_logo_url || "/placeholder-news.svg")};`,
-          }}
-        />
-
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          {children}
-          {!isBackstageRoute && (
-            <>
-              {(config as any).live_tv_enabled !== "false" && (
-                <LiveTVPlayer
-                  initialVideoId={(config as any).live_tv_youtube_id || "5qap5aO4i9A"}
-                  channelTitle={(config as any).live_tv_title || `${config.site_title || tenant.name || "News"} Live TV`}
-                />
-              )}
-              {/* Idle-mounted floats (WhatsApp icon, web-vitals reporter,
-                  push-notifications, SW register). DeferredFooterClients
-                  holds them until requestIdleCallback fires so their script
-                  evaluation stays off the LCP critical path. */}
-              <DeferredFooterClients />
-              {/* Sticky bottom anchor ad - md:hidden inside the component so it
-                  only shows on phones. Highest-revenue mobile slot per IAB data. */}
-              <MobileAnchorSlot config={config as Record<string, string>} />
-            </>
-          )}
-        </ThemeProvider>
       </body>
     </html>
   );

@@ -260,6 +260,7 @@ export async function seedInitialMetadata(explicitDbUrl?: string) {
       { name: "రాష్ట్రీయం", nameEn: "Andhra Pradesh", slug: "andhra-pradesh", color: "#8B5CF6" },
       { name: "తెలంగాణ", nameEn: "Telangana", slug: "telangana", color: "#DC2626" },
       { name: "జాతీయం", nameEn: "National", slug: "national", color: "#6366F1" },
+      { name: "అంతర్జాతీయం", nameEn: "International", slug: "international", color: "#0EA5E9" },
     ];
 
     for (const cat of defaultCategories) {

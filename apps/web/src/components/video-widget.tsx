@@ -19,7 +19,7 @@ export function VideoWidget({ videos }: { videos: VideoItem[] }) {
       {/* Header tab */}
       <div style={{ padding: "8px 8px 0" }}>
         <span className="section-tab">
-          <svg width="14" height="14" fill="#fff" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg width="14" height="14" fill="#fff" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
           <span className="section-label">{brandShort ? `${brandShort} వీడియోలు` : "తాజా వీడియోలు"}</span>
         </span>
       </div>
@@ -42,7 +42,7 @@ export function VideoWidget({ videos }: { videos: VideoItem[] }) {
             boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
           }}>
             <svg width="18" height="18" fill="#fff" viewBox="0 0 24 24" style={{ marginLeft: 2 }}>
-              <path d="M8 5v14l11-7z"/>
+              <path d="M8 5v14l11-7z" />
             </svg>
           </div>
 

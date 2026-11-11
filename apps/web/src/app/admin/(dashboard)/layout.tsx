@@ -48,14 +48,18 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Central SaaS Fleet Licensing & Remote Kill-Switch Guard
   const license = await getLicenseStatus();
   if (license.status === "UNLICENSED") {
-    redirect("/unlicensed");
+    if (!pathname.startsWith("/admin/subscription")) {
+      redirect("/admin/subscription?unlicensed=true");
+    }
   }
   if (
     license.status === "SUSPENDED" ||
     license.status === "EXPIRED" ||
     license.status === "CANCELLED"
   ) {
-    redirect("/admin/suspended");
+    if (!pathname.startsWith("/admin/subscription")) {
+      redirect("/admin/subscription?locked=subscription");
+    }
   }
 
   const initialRole = ((session.user as any)?.role as Role | undefined) ?? (sessionState.role as Role | undefined);

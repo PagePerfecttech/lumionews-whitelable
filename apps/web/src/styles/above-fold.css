@@ -7,7 +7,7 @@
  * referenced as string literals in the markup.
  */
         .af {
-          background: #fff;
+          background: var(--paper, #fff);
           border: 1px solid var(--paper-edge, rgba(0,0,0,0.06));
           border-radius: 8px;
           padding: 16px 18px;
@@ -407,7 +407,7 @@
 
         /* RAIL - latest news card (boxed block, matches site card chrome) */
         .af-latest {
-          background: #fff;
+          background: var(--paper, #fff);
           border: 1px solid var(--paper-edge, rgba(0,0,0,0.1));
           border-radius: 8px;
           padding: 4px 14px 8px;
@@ -443,7 +443,7 @@
            top margin from globals.css so the stack spaces evenly. */
         .af-mostread {
           margin-top: 16px;
-          background: #fff;
+          background: var(--paper, #fff);
           border: 1px solid var(--paper-edge, rgba(0,0,0,0.1));
           border-radius: 8px;
           padding: 4px 14px 8px;

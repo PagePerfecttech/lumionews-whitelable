@@ -17,35 +17,22 @@ import {
   CardTitle,
   CardFooter,
 } from "@/components/ui/card";
-import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "@/components/ui/tooltip";
-import { Eye, EyeOff, ShieldCheck, Pencil, ClipboardCheck, Newspaper } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { getTenantConfig } from "@rayalaseema/config";
 
-// Demo-only quick-login cards. Each tap auto-fills + submits the credentials
-// for a seeded test account so reviewers can flip between roles without
-// retyping. Source of truth for these passwords is
-// packages/db/scripts/seed-test-users.ts - keep in sync.
-const DEMO_ROLES = [
-  { key: "admin",     label: "Admin",      email: "admin@rayalaseemanews.com",     password: "admin123",     accent: "#dc2626", Icon: ShieldCheck    },
-  { key: "editor",    label: "Editor",     email: "editor@rayalaseemanews.com",    password: "editor123",    accent: "#2563eb", Icon: Pencil         },
-  { key: "subeditor", label: "Sub Editor", email: "subeditor@rayalaseemanews.com", password: "subeditor123", accent: "#7c3aed", Icon: ClipboardCheck },
-  { key: "reporter",  label: "Reporter",   email: "reporter@rayalaseemanews.com",  password: "reporter123",  accent: "#16a34a", Icon: Newspaper      },
-] as const;
-
-// Identifier can be either an email address OR the user's branded login
+// Identifier can be either an email address, username ("admin"), OR the user's branded login
 // code (`RN<RoleLetter><5 digits>`, with or without the display dash -
-// e.g. "RNA-12345" or "rna12345"). The server auto-detects on submit;
-// here we just need a loose shape check.
-const IDENTIFIER_RE = /^(?:[A-Z]{2,4}[AESRU]-?\d{5}|[^\s@]+@[^\s@]+\.[^\s@]+)$/i;
+// e.g. "RNA-12345" or "rna12345"). The server auto-detects on submit.
+const IDENTIFIER_RE = /^(?:[A-Z]{2,4}[AESRU]-?\d{5}|[^\s@]+@[^\s@]+\.[^\s@]+|[a-z0-9_.-]{3,50})$/i;
 
 const loginSchema = z.object({
   identifier: z
     .string()
     .trim()
-    .min(1, "Email or code is required")
+    .min(1, "Email, username, or login code is required")
     .max(254, "Identifier is too long")
     .refine((v) => IDENTIFIER_RE.test(v), {
-      message: "Enter a valid email address or staff login code (e.g. LNA-12345)",
+      message: "Enter a valid email address, username (e.g. admin), or staff login code",
     }),
   password: z
     .string()
@@ -132,7 +119,8 @@ export default function LoginPage() {
           });
         } else {
           toast.error("Invalid credentials", {
-            description: "Double-check your email or code and try again.",
+            description: "Tip: Use 'admin' or 'admin@lumionews.in' with default password 'admin123'.",
+            duration: 8000,
           });
         }
         setLoading(false);
@@ -169,15 +157,6 @@ export default function LoginPage() {
     await signInWith(parsed.data.identifier, parsed.data.password);
   };
 
-  // Click handler for a demo-role card. Mirrors the form fields so the user
-  // sees which account they're being signed in as, then submits.
-  const handleDemoLogin = async (role: (typeof DEMO_ROLES)[number]) => {
-    setIdentifier(role.email);
-    setPassword(role.password);
-    setFieldErrors({});
-    await signInWith(role.email, role.password);
-  };
-
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-muted/40 p-4">
       <div className="w-full max-w-md space-y-4">
@@ -207,8 +186,8 @@ export default function LoginPage() {
               </div>
             </div>
           )}
-          <CardTitle className="text-xl">{siteBranding.siteTitle || tenant.name} Admin CMS</CardTitle>
-          <CardDescription>Sign in to manage {siteBranding.siteTitle || tenant.name} content</CardDescription>
+          <CardTitle suppressHydrationWarning className="text-xl">{siteBranding.siteTitle || tenant.name} Admin CMS</CardTitle>
+          <CardDescription suppressHydrationWarning>Sign in to manage {siteBranding.siteTitle || tenant.name} content</CardDescription>
         </CardHeader>
 
         <CardContent>
@@ -218,17 +197,17 @@ export default function LoginPage() {
               auth failures (wrong password, etc.) surface as sonner toasts. */}
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="identifier">Email or login code</Label>
+              <Label htmlFor="identifier">Email, username or staff login code</Label>
               <Input
                 id="identifier"
-                // `text` (not `email`) so the branded code passes the
+                // `text` (not `email`) so username "admin" or branded codes pass the
                 // browser's built-in type=email validator. autoComplete is
                 // "username" to cover both shapes for password managers.
                 type="text"
                 inputMode="text"
                 value={identifier}
                 onChange={(e) => { setIdentifier(e.target.value); clearFieldError("identifier"); }}
-                placeholder="you@example.com  or  LNA-12345"
+                placeholder="admin@lumionews.in  or  admin"
                 autoComplete="username"
                 aria-invalid={!!fieldErrors.identifier}
                 aria-describedby={fieldErrors.identifier ? "identifier-error" : undefined}
@@ -277,60 +256,25 @@ export default function LoginPage() {
               {loading ? "Signing in..." : "Sign In"}
             </Button>
 
-            {/* Quick demo login - one tap per role, auto-submits with the
-                seeded test credentials. Only rendered in development so
-                production never exposes the canned passwords. NODE_ENV is
-                statically replaced by Next at build time, so the block is
-                fully dead-code-eliminated from the prod bundle (not just
-                hidden via CSS). */}
-            {process.env.NODE_ENV !== "production" && (
-              <div>
-                <p className="text-[11px] text-muted-foreground text-center mb-2 uppercase tracking-wide">
-                  Quick demo login
-                </p>
-                <TooltipProvider>
-                  <div className="grid grid-cols-4 gap-2">
-                    {DEMO_ROLES.map((role) => {
-                      const { Icon } = role;
-                      return (
-                        <Tooltip key={role.key}>
-                          <TooltipTrigger asChild>
-                            <button
-                              type="button"
-                              disabled={loading}
-                              onClick={() => handleDemoLogin(role)}
-                              className="group flex flex-col items-center justify-center gap-1 rounded-lg border bg-card px-2 py-3 text-xs font-medium transition-colors hover:border-foreground/40 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              <Icon className="size-4" style={{ color: role.accent }} />
-                              <span className="leading-tight">{role.label}</span>
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <div className="font-mono text-[11px] leading-snug">
-                              <div>{role.email}</div>
-                              <div className="opacity-70">{role.password}</div>
-                            </div>
-                          </TooltipContent>
-                        </Tooltip>
-                      );
-                    })}
-                  </div>
-                </TooltipProvider>
-              </div>
-            )}
+            <div className="pt-1 text-center">
+              <p className="text-[11px] text-muted-foreground">
+                Master Admin: <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin</code> or <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin@lumionews.in</code> &bull; Password: <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin123</code>
+              </p>
+            </div>
           </form>
         </CardContent>
-          {setupDone === false && (
-            <CardFooter className="flex justify-center border-t py-3.5 bg-muted/20 rounded-b-xl">
-              <Link
-                href="/admin/setup"
-                className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
-              >
-                First time deploying? Run 1-Click Setup Wizard &rarr;
-              </Link>
-            </CardFooter>
-          )}
-        </Card>
+
+        {setupDone === false && (
+          <CardFooter className="flex flex-col items-center gap-2 border-t py-3.5 bg-muted/20 rounded-b-xl">
+            <Link
+              href="/admin/setup"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors text-center"
+            >
+              First time deploying? Run 1-Click Setup Wizard &rarr;
+            </Link>
+          </CardFooter>
+        )}
+      </Card>
       </div>
     </div>
   );

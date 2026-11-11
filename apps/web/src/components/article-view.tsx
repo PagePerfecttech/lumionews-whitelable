@@ -185,7 +185,7 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
   });
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 transition-colors">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(newsArticleLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(breadcrumbLd) }} />
       {/* Eenadu pattern (owner-directed): district-tagged articles live inside
@@ -212,22 +212,22 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
           <div style={{ flex: 1, minWidth: 0 }}>
           {/* Breadcrumb aligned with the article card's left edge (Eenadu
               alignment - it starts at the article column, not the page edge). */}
-          <nav style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#5f6672", marginBottom: 10, flexWrap: "wrap" }}>
-            <Link href="/" style={{ color: "#5f6672", textDecoration: "none", fontWeight: 700 }}>తెలుగు వార్తలు</Link>
+          <nav className="text-gray-500 dark:text-gray-400" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 10, flexWrap: "wrap" }}>
+            <Link href="/" className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>తెలుగు వార్తలు</Link>
             <span>/</span>
             {districtName && article.constituency?.district?.slug ? (
-              <Link href={`/${article.constituency.district.slug}`} style={{ color: "#5f6672", textDecoration: "none", fontWeight: 700 }}>
+              <Link href={`/${article.constituency.district.slug}`} className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>
                 {districtName} వార్తలు
               </Link>
             ) : (
-              <Link href={categoryHref(article.category.slug)} style={{ color: "#5f6672", textDecoration: "none", fontWeight: 700 }}>{article.category.name}</Link>
+              <Link href={categoryHref(article.category.slug)} className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>{article.category.name}</Link>
             )}
             <span>/</span>
-            <span style={{ color: "#555" }}>{article.title.substring(0, 44)}…</span>
+            <span className="text-gray-500 dark:text-gray-400">{article.title.substring(0, 44)}…</span>
           </nav>
           <article
             style={{
-              background: "#fff", border: "1px solid #e2e2e2", borderRadius: 6,
+              background: "var(--paper, #fff)", border: "1px solid var(--paper-edge, #e2e2e2)", borderRadius: 6,
               padding: "18px 20px 22px",
             }}
           >
@@ -242,9 +242,9 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
             </h1>
 
             {/* Byline strip - desk name + (published / updated) timestamps. */}
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12, paddingBottom: 12, borderBottom: "1px solid #eee" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12, paddingBottom: 12, borderBottom: "1px solid var(--paper-edge, #eee)" }}>
               <div>
-                <div style={{ fontFamily: "var(--font-telugu-heading), serif", fontSize: 15, fontWeight: 800, color: "#1a1a1a" }}>
+                <div style={{ fontFamily: "var(--font-telugu-heading), serif", fontSize: 15, fontWeight: 800, color: "var(--n-900, #1a1a1a)" }}>
                   {article.desk?.name ?? article.author.name}
                 </div>
                 <p style={{ fontSize: 12, color: "#5f6672", marginTop: 2 }}>
@@ -292,11 +292,11 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                     ? {
                         // Print-daily standfirst: centered bold lines, like the
                         // location line under Eenadu headlines.
-                        fontSize: 16.5, fontWeight: 800, color: "#1a1a1a", lineHeight: 1.7,
+                        fontSize: 16.5, fontWeight: 800, color: "var(--n-900, #1a1a1a)", lineHeight: 1.7,
                         marginTop: 14, textAlign: "center",
                       }
                     : {
-                        fontSize: 16.5, fontWeight: 700, color: "#1a1a1a", lineHeight: 1.65,
+                        fontSize: 16.5, fontWeight: 700, color: "var(--n-900, #1a1a1a)", lineHeight: 1.65,
                         marginTop: 14, paddingLeft: 10, borderLeft: "3px solid var(--color-brand)",
                       }
                 }
@@ -406,10 +406,10 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
             {/* Tags row always renders (Eenadu shows the label even when
                 empty) - and with the entity NER hook every published article
                 now gets machine tags, so empty is the exception. */}
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 24, paddingTop: 16, borderTop: "1px solid #eee" }}>
-              <span style={{ fontSize: 14, fontWeight: 800, color: "#111" }}>Tags :</span>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 24, paddingTop: 16, borderTop: "1px solid var(--paper-edge, #eee)" }}>
+              <span style={{ fontSize: 14, fontWeight: 800, color: "var(--n-900, #111)" }}>Tags :</span>
               {article.tags.map((t) => (
-                <Link key={t.tag.slug} href={`/tag/${t.tag.slug}`} style={{ padding: "4px 12px", background: "#f3f4f6", border: "1px solid #e5e5e5", borderRadius: 20, fontSize: 12, color: "#555", textDecoration: "none", fontWeight: 600 }}>
+                <Link key={t.tag.slug} href={`/tag/${t.tag.slug}`} style={{ padding: "4px 12px", background: "var(--n-100, #f3f4f6)", border: "1px solid var(--paper-edge, #e5e5e5)", borderRadius: 20, fontSize: 12, color: "var(--n-700, #555)", textDecoration: "none", fontWeight: 600 }}>
                   #{t.tag.name}
                 </Link>
               ))}
@@ -433,7 +433,7 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
             )}
             {!article.constituency?.district?.slug && related.length > 0 && (
               <div style={{ marginTop: 32 }}>
-                <h2 style={{ fontSize: 20, fontWeight: 800, color: "#000", marginBottom: 16, paddingBottom: 8, borderBottom: "2px solid var(--color-brand)" }}>
+                <h2 style={{ fontSize: 20, fontWeight: 800, color: "var(--n-900, #000)", marginBottom: 16, paddingBottom: 8, borderBottom: "2px solid var(--color-brand)" }}>
                   Related Articles
                 </h2>
                 <div className="related-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
@@ -460,8 +460,8 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                         />
                       )}
                       <div>
-                        <p style={{ fontSize: 14, fontWeight: 700, color: "#111", lineHeight: 1.5 }}>{r.title}</p>
-                        <p style={{ fontSize: 11, color: "#5f6672", marginTop: 4 }}>
+                        <p style={{ fontSize: 14, fontWeight: 700, color: "var(--n-900, #111)", lineHeight: 1.5 }}>{r.title}</p>
+                        <p style={{ fontSize: 11, color: "var(--n-600, #5f6672)", marginTop: 4 }}>
                           {r.publishedAt ? new Date(r.publishedAt).toLocaleDateString("te-IN") : ""}
                         </p>
                       </div>
@@ -492,12 +492,12 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                 below it, a pinned first card overlaps the widgets scrolling
                 past it (owner-reported breakage, 2026-08-10). Normal flow -
                 the whole rail scrolls as one column. */}
-            <div style={{ background: "#fff", borderRadius: 10, border: "1px solid #eee", padding: 16 }}>
+            <div style={{ background: "var(--paper, #fff)", borderRadius: 10, border: "1px solid var(--paper-edge, #eee)", padding: 16 }}>
               <h2 style={{ fontSize: 18, fontWeight: 800, color: "var(--color-brand)", marginBottom: 12, paddingBottom: 8, borderBottom: "2px solid var(--color-brand)" }}>
                 Trending
               </h2>
               {trending.map((t, i) => (
-                <Link key={t.id} href={articleHref(t)} style={{ display: "flex", gap: 8, padding: "8px 0", borderBottom: "1px solid #f5f5f5", textDecoration: "none" }}>
+                <Link key={t.id} href={articleHref(t)} style={{ display: "flex", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--paper-edge, #f5f5f5)", textDecoration: "none" }}>
                   {/* #7b8290, not the old #ddd (1.35:1 on white - the exact
                       nodes PSI named). 20px/900 counts as large text, so the
                       floor is 3:1; #7b8290 is ~3.9:1 and still clearly muted
@@ -506,8 +506,8 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <div>
-                    <p style={{ fontSize: 13, fontWeight: 700, color: "#111", lineHeight: 1.5 }}>{t.title}</p>
-                    <p style={{ fontSize: 11, color: "#5f6672", marginTop: 2 }}>{t.viewCount.toLocaleString()} views</p>
+                    <p style={{ fontSize: 13, fontWeight: 700, color: "var(--n-900, #111)", lineHeight: 1.5 }}>{t.title}</p>
+                    <p style={{ fontSize: 11, color: "var(--n-600, #5f6672)", marginTop: 2 }}>{t.viewCount.toLocaleString()} views</p>
                   </div>
                 </Link>
               ))}

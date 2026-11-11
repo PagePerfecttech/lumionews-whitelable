@@ -58,7 +58,7 @@ export default async function HomePage() {
   const activeLayout = ((config as any).homepage_layout || (config as any).theme_template || "broadsheet").toLowerCase().trim();
 
   return (
-    <div className="min-h-screen bg-gray-100">
+    <div className="min-h-screen bg-gray-100 dark:bg-slate-950 text-gray-900 dark:text-slate-100 transition-colors">
       <Header
         config={config}
         breakingNews={breakingNews}

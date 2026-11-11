@@ -55,6 +55,62 @@ export function hasConfiguredLicenseKey(): boolean {
   return Boolean(key && key.length > 5);
 }
 
+export function sanitizeHubUrl(rawUrl?: string): string {
+  const canonical = "https://app.smsinfotek.in";
+  if (!rawUrl || !rawUrl.trim()) return canonical;
+  let u = rawUrl.trim();
+  if (u.includes("saasnews.vercel.app")) {
+    u = u.replace("saasnews.vercel.app", "app.smsinfotek.in");
+  }
+  return u.replace(/\/+$/, "");
+}
+
+export function sanitizePaymentUrl(rawUrl?: string | null, _licenseKey?: string): string {
+  const hub = sanitizeHubUrl(process.env.SAAS_HUB_URL);
+  const domain = (
+    process.env.SITE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXTAUTH_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    ""
+  )
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/.*$/, "")
+    .trim();
+
+  const domainFallback = domain ? `${hub}/billing?d=${encodeURIComponent(domain)}` : `${hub}/billing`;
+
+  if (!rawUrl || !rawUrl.trim()) {
+    return domainFallback;
+  }
+
+  let u = rawUrl.trim();
+  if (u.includes("saasnews.vercel.app")) {
+    u = u.replace("saasnews.vercel.app", "app.smsinfotek.in");
+  }
+
+  // Remove raw licenseKey query param from URL to avoid leaking secret in browser address bars / history
+  try {
+    if (u.startsWith("http://") || u.startsWith("https://")) {
+      const parsed = new URL(u);
+      if (parsed.searchParams.has("licenseKey")) {
+        parsed.searchParams.delete("licenseKey");
+        if (domain && !parsed.searchParams.has("d") && !parsed.searchParams.has("session") && !parsed.searchParams.has("token")) {
+          parsed.searchParams.set("d", domain);
+        }
+        u = parsed.toString();
+      }
+    }
+  } catch {
+    // If not a full URL or parsing fails, do a regex scrub
+    u = u.replace(/([?&])licenseKey=[^&]*(&|$)/g, (_m, p1, p2) => (p2 === "&" ? p1 : ""));
+  }
+
+  return u;
+}
+
 /**
  * Returns the unconfigured / unlicensed status block.
  * When SAAS_LICENSE_KEY is missing, both frontend and backend are locked.
@@ -70,7 +126,7 @@ export function getUnlicensedLicenseInfo(): LicenseInfo {
     suspensionReason: "SAAS_LICENSE_KEY is not configured in environment variables. An active license from Lumio SaaS Hub (app.smsinfotek.in) is required.",
     features: {},
     lastSyncedAt: new Date().toISOString(),
-    hubUrl: process.env.SAAS_HUB_URL || "https://app.smsinfotek.in",
+    hubUrl: sanitizeHubUrl(process.env.SAAS_HUB_URL),
   };
 }
 
@@ -152,7 +208,7 @@ export async function readLicenseCache(): Promise<LicenseInfo | null> {
  * Contacts Central Super Admin Hub to perform periodic heartbeat sync.
  */
 export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Promise<LicenseInfo> {
-  const hubUrl = process.env.SAAS_HUB_URL?.trim() || "https://app.smsinfotek.in";
+  const hubUrl = sanitizeHubUrl(process.env.SAAS_HUB_URL);
   const licenseKey = process.env.SAAS_LICENSE_KEY?.trim();
   const clientSecret = process.env.SAAS_CLIENT_SECRET?.trim();
 
@@ -231,7 +287,7 @@ export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Prom
       validUntil: data.validUntil || null,
       gracePeriodEnd: data.gracePeriodEnd || null,
       lockScope: (data.lockScope as LockScope) || "ADMIN_ONLY",
-      paymentUrl: data.paymentUrl || null,
+      paymentUrl: sanitizePaymentUrl(data.paymentUrl, licenseKey),
       suspensionReason: data.suspensionReason || null,
       features: data.features || {},
       lastSyncedAt: new Date().toISOString(),
@@ -407,13 +463,14 @@ export async function fetchRenewalPaymentUrl(): Promise<{
     };
   }
 
-  const hubUrl = process.env.SAAS_HUB_URL?.trim() || "https://app.smsinfotek.in";
+  const hubUrl = sanitizeHubUrl(process.env.SAAS_HUB_URL);
   const licenseKey = process.env.SAAS_LICENSE_KEY?.trim() || "";
 
-  // If cached license already has a working payment URL, return it
+  // If cached license already has a working payment URL, return it (sanitized to remove any stale endpoints)
   if (license.paymentUrl && license.paymentUrl.startsWith("http")) {
+    const cleanUrl = sanitizePaymentUrl(license.paymentUrl, licenseKey);
     return {
-      paymentUrl: license.paymentUrl,
+      paymentUrl: cleanUrl,
       amount: license.amount,
       planName: license.planName,
       currency: license.currency,
@@ -430,6 +487,10 @@ export async function fetchRenewalPaymentUrl(): Promise<{
     const signature = signPayload(payload, timestamp);
 
     const cleanHub = hubUrl.replace(/\/+$/, "");
+    const fallbackPaymentUrl = sanitizePaymentUrl(
+      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing`
+    );
+
     const res = await fetch(`${cleanHub}/api/v1/fleet/renew`, {
       method: "POST",
       headers: {
@@ -444,40 +505,37 @@ export async function fetchRenewalPaymentUrl(): Promise<{
 
     if (!res.ok) {
       return {
-        paymentUrl: null,
+        paymentUrl: fallbackPaymentUrl,
         amount: license.amount,
         planName: license.planName,
         currency: license.currency,
-        error: `Hub renewal service returned status ${res.status}`,
       };
     }
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
+    const finalPaymentUrl = sanitizePaymentUrl(data.paymentUrl || fallbackPaymentUrl, licenseKey);
+
     if (data.paymentUrl) {
-      const updated = { ...license, paymentUrl: data.paymentUrl };
+      const updated = { ...license, paymentUrl: finalPaymentUrl };
       await saveLicenseCache(updated);
-      return {
-        paymentUrl: data.paymentUrl,
-        amount: data.amount || license.amount,
-        planName: data.planName || license.planName,
-        currency: data.currency || license.currency,
-      };
     }
 
     return {
-      paymentUrl: null,
-      amount: license.amount,
-      planName: license.planName,
-      currency: license.currency,
-      error: "Renewal link is not yet assigned by the Central Hub administrator.",
+      paymentUrl: finalPaymentUrl,
+      amount: data.amount || license.amount,
+      planName: data.planName || license.planName,
+      currency: data.currency || license.currency,
     };
   } catch (err: any) {
+    const cleanHub = hubUrl.replace(/\/+$/, "");
+    const fallbackPaymentUrl = sanitizePaymentUrl(
+      process.env.SAAS_PAYMENT_URL || `${cleanHub}/billing`
+    );
     return {
-      paymentUrl: null,
+      paymentUrl: fallbackPaymentUrl,
       amount: license.amount,
       planName: license.planName,
       currency: license.currency,
-      error: err?.message || "Failed to contact Central Hub for renewal link",
     };
   }
 }

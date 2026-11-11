@@ -157,7 +157,7 @@ export function VisualPagesTable({ data: initialData, webUrl }: { data: VisualPa
         return;
       }
       const p = await res.json();
-      router.push(`/page-builder/visual/${p.id}`);
+      router.push(`/admin/page-builder/visual/${p.id}`);
     } finally {
       setCreating(false);
     }
@@ -236,7 +236,7 @@ export function VisualPagesTable({ data: initialData, webUrl }: { data: VisualPa
         filterFn: fuzzyFilterFn,
         cell: ({ row }) => (
           <Link
-            href={`/page-builder/visual/${row.original.id}`}
+            href={`/admin/page-builder/visual/${row.original.id}`}
             className="font-semibold text-foreground hover:text-[#FF2C2C]"
           >
             {row.original.name}
@@ -301,7 +301,7 @@ export function VisualPagesTable({ data: initialData, webUrl }: { data: VisualPa
           return (
             <div className="flex justify-end gap-1.5">
               <Button asChild size="icon" variant="outline" title="Edit">
-                <Link href={`/page-builder/visual/${r.id}`} aria-label="Edit">
+                <Link href={`/admin/page-builder/visual/${r.id}`} aria-label="Edit">
                   <PencilIcon size={15} className="opacity-70" />
                 </Link>
               </Button>

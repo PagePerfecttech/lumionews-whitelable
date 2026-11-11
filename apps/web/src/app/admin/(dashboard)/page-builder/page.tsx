@@ -34,28 +34,28 @@ export default async function PageBuilderHome() {
 
   const cards: Card[] = [
     {
-      href: "/page-builder/templates",
+      href: "/admin/page-builder/templates",
       title: "Templates",
       blurb: "Named layouts of stacked blocks. Edit on the visual canvas; publish promotes the draft live.",
       count: tplCount,
       icon: "M4 5a2 2 0 012-2h12a2 2 0 012 2v3H4V5zM4 10h16v9a2 2 0 01-2 2H6a2 2 0 01-2-2v-9z",
     },
     {
-      href: "/page-builder/assignments",
+      href: "/admin/page-builder/assignments",
       title: "Assignments",
       blurb: "URL-pattern rules that bind templates to public routes. Higher priority wins.",
       count: assignCount,
       icon: "M13 7H7v6h6V7z M3 3v18h18V3H3zm16 16H5V5h14v14z",
     },
     {
-      href: "/page-builder/composites",
+      href: "/admin/page-builder/composites",
       title: "Composite Blocks",
       blurb: "Reusable named groups of blocks (e.g. Election Day hero) usable inside any template.",
       count: compCount,
       icon: "M3 3h7v7H3V3zm0 11h7v7H3v-7zm11-11h7v7h-7V3zm0 11h7v7h-7v-7z",
     },
     {
-      href: "/page-builder/visual",
+      href: "/admin/page-builder/visual",
       title: "Visual Pages",
       blurb: "Free-form pages built in the GrapesJS visual editor - drag in divs, grids, headings, images, text. Render at /page/<slug>.",
       count: visualCount,

@@ -1,0 +1,33 @@
+# Railway Nixpacks configuration for LumioNews / Rayalaseema News Monorepo
+# Configured for Next.js, Bun, Prisma, and Playwright Chromium for ePaper generation.
+
+[variables]
+PLAYWRIGHT_BROWSERS_PATH = "/ms-playwright"
+
+[phases.setup]
+nixPkgs = [
+  "bun",
+  "nodejs_20"
+]
+aptPkgs = [
+  "...",
+  "ca-certificates",
+  "openssl",
+  "fonts-lohit-telu"
+]
+
+[phases.install]
+cmds = [
+  "bun install",
+  "node node_modules/playwright/cli.js install chromium --with-deps"
+]
+
+[phases.build]
+cmds = [
+  "bun run db:generate",
+  "bun run --filter=@rayalaseema/web build"
+]
+
+[start]
+cmd = "bun run start"
+

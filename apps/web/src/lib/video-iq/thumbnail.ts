@@ -49,7 +49,15 @@ export async function renderThumbnail(a: ThumbnailInput): Promise<{ jpeg: Uint8A
 
   // Bounded launch so a broken browser install fails fast instead of hanging
   // the worker; the VM launches in under a second.
-  const browser = await chromium.launch({ timeout: a.launchTimeoutMs ?? 30_000 });
+  const browser = await chromium.launch({
+    timeout: a.launchTimeoutMs ?? 30_000,
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-gpu",
+    ],
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     await page.setContent(html, { waitUntil: "load" });

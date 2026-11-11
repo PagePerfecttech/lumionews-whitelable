@@ -54,7 +54,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!profile) return NextResponse.json({ error: "Journalist profile missing" }, { status: 500 });
 
     const now = new Date();
-    const isKycCritical = def.critical === "kyc";
+    const isKycCritical = def.critical === "kyc" || def.critical === "bank";
 
     await prisma.$transaction(async (tx) => {
       if (action === "approve") {

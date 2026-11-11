@@ -10,32 +10,105 @@ import { requireAuth, isAuthError } from "@/lib/api-utils";
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
-const DISTRICT_EDITIONS = [
-  { key: "kurnool", nameTe: "కర్నూలు", templateSlug: "district-kurnool" },
-  { key: "nandyal", nameTe: "నంద్యాల", templateSlug: "district-nandyal" },
-  { key: "ananthapuramu", nameTe: "అనంతపురం", templateSlug: "district-ananthapuramu" },
-  { key: "kadapa", nameTe: "కడప", templateSlug: "district-ysr-kadapa" },
-  { key: "tirupati", nameTe: "తిరుపతి", templateSlug: "district-tirupati" },
-  { key: "chittoor", nameTe: "చిత్తూరు", templateSlug: "district-chittoor" },
-  { key: "sri-sathya-sai", nameTe: "శ్రీ సత్యసాయి", templateSlug: "district-sri-sathya-sai" },
-  { key: "annamayya", nameTe: "అన్నమయ్య", templateSlug: "district-annamayya" },
+export interface DistrictEditionConfig {
+  key: string;
+  nameTe: string;
+  templateSlug: string;
+  state: "AP" | "TG";
+}
+
+export const DISTRICT_EDITIONS: DistrictEditionConfig[] = [
+  // ── Andhra Pradesh (26 Districts)
+  { key: "kurnool", nameTe: "కర్నూలు", templateSlug: "district-kurnool", state: "AP" },
+  { key: "nandyal", nameTe: "నంద్యాల", templateSlug: "district-nandyal", state: "AP" },
+  { key: "ananthapuramu", nameTe: "అనంతపురం", templateSlug: "district-ananthapuramu", state: "AP" },
+  { key: "kadapa", nameTe: "వైఎస్సార్ కడప", templateSlug: "district-ysr-kadapa", state: "AP" },
+  { key: "tirupati", nameTe: "తిరుపతి", templateSlug: "district-tirupati", state: "AP" },
+  { key: "chittoor", nameTe: "చిత్తూరు", templateSlug: "district-chittoor", state: "AP" },
+  { key: "sri-sathya-sai", nameTe: "శ్రీ సత్యసాయి", templateSlug: "district-sri-sathya-sai", state: "AP" },
+  { key: "annamayya", nameTe: "అన్నమయ్య", templateSlug: "district-annamayya", state: "AP" },
+  { key: "visakhapatnam", nameTe: "విశాఖపట్నం", templateSlug: "district-visakhapatnam", state: "AP" },
+  { key: "anakapalli", nameTe: "అనకాపల్లి", templateSlug: "district-anakapalli", state: "AP" },
+  { key: "kakinada", nameTe: "కాకినాడ", templateSlug: "district-kakinada", state: "AP" },
+  { key: "konaseema", nameTe: "కోనసీమ", templateSlug: "district-konaseema", state: "AP" },
+  { key: "east-godavari", nameTe: "తూర్పు గోదావరి", templateSlug: "district-east-godavari", state: "AP" },
+  { key: "west-godavari", nameTe: "పశ్చిమ గోదావరి", templateSlug: "district-west-godavari", state: "AP" },
+  { key: "eluru", nameTe: "ఏలూరు", templateSlug: "district-eluru", state: "AP" },
+  { key: "krishna", nameTe: "కృష్ణా", templateSlug: "district-krishna", state: "AP" },
+  { key: "ntr", nameTe: "ఎన్టీఆర్", templateSlug: "district-ntr", state: "AP" },
+  { key: "guntur", nameTe: "గుంటూరు", templateSlug: "district-guntur", state: "AP" },
+  { key: "bapatla", nameTe: "బాపట్ల", templateSlug: "district-bapatla", state: "AP" },
+  { key: "palnadu", nameTe: "పల్నాడు", templateSlug: "district-palnadu", state: "AP" },
+  { key: "prakasam", nameTe: "ప్రకాశం", templateSlug: "district-prakasam", state: "AP" },
+  { key: "nellore", nameTe: "నెల్లూరు", templateSlug: "district-nellore", state: "AP" },
+  { key: "srikakulam", nameTe: "శ్రీకాకుళం", templateSlug: "district-srikakulam", state: "AP" },
+  { key: "vizianagaram", nameTe: "విజయనగరం", templateSlug: "district-vizianagaram", state: "AP" },
+  { key: "parvathipuram-manyam", nameTe: "పార్వతీపురం మన్యం", templateSlug: "district-parvathipuram-manyam", state: "AP" },
+  { key: "alluri-sitharama-raju", nameTe: "అల్లూరి సీతారామరాజు", templateSlug: "district-alluri-sitharama-raju", state: "AP" },
+
+  // ── Telangana (33 Districts)
+  { key: "hyderabad", nameTe: "హైదరాబాద్", templateSlug: "district-hyderabad", state: "TG" },
+  { key: "ranga-reddy", nameTe: "రంగారెడ్డి", templateSlug: "district-ranga-reddy", state: "TG" },
+  { key: "medchal-malkajgiri", nameTe: "మేడ్చల్ మల్కాజ్‌గిరి", templateSlug: "district-medchal-malkajgiri", state: "TG" },
+  { key: "warangal", nameTe: "వరంగల్", templateSlug: "district-warangal", state: "TG" },
+  { key: "hanamkonda", nameTe: "హనుమకొండ", templateSlug: "district-hanamkonda", state: "TG" },
+  { key: "karimnagar", nameTe: "కరీంనగర్", templateSlug: "district-karimnagar", state: "TG" },
+  { key: "nizamabad", nameTe: "నిజామాబాద్", templateSlug: "district-nizamabad", state: "TG" },
+  { key: "khammam", nameTe: "ఖమ్మం", templateSlug: "district-khammam", state: "TG" },
+  { key: "nalgonda", nameTe: "నల్గొండ", templateSlug: "district-nalgonda", state: "TG" },
+  { key: "mahabubnagar", nameTe: "మహబూబ్‌నగర్", templateSlug: "district-mahabubnagar", state: "TG" },
+  { key: "bhadradri-kothagudem", nameTe: "భద్రాద్రి కొత్తగూడెం", templateSlug: "district-bhadradri-kothagudem", state: "TG" },
+  { key: "siddipet", nameTe: "సిద్దిపేట", templateSlug: "district-siddipet", state: "TG" },
+  { key: "suryapet", nameTe: "సూర్యాపేట", templateSlug: "district-suryapet", state: "TG" },
+  { key: "mancherial", nameTe: "మంచిర్యాల", templateSlug: "district-mancherial", state: "TG" },
+  { key: "jagtial", nameTe: "జగిత్యాల", templateSlug: "district-jagtial", state: "TG" },
+  { key: "peddapalli", nameTe: "పెద్దపల్లి", templateSlug: "district-peddapalli", state: "TG" },
+  { key: "kamareddy", nameTe: "కామారెడ్డి", templateSlug: "district-kamareddy", state: "TG" },
+  { key: "sangareddy", nameTe: "సంగారెడ్డి", templateSlug: "district-sangareddy", state: "TG" },
+  { key: "medak", nameTe: "మెదక్", templateSlug: "district-medak", state: "TG" },
+  { key: "vikarabad", nameTe: "వికారాబాద్", templateSlug: "district-vikarabad", state: "TG" },
+  { key: "jangaon", nameTe: "జనగామ", templateSlug: "district-jangaon", state: "TG" },
+  { key: "yadadri-bhuvanagiri", nameTe: "యాదాద్రి భువనగిరి", templateSlug: "district-yadadri-bhuvanagiri", state: "TG" },
+  { key: "nagarkurnool", nameTe: "నాగర్‌కర్నూల్", templateSlug: "district-nagarkurnool", state: "TG" },
+  { key: "wanaparthy", nameTe: "వనపర్తి", templateSlug: "district-wanaparthy", state: "TG" },
+  { key: "jogulamba-gadwal", nameTe: "జోగులాంబ గద్వాల", templateSlug: "district-jogulamba-gadwal", state: "TG" },
+  { key: "narayanpet", nameTe: "నారాయణపేట", templateSlug: "district-narayanpet", state: "TG" },
+  { key: "mahabubabad", nameTe: "మహబూబాబాద్", templateSlug: "district-mahabubabad", state: "TG" },
+  { key: "jayashankar-bhupalpally", nameTe: "జయశంకర్ భూపాలపల్లి", templateSlug: "district-jayashankar-bhupalpally", state: "TG" },
+  { key: "mulugu", nameTe: "ములుగు", templateSlug: "district-mulugu", state: "TG" },
+  { key: "adilabad", nameTe: "ఆదిలాబాద్", templateSlug: "district-adilabad", state: "TG" },
+  { key: "nirmal", nameTe: "నిర్మల్", templateSlug: "district-nirmal", state: "TG" },
+  { key: "asifabad", nameTe: "ఆసిఫాబాద్", templateSlug: "district-asifabad", state: "TG" },
+  { key: "rajanna-sircilla", nameTe: "రాజన్న సిరిసిల్ల", templateSlug: "district-rajanna-sircilla", state: "TG" },
 ];
+
+import crypto from "crypto";
+
+function timingSafeMatch(a?: string | null, b?: string | null): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 /**
  * Validates request authorization:
- * Accepts Vercel Cron header, Bearer CRON_SECRET, query param ?secret=...,
- * or an authenticated admin/editor session.
+ * Accepts Vercel Cron header (only when running on Vercel), Bearer CRON_SECRET,
+ * query param ?secret=..., or an authenticated admin/editor session.
  */
 async function authorizeCron(req: NextRequest): Promise<boolean> {
   const secret = process.env.CRON_SECRET;
-  const isVercelCron = req.headers.get("x-vercel-cron") === "1";
+  // Only honor x-vercel-cron header when running on Vercel platform to prevent header spoofing on VPS/Docker
+  const isVercelRuntime = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+  const isVercelCron = isVercelRuntime && req.headers.get("x-vercel-cron") === "1";
   if (isVercelCron) return true;
 
   const authHeader = req.headers.get("authorization") || "";
-  if (secret && authHeader === `Bearer ${secret}`) return true;
+  if (secret && timingSafeMatch(authHeader, `Bearer ${secret}`)) return true;
 
   const spSecret = new URL(req.url).searchParams.get("secret");
-  if (secret && spSecret === secret) return true;
+  if (secret && timingSafeMatch(spSecret, secret)) return true;
 
   // Also allow logged-in Admin / Editor
   try {
@@ -134,15 +207,38 @@ async function handleGenerate(req: NextRequest) {
 
   const results: Record<string, unknown> = {};
 
-  // 2. Generate Main Newspaper Edition
+  // 2. Generate Main Newspaper Edition (Structured broadsheet sequence with National, International, State, Sports, Cinema)
   if (!singleEditionParam || singleEditionParam === "main") {
     try {
+      const mainPreferredSlugs = [
+        "front",                       // Page 1: ముఖ్యాంశాలు (Lead & Top Stories)
+        "section-andhra-pradesh",      // Page 2: ఆంధ్రప్రదేశ్ (AP State)
+        "section-telangana",           // Page 3: తెలంగాణ (Telangana State)
+        "section-national",            // Page 4: జాతీయం (National News)
+        "section-international",       // Page 5: అంతర్జాతీయం (World / International News)
+        "section-politics",            // Page 6: రాజకీయాలు (Politics)
+        "section-business",            // Page 7: బిజినెస్ (Business & Markets)
+        "section-sports",              // Page 8: క్రీడలు (Sports)
+        "section-cinema",              // Page 9: సినిమా (Cinema & Entertainment)
+        "section-editorial",           // Page 10: సంపాదకీయం (Editorial & Opinion)
+        "section-classifieds",         // Page 11: క్లాసిఫైడ్స్ (Classifieds & Notices)
+        "utility",                     // Page 12: రాశిఫలాలు & పంచాంగం (Horoscope & Panchangam)
+      ];
+
+      const orderedMain = mainPreferredSlugs
+        .map((slug) => allTemplates.find((t) => t.slug === slug))
+        .filter(Boolean) as typeof allTemplates;
+
+      const mainTemplates = orderedMain.length >= 6
+        ? orderedMain
+        : allTemplates.filter((t) => !t.slug.startsWith("district-"));
+
       const mainResult = await generateSingleEdition({
         date: coverDate,
         dateStr: coverDateStr,
         editionKey: "main",
         title: `${coverDateStr} ప్రధాన ఎడిషన్`,
-        templates: allTemplates,
+        templates: mainTemplates,
         contentWindow,
         referenceTime,
       });
@@ -153,23 +249,35 @@ async function handleGenerate(req: NextRequest) {
     }
   }
 
-  // 3. Generate District Editions
-  const targetDistricts = singleEditionParam && singleEditionParam !== "main"
+  // 3. Generate District Editions (AP & Telangana)
+  // When ?edition=all is specified, generate all 59 districts.
+  // In default midnight automated runs, generate flagship districts (Rayalaseema + Major urban hubs)
+  // to guarantee execution completes within serverless timeouts. Any district is runnable via ?edition=<key>.
+  const FLAGSHIP_DISTRICT_KEYS = new Set([
+    "kurnool", "nandyal", "ananthapuramu", "kadapa", "tirupati", "chittoor",
+    "sri-sathya-sai", "annamayya", "visakhapatnam", "ntr", "guntur",
+    "hyderabad", "warangal", "karimnagar"
+  ]);
+
+  const targetDistricts = singleEditionParam && singleEditionParam !== "main" && singleEditionParam !== "all"
     ? DISTRICT_EDITIONS.filter((d) => d.key === singleEditionParam)
-    : DISTRICT_EDITIONS;
+    : singleEditionParam === "all"
+    ? DISTRICT_EDITIONS
+    : DISTRICT_EDITIONS.filter((d) => FLAGSHIP_DISTRICT_KEYS.has(d.key));
 
   for (const dist of targetDistricts) {
-    if (singleEditionParam && singleEditionParam !== dist.key && singleEditionParam !== "all") {
-      continue;
-    }
     try {
-      // For district editions, prioritize the district template as Page 1
+      // Build authentic multi-page district edition with National & International pages included:
+      const stateSectionSlug = dist.state === "TG" ? "section-telangana" : "section-andhra-pradesh";
       const distTemplates = [
-        allTemplates.find((t) => t.slug === dist.templateSlug),
-        allTemplates.find((t) => t.slug === "front"),
-        allTemplates.find((t) => t.slug === "section-cinema"),
+        allTemplates.find((t) => t.slug === dist.templateSlug) || allTemplates.find((t) => t.slug === "front"),
+        allTemplates.find((t) => t.slug === stateSectionSlug) || allTemplates.find((t) => t.slug === "section-andhra-pradesh"),
+        allTemplates.find((t) => t.slug === "section-national"),
+        allTemplates.find((t) => t.slug === "section-international"),
+        allTemplates.find((t) => t.slug === "section-politics") || allTemplates.find((t) => t.slug === "section-business"),
         allTemplates.find((t) => t.slug === "section-sports"),
-        allTemplates.find((t) => t.slug === "section-andhra-pradesh"),
+        allTemplates.find((t) => t.slug === "section-cinema"),
+        allTemplates.find((t) => t.slug === "front"),
       ].filter(Boolean) as typeof allTemplates;
 
       const distResult = await generateSingleEdition({
@@ -177,7 +285,7 @@ async function handleGenerate(req: NextRequest) {
         dateStr: coverDateStr,
         editionKey: dist.key,
         title: `${coverDateStr} ${dist.nameTe} ఎడిషన్`,
-        templates: distTemplates.length > 0 ? distTemplates : allTemplates.slice(0, 4),
+        templates: distTemplates.length > 0 ? distTemplates : allTemplates.slice(0, 6),
         contentWindow,
         referenceTime,
       });
@@ -339,3 +447,4 @@ async function generateSingleEdition({
     status: "ready",
   };
 }
+

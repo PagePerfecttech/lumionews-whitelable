@@ -14,7 +14,7 @@ export async function GET() {
   const now = new Date();
   const dayAgo = new Date(now.getTime() - 24 * 3600 * 1000);
 
-  const [flashes, breakingArticles] = await Promise.all([
+  let [flashes, breakingArticles] = await Promise.all([
     prisma.content.findMany({
       where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
       orderBy: { createdAt: "desc" },
@@ -29,6 +29,28 @@ export async function GET() {
       },
     }),
   ]);
+
+  // Self-healing: if no breaking flashes exist, auto-promote the 10 most recent published articles
+  if (flashes.length === 0 && breakingArticles.length === 0) {
+    const recent = await prisma.content.findMany({
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
+      orderBy: { publishedAt: "desc" },
+      take: 10,
+      select: {
+        id: true, title: true, slug: true,
+        category: { select: { slug: true } },
+        constituency: { select: { slug: true, district: { select: { slug: true } } } },
+      },
+    });
+    if (recent.length > 0) {
+      const recentIds = recent.map((r) => r.id);
+      await prisma.content.updateMany({
+        where: { id: { in: recentIds } },
+        data: { breaking: true, publishedAt: now },
+      });
+      breakingArticles = recent;
+    }
+  }
 
   const articleItems = breakingArticles.map((a) => ({
     id: a.id,
