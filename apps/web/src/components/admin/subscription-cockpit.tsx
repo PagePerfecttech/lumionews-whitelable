@@ -2,18 +2,13 @@
 
 import { useState } from "react";
 import {
-  CreditCard,
+  AlertCircle,
+  ArrowUpRight,
+  Check,
   CheckCircle2,
-  Lock,
+  CreditCard,
+  Minus,
   RefreshCw,
-  ExternalLink,
-  ShieldCheck,
-  AlertTriangle,
-  Zap,
-  Layers,
-  ArrowRight,
-  Clock,
-  Sparkles,
 } from "lucide-react";
 import type { LicenseInfo } from "@/lib/saas-license";
 
@@ -42,6 +37,34 @@ interface SubscriptionCockpitProps {
   maskedKey: string;
 }
 
+const STATUS_META: Record<string, { label: string; dotColor: string; textColor: string }> = {
+  ACTIVE: { label: "Active", dotColor: "bg-[#16a34a]", textColor: "text-[#15803d]" },
+  TRIAL: { label: "Trial", dotColor: "bg-[#16a34a]", textColor: "text-[#15803d]" },
+  GRACE_PERIOD: { label: "Grace period", dotColor: "bg-[#d97706]", textColor: "text-[#b45309]" },
+  PAST_DUE: { label: "Past due", dotColor: "bg-[#d97706]", textColor: "text-[#b45309]" },
+  SUSPENDED: { label: "Suspended", dotColor: "bg-[#dc2626]", textColor: "text-[#b91c1c]" },
+  EXPIRED: { label: "Expired", dotColor: "bg-[#dc2626]", textColor: "text-[#b91c1c]" },
+  CANCELLED: { label: "Cancelled", dotColor: "bg-[#dc2626]", textColor: "text-[#b91c1c]" },
+  UNLINKED: { label: "Unlinked", dotColor: "bg-[#6e6d68]", textColor: "text-[#525250]" },
+  UNLICENSED: { label: "Unlicensed", dotColor: "bg-[#6e6d68]", textColor: "text-[#525250]" },
+};
+
+const LOCKED_MODULE_MESSAGES: Record<string, { title: string; body: string }> = {
+  epaper: {
+    title: "Digital ePaper requires Website Pro + ePaper",
+    body: "Upgrade from ₹599 / mo to enable PDF uploads, interactive page cropping, and edition archives.",
+  },
+  mobile: {
+    title: "Mobile app feed requires Newsroom Suite",
+    body: "Upgrade from ₹999 / mo to unlock mobile API feeds, reader comments, and push notifications.",
+  },
+};
+
+function formatInr(amountPaise?: number | null): string {
+  const rupees = Math.round((amountPaise || 49900) / 100);
+  return `₹${rupees.toLocaleString("en-IN")}`;
+}
+
 export function SubscriptionCockpit({
   license: initialLicense,
   availablePlans,
@@ -54,100 +77,102 @@ export function SubscriptionCockpit({
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Expiration calculations
   const validUntilDate = license.validUntil ? new Date(license.validUntil) : null;
-  const now = new Date();
-  const msRemaining = validUntilDate ? validUntilDate.getTime() - now.getTime() : null;
+  const msRemaining = validUntilDate ? validUntilDate.getTime() - Date.now() : null;
   const daysRemaining = msRemaining !== null ? Math.ceil(msRemaining / (1000 * 60 * 60 * 24)) : null;
 
   const isExpired = daysRemaining !== null && daysRemaining <= 0;
   const isExpiringSoon = daysRemaining !== null && daysRemaining > 0 && daysRemaining <= 7;
   const isGracePeriod = license.status === "GRACE_PERIOD";
 
-  // Feature status evaluator
+  const statusMeta = STATUS_META[license.status] ?? {
+    label: license.status || "Active",
+    dotColor: "bg-[#6e6d68]",
+    textColor: "text-[#525250]",
+  };
+
   const features = license.features || {};
 
   const featureList = [
     {
       key: "webPortal",
-      title: "Web News Portal & Admin CMS",
-      description: "Full responsive publication site, article editor, media manager, categories & desks.",
+      title: "News portal and CMS",
+      description: "Responsive reader site, article editor, media library, and desk management.",
       enabled: true,
       category: "Core",
     },
     {
       key: "enableBreakingNews",
-      title: "Breaking News Live Ticker",
-      description: "Urgent red flash ticker on desktop and mobile web headers.",
+      title: "Breaking news ticker",
+      description: "Live alert bar pinned across desktop and mobile navigation headers.",
       enabled: true,
       category: "Core",
     },
     {
       key: "enableLiveTv",
-      title: "24x7 Live TV Stream Player",
-      description: "Embedded YouTube live video player for 24-hour live channel broadcasting.",
+      title: "24x7 live TV player",
+      description: "Embedded YouTube broadcast player for continuous live stream playback.",
       enabled: features.enableLiveTv !== false,
       category: "Broadcast",
     },
     {
       key: "enableYouTubeSync",
-      title: "YouTube Channel Auto-Sync & Video IQ",
-      description: "Automatic background syncing of channel uploads and editorial conversion to news stories.",
+      title: "YouTube sync and Video IQ",
+      description: "Scheduled channel imports and editorial story generation from video uploads.",
       enabled: features.enableYouTubeSync !== false,
       category: "Broadcast",
     },
     {
       key: "enableMandiRates",
-      title: "Mandi Market Rates Widget",
-      description: "Daily agricultural crop and market price monitoring for AP & Telangana farmers.",
+      title: "Mandi market rates",
+      description: "Daily agricultural commodity price tables for regional markets.",
       enabled: features.enableMandiRates !== false,
-      category: "Hyperlocal",
+      category: "Local data",
     },
     {
       key: "enablePreciousMetals",
-      title: "Gold & Silver Live Bullion Rates",
-      description: "22K, 24K gold and silver per-gram rates displayed in public ticker and rate cards.",
+      title: "Gold and silver rates",
+      description: "Daily 22K, 24K gold and silver bullion rates displayed in utility tickers.",
       enabled: features.enablePreciousMetals !== false,
-      category: "Hyperlocal",
+      category: "Local data",
     },
     {
       key: "enablePolls",
-      title: "Interactive Reader Polls",
-      description: "Public opinion polls with real-time voting analytics and anti-bot IP tracking.",
+      title: "Reader polls",
+      description: "Opinion voting widgets with response tallies and duplicate vote checks.",
       enabled: features.enablePolls !== false,
       category: "Engagement",
     },
     {
       key: "enableEpaper",
-      title: "Digital PDF ePaper Edition & Archive",
-      description: "High-resolution digital paper reader, page crop & share, edition calendar, and ePaper ad insertions.",
+      title: "Digital ePaper edition",
+      description: "PDF edition uploads, hotspot article cropping, archive calendar, and ad slots.",
       enabled: Boolean(features.enableEpaper),
       category: "Print",
-      requiredPlan: "Website Pro (₹599/mo)",
+      requiredPlan: "Website Pro · ₹599 / mo",
     },
     {
       key: "enableMobileApi",
-      title: "Consumer Mobile App (Android / iOS)",
-      description: "REST API feeds, mobile reader authentication, native comments, and push notifications.",
+      title: "Mobile apps API",
+      description: "REST feeds, reader authentication, native comment sync, and push delivery.",
       enabled: Boolean(features.enableMobileApi),
       category: "Mobile",
-      requiredPlan: "Newsroom Suite (₹999/mo)",
+      requiredPlan: "Newsroom Suite · ₹999 / mo",
     },
   ];
 
-  // Trigger Renewal
+  const enabledCount = featureList.filter((f) => f.enabled).length;
+
   const handleRenewNow = async () => {
     setIsRenewing(true);
     setErrorMessage(null);
     try {
-      // First check if paymentUrl is already cached
       if (license.paymentUrl && license.paymentUrl.startsWith("http")) {
         window.open(license.paymentUrl, "_blank", "noopener,noreferrer");
         setIsRenewing(false);
         return;
       }
 
-      // Contact renewal endpoint
       const res = await fetch("/api/admin/subscription", { method: "POST" });
       const data = await res.json().catch(() => ({}));
 
@@ -166,7 +191,6 @@ export function SubscriptionCockpit({
     }
   };
 
-  // Sync with Central Hub
   const handleSyncStatus = async () => {
     setIsSyncing(true);
     setSyncMessage(null);
@@ -176,341 +200,343 @@ export function SubscriptionCockpit({
       const data = await res.json();
       if (data.success && data.license) {
         setLicense(data.license);
-        setSyncMessage("License synchronized with Central Hub successfully.");
+        setSyncMessage("License synced with the central billing hub");
         setTimeout(() => setSyncMessage(null), 4000);
       } else {
-        setErrorMessage(data.error || "Could not sync license. Central Hub may be offline.");
+        setErrorMessage(data.error || "Could not sync license — central hub unreachable");
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || "Network error during sync.");
+      setErrorMessage(err?.message || "Network error during sync");
     } finally {
       setIsSyncing(false);
     }
   };
 
+  const lockedNotice = lockedFeature ? LOCKED_MODULE_MESSAGES[lockedFeature] : null;
+  const portalUrl = license.paymentUrl || `${license.hubUrl || "https://app.smsinfotek.in"}/billing`;
+
   return (
-    <div className="space-y-6">
-      {/* Locked Feature Alert (triggered if user navigated to a feature not in their plan) */}
+    <div className="space-y-8 text-[#171717]">
+      {/* Page Header */}
+      <header className="flex flex-col gap-4 border-b border-[#171717]/[0.08] pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-[28px] font-medium leading-[1.15] text-[#171717]">
+            Subscription and billing
+          </h1>
+          <p className="text-sm text-[#525250]">
+            Publication license, renewal schedule, and module entitlements
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleSyncStatus}
+          disabled={isSyncing}
+          className="inline-flex h-9 items-center gap-2 self-start rounded-[8px] border border-[#171717]/[0.12] bg-white px-4 text-sm font-medium text-[#171717] transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#f2f1ed] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171717]/30 focus-visible:ring-offset-2 disabled:opacity-50 sm:self-auto"
+        >
+          <RefreshCw className={`h-4 w-4 text-[#6e6d68] ${isSyncing ? "animate-spin" : ""}`} strokeWidth={1.5} />
+          <span>{isSyncing ? "Syncing" : "Sync license"}</span>
+        </button>
+      </header>
+
+      {/* Contextual Notices */}
       {lockedFeature && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
-          <div className="p-2 bg-amber-100 rounded-lg text-amber-700">
-            <Lock className="w-5 h-5" />
-          </div>
-          <div className="flex-1">
-            <h4 className="text-sm font-bold text-amber-900">
-              Module Locked on Current Plan: {lockedFeature.toUpperCase()}
-            </h4>
-            <p className="text-xs text-amber-700 mt-1">
-              {lockedFeature === "epaper" &&
-                "The Digital ePaper publishing suite requires the 'Website Pro + ePaper' plan (₹599/mo). Upgrade to unlock PDF uploads, flipbook reader, and edition cropping."}
-              {lockedFeature === "mobile" &&
-                "Mobile App APIs and Reader App comment moderation require the 'Newsroom Suite + Mobile Apps' plan (₹999/mo)."}
-              {lockedFeature !== "epaper" &&
-                lockedFeature !== "mobile" &&
-                `This module (${lockedFeature}) is not included in your current subscription tier. Upgrade your package below to unlock it.`}
+        <div className="flex items-start gap-3 rounded-[12px] border border-[#b45309]/25 bg-[#faf6ed] p-4">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]" strokeWidth={1.5} />
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-[#171717]">
+              {lockedNotice?.title || `Module unavailable on current plan: ${lockedFeature}`}
+            </p>
+            <p className="text-sm text-[#525250]">
+              {lockedNotice?.body ||
+                `The ${lockedFeature} module is outside your current tier. Select a higher plan below to unlock it.`}
             </p>
           </div>
         </div>
       )}
 
-      {/* Sync Success Banner */}
       {syncMessage && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center gap-2 text-emerald-800 text-sm">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="flex items-center gap-2 rounded-[10px] border border-[#16a34a]/25 bg-[#f2f9f4] px-4 py-3 text-sm text-[#15803d]">
+          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
           <span>{syncMessage}</span>
         </div>
       )}
 
-      {/* Error Alert */}
       {errorMessage && (
-        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-rose-800 text-sm">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+        <div className="flex flex-col justify-between gap-3 rounded-[12px] border border-[#dc2626]/25 bg-[#fef5f5] p-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2 text-sm text-[#b91c1c]">
+            <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{errorMessage}</span>
           </div>
           <a
-            href={license.paymentUrl || `${license.hubUrl || "https://app.smsinfotek.in"}/billing`}
+            href={portalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-700 transition flex items-center justify-center gap-1.5 self-start sm:self-auto shrink-0"
+            className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[8px] bg-[#171717] px-4 text-xs font-medium text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2c2c2a] active:scale-[0.98]"
           >
-            Open Central SaaS Portal <ExternalLink className="w-3.5 h-3.5" />
+            <span>Open billing portal</span>
+            <ArrowUpRight className="h-4 w-4 text-white/80" strokeWidth={1.5} />
           </a>
         </div>
       )}
 
-      {/* Executive Hero: Current Subscription Card */}
-      <div className="bg-white border border-gray-200 rounded-2xl shadow-xs overflow-hidden">
-        <div className="p-6 md:p-8 bg-gradient-to-r from-gray-900 via-gray-800 to-gray-900 text-white">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+      {/* Moment: Press-License Ledger Card */}
+      <section className="overflow-hidden rounded-[14px] border border-[#171717]/[0.08] border-t-2 border-t-[#c81818] bg-white">
+        <div className="grid grid-cols-1 lg:grid-cols-3">
+          {/* Left 2fr: Publication Plan & License Ledger */}
+          <div className="flex flex-col justify-between p-6 lg:col-span-2">
             <div className="space-y-2">
-              <div className="flex items-center gap-2.5">
-                <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-white/10 text-white/80 border border-white/10">
-                  Current Active Plan
-                </span>
-                <span
-                  className={`text-xs font-bold px-2.5 py-1 rounded-md ${license.status === "ACTIVE"
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                      : isGracePeriod
-                        ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                        : "bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                    }`}
-                >
-                  ● {license.status}
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-xl font-medium text-[#171717]">
+                  {license.planName || "Website Basic"}
+                </h2>
+                <span className={`inline-flex items-center gap-2 text-xs font-medium ${statusMeta.textColor}`}>
+                  <span className={`h-2 w-2 rounded-full ${statusMeta.dotColor}`} aria-hidden="true" />
+                  <span>{statusMeta.label}</span>
                 </span>
               </div>
-              <h1 className="text-2xl md:text-3xl font-extrabold text-white">
-                {license.planName || "Website Basic Plan"}
-              </h1>
-              <p className="text-sm text-gray-300">
-                Managed securely by Lumio SaaS Master Control Plane (
-                <span className="text-gray-200 font-mono text-xs">{maskedKey}</span>)
+              <p className="text-sm text-[#525250]">
+                Publication edition license connected to central billing
               </p>
             </div>
 
-            {/* Price & Renewal Actions */}
-            <div className="flex flex-col sm:flex-row md:flex-col items-start md:items-end justify-between gap-3 bg-white/5 p-4 rounded-xl border border-white/10">
-              <div className="text-left md:text-right">
-                <span className="text-xs text-gray-400 block font-medium">Monthly Fee</span>
-                <span className="text-3xl font-extrabold text-white">
-                  ₹{((license.amount || 49900) / 100).toLocaleString("en-IN")}
-                  <span className="text-xs font-normal text-gray-300"> / month</span>
-                </span>
+            <dl className="mt-8 grid grid-cols-2 gap-6 border-t border-[#171717]/[0.08] pt-6 sm:grid-cols-4">
+              <div className="space-y-1">
+                <dt className="text-xs text-[#6e6d68]">License key</dt>
+                <dd className="font-mono text-xs tabular-nums text-[#171717]">{maskedKey}</dd>
               </div>
-
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <button
-                  onClick={handleRenewNow}
-                  disabled={isRenewing}
-                  className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-gray-950 font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer disabled:opacity-50"
-                >
-                  <CreditCard className="w-4 h-4" />
-                  {isRenewing ? "Opening Razorpay..." : "Renew / Pay Now"}
-                </button>
-
-                <button
-                  onClick={handleSyncStatus}
-                  disabled={isSyncing}
-                  title="Refresh License Cache from Central Hub"
-                  className="p-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isSyncing ? "animate-spin" : ""}`} />
-                </button>
+              <div className="space-y-1">
+                <dt className="text-xs text-[#6e6d68]">Billing cycle</dt>
+                <dd className="text-sm font-medium text-[#171717]">Monthly</dd>
               </div>
-            </div>
+              <div className="space-y-1">
+                <dt className="text-xs text-[#6e6d68]">Valid until</dt>
+                <dd className="text-sm font-medium tabular-nums text-[#171717]">
+                  {validUntilDate
+                    ? validUntilDate.toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "Active"}
+                </dd>
+              </div>
+              <div className="space-y-1">
+                <dt className="text-xs text-[#6e6d68]">Renewal window</dt>
+                <dd
+                  className={`text-sm font-medium tabular-nums ${
+                    isExpired
+                      ? "text-[#dc2626]"
+                      : isExpiringSoon || isGracePeriod
+                        ? "text-[#b45309]"
+                        : "text-[#171717]"
+                  }`}
+                >
+                  {daysRemaining !== null ? `${daysRemaining} days left` : "Managed"}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          {/* Expiration Progress Bar */}
-          <div className="mt-8 pt-6 border-t border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div>
-              <span className="text-gray-400 block mb-1">Billing Period</span>
-              <span className="font-semibold text-white">Monthly Auto-Renewal (Paise)</span>
+          {/* Right 1fr: Rate & Payment Control */}
+          <div className="flex flex-col justify-between gap-6 border-t border-[#171717]/[0.08] bg-[#f7f6f2]/60 p-6 lg:border-l lg:border-t-0">
+            <div className="space-y-2">
+              <span className="block text-xs text-[#6e6d68]">Current rate</span>
+              <div className="flex items-baseline gap-1">
+                <span className="text-[32px] font-medium leading-none tabular-nums text-[#171717]">
+                  {formatInr(license.amount)}
+                </span>
+                <span className="text-sm text-[#6e6d68]">/ mo</span>
+              </div>
             </div>
-            <div>
-              <span className="text-gray-400 block mb-1">Valid Until</span>
-              <span className="font-semibold text-white">
-                {validUntilDate ? validUntilDate.toLocaleDateString("en-IN", { dateStyle: "long" }) : "Active"}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-400 block mb-1">Days Remaining</span>
-              <span
-                className={`font-bold ${isExpired
-                    ? "text-rose-400"
-                    : isExpiringSoon || isGracePeriod
-                      ? "text-amber-300"
-                      : "text-emerald-400"
-                  }`}
+
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={handleRenewNow}
+                disabled={isRenewing}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] bg-[#171717] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2c2c2a] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#171717]/30 focus-visible:ring-offset-2 disabled:opacity-50"
               >
-                {daysRemaining !== null ? `${daysRemaining} days left` : "Unlimited / Managed"}
-              </span>
+                <CreditCard className="h-4 w-4 text-white/80" strokeWidth={1.5} />
+                <span>{isRenewing ? "Opening checkout" : "Renew plan"}</span>
+              </button>
+
+              <a
+                href={portalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-9 w-full items-center justify-center gap-1 text-xs font-medium text-[#525250] transition-colors duration-150 hover:text-[#171717]"
+              >
+                <span>Manage in billing portal</span>
+                <ArrowUpRight className="h-4 w-4 text-[#6e6d68]" strokeWidth={1.5} />
+              </a>
             </div>
           </div>
         </div>
 
-        {/* Grace Period / Overdue Warning Box */}
+        {/* Grace Period Renewal Notice */}
         {isGracePeriod && (
-          <div className="bg-amber-500/10 border-t border-b border-amber-500/20 px-6 py-4 flex items-center justify-between gap-4 text-sm text-amber-900">
-            <div className="flex items-center gap-3">
-              <Clock className="w-5 h-5 text-amber-600 shrink-0" />
-              <div>
-                <p className="font-bold">Subscription Overdue - Grace Period Active</p>
-                <p className="text-xs text-amber-700">
-                  Your billing cycle has expired. Complete payment to prevent automatic CMS lockout.
-                </p>
-              </div>
+          <div className="flex flex-col justify-between gap-4 border-t border-[#b45309]/20 bg-[#faf6ed] px-6 py-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-[#171717]">
+                Renewal payment overdue — grace period active
+              </p>
+              <p className="text-xs text-[#525250]">
+                Complete renewal payment to avoid CMS access interruption.
+              </p>
             </div>
             <button
+              type="button"
               onClick={handleRenewNow}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition shrink-0"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-[8px] bg-[#b45309] px-4 text-xs font-medium text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#92400e] active:scale-[0.98]"
             >
-              Pay via Razorpay &rarr;
+              Pay with Razorpay
             </button>
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Feature Capabilities Breakdown */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-6 md:p-8 shadow-xs">
-        <div className="flex items-center justify-between mb-6">
+      {/* Module Entitlements Ledger */}
+      <section className="overflow-hidden rounded-[14px] border border-[#171717]/[0.08] bg-white">
+        <div className="flex flex-col justify-between gap-2 border-b border-[#171717]/[0.08] px-6 py-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-gray-700" />
-              Plan Feature Entitlements
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Features enabled for your current subscription tier. Clients only have access to their contracted features.
+            <h2 className="text-base font-medium text-[#171717]">Plan capabilities</h2>
+            <p className="text-xs text-[#6e6d68]">
+              Modules active on your publication license
             </p>
           </div>
-          <span className="text-xs font-medium text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
-            {featureList.filter((f) => f.enabled).length} of {featureList.length} Unlocked
+          <span className="font-mono text-xs tabular-nums text-[#525250]">
+            {enabledCount} of {featureList.length} enabled
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {featureList.map((f) => (
+        <div className="divide-y divide-[#171717]/[0.06]">
+          {featureList.map((item) => (
             <div
-              key={f.key}
-              className={`p-4 rounded-xl border transition flex flex-col justify-between ${f.enabled
-                  ? "bg-gray-50/60 border-gray-200 hover:border-gray-300"
-                  : "bg-gray-50/20 border-dashed border-gray-300 opacity-70"
-                }`}
+              key={item.key}
+              className="grid grid-cols-1 items-center gap-3 px-6 py-4 sm:grid-cols-12 sm:gap-4"
             >
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                    {f.category}
-                  </span>
-                  {f.enabled ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Unlocked
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full border border-gray-200">
-                      <Lock className="w-3.5 h-3.5 text-gray-400" />
-                      Locked
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-sm font-bold text-gray-900">{f.title}</h3>
-                <p className="text-xs text-gray-500 mt-1 leading-relaxed">{f.description}</p>
+              <div className="sm:col-span-6">
+                <p className="text-sm font-medium text-[#171717]">{item.title}</p>
+                <p className="text-xs text-[#525250]">{item.description}</p>
               </div>
 
-              {!f.enabled && f.requiredPlan && (
-                <div className="mt-4 pt-3 border-t border-gray-200/60 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-amber-700">
-                    {f.requiredPlan}
-                  </span>
+              <div className="sm:col-span-2">
+                <span className="text-xs text-[#6e6d68]">{item.category}</span>
+              </div>
+
+              <div className="flex items-center gap-2 sm:col-span-2">
+                {item.enabled ? (
+                  <>
+                    <Check className="h-4 w-4 shrink-0 text-[#16a34a]" strokeWidth={1.5} />
+                    <span className="text-xs font-medium text-[#171717]">Included</span>
+                  </>
+                ) : (
+                  <>
+                    <Minus className="h-4 w-4 shrink-0 text-[#6e6d68]" strokeWidth={1.5} />
+                    <span className="text-xs text-[#6e6d68]">Not included</span>
+                  </>
+                )}
+              </div>
+
+              <div className="sm:col-span-2 sm:text-right">
+                {!item.enabled && item.requiredPlan ? (
                   <button
+                    type="button"
                     onClick={handleRenewNow}
-                    className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1"
+                    className="text-xs font-medium text-[#c81818] transition-colors duration-150 hover:text-[#991b1b] focus-visible:outline-none focus-visible:underline"
                   >
-                    Upgrade <ArrowRight className="w-3 h-3" />
+                    Upgrade
                   </button>
-                </div>
-              )}
+                ) : (
+                  <span className="font-mono text-xs text-[#6e6d68]">Active</span>
+                )}
+              </div>
             </div>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Available SaaS Packages & Upgrade Comparison */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-6 md:p-8 shadow-xs">
-        <div className="mb-6">
-          <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <Zap className="w-5 h-5 text-amber-500" />
-            Available Subscription Tiers & Pricing
-          </h2>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Compare plans from the Lumio SaaS Hub. Need to upgrade to ePaper or Mobile Apps? Switch your tier anytime.
+      {/* Subscription Tiers Rate Sheet */}
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2 className="text-base font-medium text-[#171717]">Available plans</h2>
+          <p className="text-xs text-[#6e6d68]">
+            Compare monthly editions and switch tiers through the central billing hub
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {availablePlans.map((plan) => {
             const isCurrent = (license.planId || "website_basic") === plan.code;
+
             return (
               <div
                 key={plan.code}
-                className={`rounded-2xl p-6 flex flex-col justify-between border-2 transition ${isCurrent
-                    ? "border-emerald-500 bg-emerald-50/20 shadow-sm ring-2 ring-emerald-500/20"
-                    : plan.isPopular
-                      ? "border-blue-500 bg-white shadow-sm"
-                      : "border-gray-200 bg-white"
-                  }`}
+                className={`flex flex-col justify-between rounded-[14px] border p-6 ${
+                  isCurrent
+                    ? "border-[#171717] bg-[#f2f1ed]"
+                    : "border-[#171717]/[0.08] bg-white"
+                }`}
               >
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">
-                      {plan.name}
-                    </span>
-                    {plan.isPopular && !isCurrent && (
-                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 flex items-center gap-1">
-                        <Sparkles className="w-3 h-3" />
-                        Popular
-                      </span>
-                    )}
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-medium text-[#171717]">{plan.name}</h3>
                     {isCurrent && (
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        Current Plan
+                      <span className="rounded-[6px] border border-[#171717]/[0.12] bg-white px-2 py-1 font-mono text-xs text-[#171717]">
+                        Current
                       </span>
                     )}
                   </div>
 
-                  <div className="mb-3">
-                    <span className="text-2xl font-black text-gray-900">{plan.priceFormatted}</span>
+                  <div className="mt-4 flex items-baseline gap-1">
+                    <span className="text-[28px] font-medium leading-none tabular-nums text-[#171717]">
+                      {formatInr(plan.amount)}
+                    </span>
+                    <span className="text-xs text-[#6e6d68]">/ mo</span>
                   </div>
 
-                  <p className="text-xs text-gray-600 mb-5 leading-relaxed">{plan.description}</p>
+                  <p className="mt-3 text-xs leading-relaxed text-[#525250]">{plan.description}</p>
 
-                  <div className="space-y-2.5 border-t border-gray-100 pt-4">
-                    <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
-                      Features Included:
-                    </span>
-                    {plan.features.map((feat) => (
-                      <div key={feat.key} className="flex items-start gap-2 text-xs">
-                        {feat.included ? (
-                          <CheckCircle2
-                            className={`w-4 h-4 shrink-0 mt-0.5 ${feat.highlight ? "text-blue-600" : "text-emerald-500"
-                              }`}
-                          />
-                        ) : (
-                          <Lock className="w-4 h-4 shrink-0 mt-0.5 text-gray-300" />
-                        )}
-                        <span
-                          className={`${feat.included
-                              ? feat.highlight
-                                ? "font-bold text-blue-900"
-                                : "text-gray-800 font-medium"
-                              : "text-gray-400 line-through"
-                            }`}
-                        >
-                          {feat.name}
-                        </span>
-                      </div>
-                    ))}
+                  <div className="mt-6 space-y-3 border-t border-[#171717]/[0.08] pt-4">
+                    <p className="text-xs font-medium text-[#6e6d68]">Included modules</p>
+                    <ul className="space-y-2">
+                      {plan.features.map((feat) => (
+                        <li key={feat.key} className="flex items-start gap-2 text-xs">
+                          {feat.included ? (
+                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#525250]" strokeWidth={1.5} />
+                          ) : (
+                            <Minus className="mt-0.5 h-4 w-4 shrink-0 text-[#a1a1aa]" strokeWidth={1.5} />
+                          )}
+                          <span className={feat.included ? "text-[#171717]" : "text-[#6e6d68]"}>
+                            {feat.name}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-gray-100">
+                <div className="mt-6 border-t border-[#171717]/[0.08] pt-4">
                   {isCurrent ? (
                     <button
+                      type="button"
                       onClick={handleRenewNow}
-                      className="w-full py-2.5 px-4 rounded-xl bg-gray-900 text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer flex items-center justify-center gap-1.5"
+                      disabled={isRenewing}
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] bg-[#171717] px-4 text-xs font-medium text-white transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2c2c2a] active:scale-[0.98] disabled:opacity-50"
                     >
-                      <CreditCard className="w-3.5 h-3.5" />
-                      Renew Current Tier
+                      <CreditCard className="h-4 w-4 text-white/80" strokeWidth={1.5} />
+                      <span>Renew current plan</span>
                     </button>
                   ) : (
                     <a
-                      href="https://app.smsinfotek.in"
+                      href={portalUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-2.5 px-4 rounded-xl border border-gray-300 text-gray-800 font-bold text-xs hover:bg-gray-50 transition cursor-pointer flex items-center justify-center gap-1.5 text-center"
+                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-[#171717]/[0.12] bg-white px-4 text-xs font-medium text-[#171717] transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#f2f1ed] active:scale-[0.98]"
                     >
-                      Upgrade on Central Hub
-                      <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
+                      <span>Switch in billing portal</span>
+                      <ArrowUpRight className="h-4 w-4 text-[#6e6d68]" strokeWidth={1.5} />
                     </a>
                   )}
                 </div>
@@ -518,8 +544,7 @@ export function SubscriptionCockpit({
             );
           })}
         </div>
-      </div>
+      </section>
     </div>
   );
 }
-
