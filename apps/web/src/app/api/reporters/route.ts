@@ -158,7 +158,24 @@ export async function POST(req: NextRequest) {
       if (!d.name || !d.email || !d.password) {
         return NextResponse.json({ error: "Name, email and password are required" }, { status: 400 });
       }
-      const exists = await prisma.user.findUnique({ where: { email: d.email as string } });
+      
+      // Email format validation
+      const email = String(d.email).trim().toLowerCase();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
+      }
+      
+      // Phone validation (if provided)
+      if (d.phone) {
+        const phone = String(d.phone).trim();
+        const phoneRegex = /^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/;
+        if (!phoneRegex.test(phone)) {
+          return NextResponse.json({ error: "Invalid phone number format" }, { status: 400 });
+        }
+      }
+      
+      const exists = await prisma.user.findUnique({ where: { email } });
       if (exists) return NextResponse.json({ error: "Email already registered" }, { status: 400 });
 
       // Single transaction: if the ReporterProfile insert fails (FK
@@ -168,9 +185,9 @@ export async function POST(req: NextRequest) {
       const user = await prisma.$transaction(async (tx) => {
         const created = await tx.user.create({
           data: {
-            email: d.email as string,
-            name: d.name as string,
-            phone: (d.phone as string) || null,
+            email,
+            name: String(d.name).trim(),
+            phone: d.phone ? String(d.phone).trim() : null,
             passwordHash,
             role: "REPORTER",
             active: d.active === undefined ? true : Boolean(d.active),
@@ -190,17 +207,34 @@ export async function POST(req: NextRequest) {
       if (!d.name || !d.email) {
         return NextResponse.json({ error: "Name and email are required" }, { status: 400 });
       }
+      
+      // Email format validation
+      const email = String(d.email).trim().toLowerCase();
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
+      }
+      
+      // Phone validation (if provided)
+      if (d.phone) {
+        const phone = String(d.phone).trim();
+        const phoneRegex = /^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/;
+        if (!phoneRegex.test(phone)) {
+          return NextResponse.json({ error: "Invalid phone number format" }, { status: 400 });
+        }
+      }
+      
       const dup = await prisma.user.findFirst({
-        where: { email: d.email as string, NOT: { id: userId } },
+        where: { email, NOT: { id: userId } },
       });
       if (dup) return NextResponse.json({ error: "Email already in use by another account" }, { status: 400 });
 
       await prisma.user.update({
         where: { id: userId },
         data: {
-          name: d.name as string,
-          email: d.email as string,
-          phone: (d.phone as string) || null,
+          name: String(d.name).trim(),
+          email,
+          phone: d.phone ? String(d.phone).trim() : null,
           active: d.active === undefined ? true : Boolean(d.active),
         },
       });

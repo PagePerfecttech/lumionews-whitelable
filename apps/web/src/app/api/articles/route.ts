@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
+import { rateLimit } from "@/lib/rate-limit";
 import { logAudit } from "@/lib/audit";
 import { sanitizeSlug } from "@/lib/slug";
 import { resolveDeskId } from "@/lib/desk-resolver";
@@ -59,14 +61,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ articles, total, page, limit });
   }
 
-  // Public reader feed
+  // Public reader feed - add rate limiting
+  const limited = await rateLimit(req, { maxRequests: 100, windowMs: 60_000, prefix: "articles-feed" });
+  if (limited) return limited;
+
   const category = searchParams.get("category");
   const featured = searchParams.get("featured");
   const breaking = searchParams.get("breaking");
   const limit = parseInt(searchParams.get("limit") || "20");
   const offset = parseInt(searchParams.get("offset") || "0");
 
-  const where: any = { type: "ARTICLE", status: "PUBLISHED" };
+  const where: any = { type: "ARTICLE", status: "PUBLISHED", deletedAt: null };
   if (category) where.category = { slug: category };
   if (featured === "true") where.featured = true;
   if (breaking === "1" || breaking === "true") {
@@ -105,6 +110,7 @@ export async function POST(req: NextRequest) {
     const { title, slug, summary, body: articleBody, categoryId, featuredImage, status, featured, constituencyId, deskId, scheduledAt, tagNames } = body;
 
     if (!title || !title.trim()) return NextResponse.json({ error: "Title is required" }, { status: 400 });
+    if (title.trim().length > 300) return NextResponse.json({ error: "Title too long (max 300 characters)" }, { status: 400 });
     if (!slug || !slug.trim()) return NextResponse.json({ error: "Slug is required" }, { status: 400 });
     if (!categoryId) return NextResponse.json({ error: "Category is required" }, { status: 400 });
 
@@ -155,16 +161,37 @@ export async function POST(req: NextRequest) {
 
     if (Array.isArray(tagNames) && tagNames.length > 0) {
       const slugify = (s: string) => s.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").substring(0, 80);
-      const seen = new Set<string>();
-      for (const raw of tagNames) {
-        const name = String(raw || "").trim();
-        if (!name) continue;
-        const tagSlug = slugify(name);
-        if (!tagSlug || seen.has(tagSlug)) continue;
-        seen.add(tagSlug);
-        const tag = await prisma.tag.upsert({ where: { slug: tagSlug }, update: {}, create: { name, slug: tagSlug } });
-        await prisma.contentTag.create({ data: { contentId: article.id, tagId: tag.id } }).catch(() => {});
-      }
+      
+      // Batch tag operations in a transaction instead of creating each tag sequentially.
+      // This reduces queries from 2N (N upserts + N inserts) to ~2-3 total queries.
+      await prisma.$transaction(async (tx) => {
+        const seen = new Set<string>();
+        const tagIds: string[] = [];
+
+        // Phase 1: Find or create all tags (upserts batched by transaction)
+        for (const raw of tagNames) {
+          const name = String(raw || "").trim();
+          if (!name) continue;
+          const tagSlug = slugify(name);
+          if (!tagSlug || seen.has(tagSlug)) continue;
+          seen.add(tagSlug);
+          
+          const tag = await tx.tag.upsert({
+            where: { slug: tagSlug },
+            update: {},
+            create: { name, slug: tagSlug }
+          });
+          tagIds.push(tag.id);
+        }
+
+        // Phase 2: Batch insert all contentTag links (single INSERT statement)
+        if (tagIds.length > 0) {
+          await tx.contentTag.createMany({
+            data: tagIds.map(tagId => ({ contentId: article.id, tagId })),
+            skipDuplicates: true
+          });
+        }
+      });
     }
 
     await logAudit({

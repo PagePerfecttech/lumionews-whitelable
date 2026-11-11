@@ -28,9 +28,20 @@ async function updateAd(req: NextRequest, params: Promise<{ id: string }>) {
     // Page targeting - normalize "" to null (global).
     if (b.targetPath !== undefined) data.targetPath = b.targetPath?.trim() || null;
     // Schedule columns - accept ISO date string or yyyy-mm-dd; nullable.
-    for (const key of ["startDate", "endDate"] as const) {
-      if (b[key] !== undefined) data[key] = b[key] ? new Date(b[key]) : null;
+    const startDate = b.startDate ? new Date(b.startDate) : null;
+    const endDate = b.endDate ? new Date(b.endDate) : null;
+    
+    // Validate date range (endDate must be after startDate if both provided)
+    if (startDate && endDate && endDate < startDate) {
+      return NextResponse.json(
+        { error: "End date must be after start date" },
+        { status: 400 }
+      );
     }
+    
+    if (b.startDate !== undefined) data.startDate = startDate;
+    if (b.endDate !== undefined) data.endDate = endDate;
+    
     return NextResponse.json(await prisma.ad.update({ where: { id }, data }));
   } catch (error) {
     return apiError(error);

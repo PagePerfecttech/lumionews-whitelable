@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
     const where: Record<string, unknown> = {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,  // ← Added soft-delete filter
       publishedAt: { gte: since },
     };
     if (categorySlug) (where as any).category = { slug: categorySlug };
@@ -71,7 +72,7 @@ export async function GET(req: NextRequest) {
     let totalInWindow = -1;
     if (sp.get("skipTotal") !== "1") {
       totalInWindow = await prisma.content.count({
-        where: { type: "ARTICLE", status: "PUBLISHED", publishedAt: { gte: since } },
+        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, publishedAt: { gte: since } },
       });
     }
 

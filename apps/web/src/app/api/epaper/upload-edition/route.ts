@@ -14,6 +14,24 @@ interface UploadPageInput {
 }
 
 /**
+ * Verify file magic bytes to prevent MIME type spoofing
+ */
+function verifyMagicBytes(buffer: Buffer, ext: string): boolean {
+  const magic = buffer.slice(0, 4);
+  
+  const checks: Record<string, (m: Buffer) => boolean> = {
+    jpg: (m) => m[0] === 0xFF && m[1] === 0xD8 && m[2] === 0xFF,
+    jpeg: (m) => m[0] === 0xFF && m[1] === 0xD8 && m[2] === 0xFF,
+    png: (m) => m[0] === 0x89 && m[1] === 0x50 && m[2] === 0x4E && m[3] === 0x47,
+    webp: (m) => m[0] === 0x52 && m[1] === 0x49 && m[2] === 0x46 && m[3] === 0x46,
+    pdf: (m) => m[0] === 0x25 && m[1] === 0x50 && m[2] === 0x44 && m[3] === 0x46, // %PDF
+  };
+  
+  const checker = checks[ext];
+  return checker ? checker(magic) : true; // If no checker, assume valid
+}
+
+/**
  * POST /api/epaper/upload-edition
  * Allows publishers to directly upload/create an E-Paper Edition from print PDFs or page images.
  * Automatically marks the edition as "ready" and "PUBLISHED" for immediate live viewing on /epaper.
@@ -87,6 +105,15 @@ export async function POST(req: NextRequest) {
           }
 
           const buf = Buffer.from(await file.arrayBuffer());
+          
+          // Verify magic bytes to prevent MIME spoofing
+          if (!verifyMagicBytes(buf, ext)) {
+            return NextResponse.json(
+              { error: `File signature mismatch for ${file.name}. The file extension (${ext}) does not match its actual content. Possible file spoofing detected.` },
+              { status: 400 }
+            );
+          }
+
           const uploadedUrl = await uploadBuffer(buf, ext, file.type || "image/jpeg");
           pages.push({
             pageNumber: i + 1,

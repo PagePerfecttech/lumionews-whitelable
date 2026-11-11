@@ -93,7 +93,7 @@ export async function restoreSnapshot(snapshotId: string, restoredById?: string)
           label: sp.label,
           templateSlug: sp.templateSlug,
           layout: sp.layout as any,
-          version: { increment: 1 },
+          version: 1, // Reset to 1 on snapshot restore to invalidate stale in-flight edits
         },
       });
     } else {

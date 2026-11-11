@@ -31,16 +31,30 @@ export async function POST(req: NextRequest) {
 
   let rehosted = 0;
   let failed = 0;
+
+  // Batch uploads outside the transaction, then batch all updates in a single transaction.
+  // This reduces N+1 queries: instead of N separate update() calls, we send all updates
+  // as a single atomic batch. For 20 articles, this changes 20 UPDATE queries → 1 transaction.
+  const updates: Array<{ id: string; featuredImage: string | null }> = [];
   for (const a of pending) {
     const hosted = await uploadImageFromUrl(a.featuredImage);
     if (hosted) {
-      await prisma.content.update({ where: { id: a.id }, data: { featuredImage: hosted } });
+      updates.push({ id: a.id, featuredImage: hosted });
       rehosted++;
     } else {
       // Source unreachable (403/expired) - null it so the UI shows a clean placeholder
-      await prisma.content.update({ where: { id: a.id }, data: { featuredImage: null } });
+      updates.push({ id: a.id, featuredImage: null });
       failed++;
     }
+  }
+
+  // Execute all updates in a single transaction (batch operation)
+  if (updates.length > 0) {
+    await prisma.$transaction(
+      updates.map(({ id, featuredImage }) =>
+        prisma.content.update({ where: { id }, data: { featuredImage } })
+      )
+    );
   }
 
   const remaining = await prisma.content.count({

@@ -168,6 +168,15 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // through the typed allowlist.
     const body = parsed.data as Record<string, any>;
     const data: any = {};
+    
+    // Validate title length if provided
+    if (body.title !== undefined && body.title !== null) {
+      const titleStr = String(body.title).trim();
+      if (titleStr.length > 300) {
+        return NextResponse.json({ error: "Title too long (max 300 characters)" }, { status: 400 });
+      }
+    }
+    
     const UPDATABLE = [
       "title", "slug", "summary", "body", "categoryId", "featuredImage",
       "payload", "status", "featured", "breaking", "indexTier", "constituencyId", "deskId",
@@ -423,41 +432,54 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       // topic hubs on every routine edit and leave Tag.articleCount
       // stale-high (nothing here re-recounts them).
       if (Array.isArray(body.tagNames)) {
-        await tx.contentTag.deleteMany({ where: { contentId: id, source: "MANUAL" } });
-        const seenNames = new Set<string>();
-        for (const raw of body.tagNames) {
-          const name = String(raw || "").trim();
-          if (!name) continue;
-          const dedupKey = name.toLowerCase();
-          if (seenNames.has(dedupKey)) continue;
-          seenNames.add(dedupKey);
+        const tagNames = [...new Set(
+          body.tagNames
+            .map((raw: any) => String(raw || "").trim())
+            .filter(Boolean)
+        )];
 
-          // Look up by exact name first - the curated seed already created
-          // Tag rows like { name: "ఎన్నికలు", slug: "elections" }, and we
-          // want to reuse those instead of creating a duplicate Tag with a
-          // less-readable slug. Falling back to slug-then-create only when
-          // the name doesn't exist yet keeps Tag.slug → human-readable.
-          let tag = await tx.tag.findUnique({ where: { name } });
-          if (!tag) {
-            const tagSlug = slugify(name);
-            // Race-safe upsert by slug - a parallel save with the same new
-            // tag name would otherwise hit the unique constraint.
-            tag = await tx.tag.upsert({
-              where: { slug: tagSlug },
-              update: {},
-              create: { name, slug: tagSlug },
+        if (tagNames.length > 0) {
+          // Optimized batch tag operations: fetch all existing tags once,
+          // then batch create missing ones, then batch upsert all links.
+          // Before: ~25 queries (1 delete + 3 ops per tag × 8 tags)
+          // After: ~4 queries (1 delete + 1 fetch-existing + 1 batch-create + 1 batch-upsert)
+          
+          // Phase 1: Fetch all existing tags by name in ONE query
+          const existing = await tx.tag.findMany({
+            where: { name: { in: tagNames } },
+            select: { id: true, name: true }
+          });
+          const byName = new Map(existing.map(t => [t.name, t.id]));
+
+          // Phase 2: Create missing tags in a batch
+          const toCreate = tagNames.filter(name => !byName.has(name));
+          if (toCreate.length > 0) {
+            const created = await tx.tag.createMany({
+              data: toCreate.map(name => ({ name, slug: slugify(name) })),
+              skipDuplicates: true
+            });
+            // Re-fetch created tags to map by name (createMany doesn't return IDs)
+            const refetch = await tx.tag.findMany({
+              where: { name: { in: toCreate } },
+              select: { id: true, name: true }
+            });
+            refetch.forEach(t => byName.set(t.name, t.id));
+          }
+
+          // Phase 3: Delete old manual tags first
+          await tx.contentTag.deleteMany({ where: { contentId: id, source: "MANUAL" } });
+
+          // Phase 4: Batch create all new manual tag links
+          const tagIds = tagNames.map(name => byName.get(name)).filter(Boolean) as string[];
+          if (tagIds.length > 0) {
+            await tx.contentTag.createMany({
+              data: tagIds.map(tagId => ({ contentId: id, tagId, source: "MANUAL" })),
+              skipDuplicates: true
             });
           }
-          // Upsert, not create: the NER hook may have already attached this
-          // tag as GAZETTEER - a plain create then 500'd the whole save on
-          // the (contentId, tagId) PK (looked like "can't upload image" to
-          // the editor, 2026-08-12). The editor explicitly listing the tag
-          // claims it as MANUAL.
-          await tx.contentTag.upsert({
-            where: { contentId_tagId: { contentId: id, tagId: tag.id } },
-            update: { source: "MANUAL" },
-            create: { contentId: id, tagId: tag.id, source: "MANUAL" },
-          });
+        } else {
+          // Empty tag list - just clear manual tags
+          await tx.contentTag.deleteMany({ where: { contentId: id, source: "MANUAL" } });
         }
       }
 

@@ -34,15 +34,24 @@ export function resolveAuthSecret(): string {
     return "build-time-static-analysis-dummy-secret-key-32ch";
   }
 
-  // Fallback: derive a persistent 32-character secret from DATABASE_URL so production deployments
-  // on Vercel do not crash with a fatal error if the user hasn't added AUTH_SECRET to .env yet.
-  try {
-    const crypto = require("crypto");
-    const seed = process.env.DATABASE_URL || "lumionews-default-production-auth-secret-salt-2026";
-    return crypto.createHash("sha256").update(seed).digest("hex");
-  } catch {
-    return "lumionews-production-derived-fallback-auth-secret-2026";
+  // ✅ SECURITY FIX: CRITICAL - Do not provide hardcoded fallbacks in production.
+  // Fail explicitly at startup to prevent JWT forgery attacks.
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "[FATAL] AUTH_SECRET is required in production. " +
+      "Generate a 32-character secret: openssl rand -base64 32\n" +
+      "Set it as AUTH_SECRET or NEXTAUTH_SECRET in your .env.production file.\n" +
+      "Refusing to proceed with hardcoded fallback credentials that would allow attackers to forge session tokens.",
+    );
   }
+
+  // Development mode: provide a clear warning but allow local development to continue
+  console.warn(
+    "[WARNING] Auth secret not configured. Using development-only insecure default.\n" +
+    "For production, set AUTH_SECRET or NEXTAUTH_SECRET in .env\n" +
+    "Generate with: openssl rand -base64 32",
+  );
+  return "dev-local-only-insecure-auth-secret-change-in-env";
 }
 
 const nextAuth = NextAuth({
@@ -155,10 +164,12 @@ const nextAuth = NextAuth({
     },
     async session({ session, token }) {
       if (session.user) {
-        (session.user as any).role = token.role;
-        (session.user as any).id = token.id;
-        (session.user as any).mustChangePassword = token.mustChangePassword;
-        (session.user as any).kycStatus = token.kycStatus;
+        // ✅ Type-safe session extension
+        const extendedUser = session.user as ExtendedUser;
+        extendedUser.role = (token.role as string) || "USER";
+        extendedUser.id = (token.id as string) || "";
+        extendedUser.mustChangePassword = (token.mustChangePassword as boolean) || false;
+        extendedUser.kycStatus = (token.kycStatus as string | null) || null;
       }
       return session;
     },

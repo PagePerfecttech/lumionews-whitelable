@@ -8,12 +8,23 @@
  *   features (submit article, view earnings) are unlocked
  *
  * Run with:  bun run packages/db/scripts/seed-test-users.ts
+ *
+ * ✅ SECURITY: This script is blocked on production to prevent accidental
+ * seeding of test credentials on live systems.
  */
 import { hash } from "bcryptjs";
 import { prisma } from "../src/index";
 
+// ✅ SECURITY FIX: HIGH - Prevent accidental execution on production databases
 if (process.env.NODE_ENV === "production") {
-  console.error("FATAL: seed-test-users.ts contains known test credentials and must never be executed against a production database.");
+  console.error(
+    "❌ [FATAL] seed-test-users.ts contains known test credentials and must NEVER be executed against a production database.\n" +
+    "\n" +
+    "This script seeds accounts with weak test passwords (admin123, editor123, etc.).\n" +
+    "If you are trying to create users on production, use the /api/reporters or /api/admin/users endpoints instead.\n" +
+    "\n" +
+    "If you genuinely need to seed test data on a production-like environment, temporarily unset NODE_ENV and re-run.\n",
+  );
   process.exit(1);
 }
 

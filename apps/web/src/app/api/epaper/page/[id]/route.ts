@@ -87,18 +87,39 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Provide blocks | setArticle | setLocked | columns" }, { status: 400 });
     }
 
-    // Bump version atomically with the layout write. Using `increment` keeps it
-    // race-safe even if two writes get here at the same moment - one will see
-    // the bumped version and (if it passed expectedVersion) succeed, the
-    // other's expectedVersion will now be stale on the NEXT request.
-    const updated = await prisma.epaperPage.update({
-      where: { id },
+    // ATOMIC version-gated update: only succeeds if version still matches.
+    // If two writes arrive simultaneously, the second will see version mismatch
+    // and fail with 409, forcing the client to retry.
+    const expectedVersion = typeof body?.expectedVersion === "number" ? body.expectedVersion : page.version;
+    const updated = await prisma.epaperPage.updateMany({
+      where: {
+        id,
+        version: expectedVersion, // Atomic gate - fails if version changed
+      },
       data: {
         layout: layout as any,
         version: { increment: 1 },
       },
     });
-    return NextResponse.json(updated);
+
+    // Check if the update actually happened (count > 0) or was rejected due to version mismatch
+    if (updated.count === 0) {
+      // Version mismatch - fetch current version for client
+      const current = await prisma.epaperPage.findUnique({ where: { id } });
+      return NextResponse.json(
+        {
+          error: "Conflict",
+          code: "STALE_VERSION",
+          message: `Page was edited by another user. Your version: ${expectedVersion}, current: ${current?.version}.`,
+          currentVersion: current?.version,
+        },
+        { status: 409 },
+      );
+    }
+
+    // Fetch updated page to return new version
+    const result = await prisma.epaperPage.findUnique({ where: { id } });
+    return NextResponse.json(result);
   } catch (e) {
     return apiError(e);
   }

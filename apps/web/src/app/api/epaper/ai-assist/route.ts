@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
       // Spec #1 #133: read Content where type=ARTICLE. `breaking` is no
       // longer a per-row flag (BREAKING_NEWS is its own type) so dropped.
       const articles = await prisma.content.findMany({
-        where: { type: "ARTICLE", status: "PUBLISHED", publishedAt: { gte: since } },
+        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, publishedAt: { gte: since } },
         select: {
           id: true, title: true, summary: true, featured: true, viewCount: true,
           category: { select: { name: true } },

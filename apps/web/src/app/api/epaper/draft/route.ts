@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const articles = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED" },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
       orderBy: { publishedAt: "desc" },
       take: 600,
       select: { id: true, title: true, summary: true, constituencyId: true, category: { select: { slug: true } } },

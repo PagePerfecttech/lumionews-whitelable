@@ -15,6 +15,7 @@ import { processImageBuffer } from "./image-process";
 
 const CONN = process.env.AZURE_STORAGE_CONNECTION_STRING;
 const CONTAINER = "uploads";
+const PRIVATE_CONTAINER = process.env.AZURE_STORAGE_PRIVATE_CONTAINER || "kyc-documents-private";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"];
 const EXT_BY_TYPE: Record<string, string> = {
@@ -94,7 +95,9 @@ export function videoUploadSas(
   return { uploadUrl: `${base}?${sas}`, blobUrl: base };
 }
 
-/** Upload a raw buffer to Cloudflare R2 or Azure Blob, returning its public URL. */
+/**
+ * Upload a raw buffer to Cloudflare R2 or Azure Blob, returning its public URL.
+ */
 export async function uploadBuffer(buffer: Buffer, ext: string, contentType: string): Promise<string> {
   if (isR2Configured()) {
     return uploadBufferToR2(buffer, ext, contentType);
@@ -127,6 +130,78 @@ export async function uploadBuffer(buffer: Buffer, ext: string, contentType: str
     console.error("[uploadBuffer] Local disk fallback failed:", err);
     throw new Error("Storage not configured and local disk write failed");
   }
+}
+
+/**
+ * ✅ SECURITY FIX: HIGH - Upload KYC documents to a PRIVATE storage container.
+ * 
+ * KYC documents (Aadhaar, PAN, ID proof, address proof) contain sensitive PII
+ * and must NOT be publicly accessible. This function uploads to a private
+ * container and returns the filename only (not a public URL).
+ *
+ * To access KYC documents, admins must use the GET /api/reporters/[id]/kyc-document
+ * endpoint which generates short-lived signed read URLs.
+ */
+export async function uploadKycDocument(
+  buffer: Buffer,
+  ext: string,
+  contentType: string,
+  reporterId: string,
+  docType: "aadhaar_front" | "aadhaar_back" | "pan" | "photo" | "id_proof" | "address_proof",
+): Promise<string> {
+  // Validate input
+  if (!reporterId || !reporterId.trim()) {
+    throw new Error("reporterId is required for KYC document uploads");
+  }
+
+  const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+  if (!ALLOWED_MIMES.has(contentType)) {
+    throw new Error(`Invalid MIME type for KYC document: ${contentType}. Only JPEG, PNG, WebP allowed.`);
+  }
+
+  const MAX_KYC_SIZE = 10 * 1024 * 1024; // 10MB max per document
+  if (buffer.length > MAX_KYC_SIZE) {
+    throw new Error(`KYC document too large: ${(buffer.length / 1024 / 1024).toFixed(1)}MB. Max: 10MB`);
+  }
+
+  // Generate a safe filename that includes the reporter ID and document type
+  // Format: kyc/{reporterId}/{docType}.{ext}
+  const filename = `kyc/${reporterId}/${docType}.${ext}`;
+
+  if (isR2Configured()) {
+    // TODO: Implement R2 private bucket upload
+    // For now, fall through to Azure Blob
+  }
+
+  if (CONN) {
+    try {
+      const container = BlobServiceClient.fromConnectionString(CONN).getContainerClient(PRIVATE_CONTAINER);
+      const blob = container.getBlockBlobClient(filename);
+      
+      // ✅ SECURITY: Do NOT set Cache-Control to public
+      // Private documents should not be cached by CDNs without authentication
+      await blob.uploadData(buffer, {
+        blobHTTPHeaders: {
+          blobContentType: contentType,
+          blobCacheControl: "private, no-cache, no-store, must-revalidate",
+        },
+        metadata: {
+          reporterId,
+          docType,
+          uploadedAt: new Date().toISOString(),
+        },
+      });
+
+      // ✅ SECURITY: Return only the filename, NOT the public URL
+      // Public URLs will be generated on-demand by authenticated API endpoint
+      return filename;
+    } catch (azureErr) {
+      console.error("[uploadKycDocument] Azure Blob upload failed:", azureErr);
+      throw new Error("Failed to upload KYC document to secure storage");
+    }
+  }
+
+  throw new Error("KYC storage not configured. Secure blob storage is required for KYC documents.");
 }
 
 /**
@@ -177,6 +252,55 @@ export async function uploadImageFromUrlWithMeta(
 
 export async function uploadImageFromUrl(srcUrl: string | null | undefined): Promise<string | null> {
   return (await uploadImageFromUrlWithMeta(srcUrl))?.url ?? null;
+}
+
+/**
+ * ✅ SECURITY FIX: HIGH - Generate a short-lived (15-minute) signed read URL for KYC documents.
+ *
+ * This ensures KYC documents can only be accessed by:
+ * 1. Authenticated ADMIN users via the /api/reporters/[id]/kyc-document endpoint
+ * 2. For a maximum of 15 minutes from generation
+ * 3. All access is logged in the audit trail
+ *
+ * @param kycFilename The private filename returned from uploadKycDocument() (e.g., "kyc/{reporterId}/{docType}.jpg")
+ * @returns A short-lived HTTPS URL with SAS parameters, or null if storage is not configured
+ */
+export async function generateKycDocumentSignedUrl(kycFilename: string): Promise<string | null> {
+  if (!CONN) {
+    console.error("[generateKycDocumentSignedUrl] Azure Blob storage not configured");
+    return null;
+  }
+
+  try {
+    const parsed = parseConnString(CONN);
+    if (!parsed) {
+      console.error("[generateKycDocumentSignedUrl] Failed to parse Azure connection string");
+      return null;
+    }
+
+    const { accountName, accountKey, suffix } = parsed;
+    const cred = new StorageSharedKeyCredential(accountName, accountKey);
+
+    const now = Date.now();
+    const expiryTime = 15 * 60 * 1000; // 15 minutes
+
+    const sas = generateBlobSASQueryParameters(
+      {
+        containerName: PRIVATE_CONTAINER,
+        blobName: kycFilename,
+        permissions: BlobSASPermissions.parse("r"), // read-only
+        startsOn: new Date(now - 60_000), // valid from 1 minute ago (clock skew tolerance)
+        expiresOn: new Date(now + expiryTime),
+        protocol: SASProtocol.Https,
+      },
+      cred,
+    ).toString();
+
+    return `https://${accountName}.blob.${suffix}/${PRIVATE_CONTAINER}/${kycFilename}?${sas}`;
+  } catch (err) {
+    console.error("[generateKycDocumentSignedUrl] Failed to generate signed URL:", err);
+    return null;
+  }
 }
 
 /**

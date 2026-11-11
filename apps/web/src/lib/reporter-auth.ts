@@ -17,11 +17,24 @@ function getReporterSecret(): string {
     return "build-time-static-analysis-dummy-secret-key-32ch";
   }
 
+  // ✅ SECURITY FIX: CRITICAL - Do not provide hardcoded fallbacks. Fail explicitly.
+  // If this is reached in production, it means the deployment is missing the required
+  // environment variable. Better to crash at startup than silently use insecure defaults.
   if (process.env.NODE_ENV === "production") {
     throw new Error(
-      "FATAL: REPORTER_TOKEN_SECRET or NEXTAUTH_SECRET is required in production. Refusing to sign or verify tokens with insecure fallback credentials.",
+      "[FATAL] REPORTER_TOKEN_SECRET is required in production. " +
+      "Generate a 32-character secret: openssl rand -base64 32\n" +
+      "Set it as REPORTER_TOKEN_SECRET or NEXTAUTH_SECRET in your .env.production file.\n" +
+      "Refusing to proceed with hardcoded fallback credentials that expose the system to JWT forgery attacks.",
     );
   }
+
+  // Development mode: provide a clear warning but allow local development to continue
+  console.warn(
+    "[WARNING] Reporter token secret not configured. Using development-only insecure default.\n" +
+    "For production, set REPORTER_TOKEN_SECRET or NEXTAUTH_SECRET in .env\n" +
+    "Generate with: openssl rand -base64 32",
+  );
   return "dev-local-only-insecure-reporter-secret-change-in-env";
 }
 

@@ -6,7 +6,10 @@ export async function GET() {
   const session = await requireAuth(["ADMIN"]);
   if (isAuthError(session)) return session;
   try {
-    const configs = await prisma.paymentConfig.findMany({ orderBy: { rate: "asc" } });
+    const configs = await prisma.paymentConfig.findMany({
+      orderBy: { rate: "asc" },
+      take: 1000, // Safety limit for admin listing
+    });
     return NextResponse.json(configs);
   } catch (error) {
     return apiError(error);

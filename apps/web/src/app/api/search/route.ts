@@ -2,10 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { rateLimit } from "@/lib/rate-limit";
 
+// Sanitize search input to prevent injection
+function sanitizeSearchInput(input: string): string {
+  return input
+    .trim()
+    .slice(0, 200) // Limit length
+    .replace(/[\\%_]/g, "\\$&"); // Escape SQL wildcards
+}
+
 export async function GET(req: NextRequest) {
   const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "search" }); if (limited) return limited;
   const q = req.nextUrl.searchParams.get("q")?.trim();
   if (!q || q.length < 2) return NextResponse.json({ articles: [], total: 0 });
+
+  const sanitizedQ = sanitizeSearchInput(q);
 
   const page = parseInt(req.nextUrl.searchParams.get("page") || "1");
   const limit = 15;
@@ -14,10 +24,11 @@ export async function GET(req: NextRequest) {
   const where = {
     type: "ARTICLE" as const,
     status: "PUBLISHED" as const,
+    deletedAt: null,
     OR: [
-      { title: { contains: q, mode: "insensitive" as const } },
-      { summary: { contains: q, mode: "insensitive" as const } },
-      { body: { contains: q, mode: "insensitive" as const } },
+      { title: { contains: sanitizedQ, mode: "insensitive" as const } },
+      { summary: { contains: sanitizedQ, mode: "insensitive" as const } },
+      { body: { contains: sanitizedQ, mode: "insensitive" as const } },
     ],
   };
 

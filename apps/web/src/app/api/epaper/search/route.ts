@@ -20,6 +20,7 @@ export async function GET(req: NextRequest) {
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,
       OR: [
         { title: { contains: q, mode: "insensitive" } },
         { summary: { contains: q, mode: "insensitive" } },

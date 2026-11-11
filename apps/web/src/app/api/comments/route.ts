@@ -10,6 +10,13 @@ export async function GET(req: NextRequest) {
   const contentId = sp.get("contentId") || sp.get("articleId");
   if (!contentId) return NextResponse.json([]);
 
+  // Verify the content exists and is not deleted
+  const content = await prisma.content.findUnique({
+    where: { id: contentId },
+    select: { id: true, deletedAt: true },
+  });
+  if (!content || content.deletedAt) return NextResponse.json([]); // Don't show comments on deleted content
+
   const comments = await prisma.comment.findMany({
     where: { contentId, approved: true },
     orderBy: { createdAt: "desc" },

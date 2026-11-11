@@ -221,6 +221,7 @@ model Category {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([active, sortOrder])
   @@map("categories")
 }
 
@@ -886,6 +887,9 @@ model Desk {
 
   @@index([branch])
   @@index([parentId])
+  // ✅ PERFORMANCE: Multi-column sort for desk listing (/api/desks)
+  // Query: findMany({ where: { branch? }, orderBy: [{ branch }, { sortOrder }, { nameEn }] })
+  @@index([branch, sortOrder, nameEn])
   @@map("desks")
 }
 
@@ -1359,6 +1363,8 @@ model Content {
   @@index([constituencyId])
   @@index([deskId])
   @@index([deletedAt])
+  // ✅ PERFORMANCE: Index for breaking news ticker + homepage featured cards
+  @@index([breaking, featured, publishedAt(sort: Desc)])
   // Perf - the /content list + admin dashboards order by createdAt DESC and
   // filter by deletedAt (almost always `IS NULL`). This composite turns the
   // homepage query from a deletedAt-then-sort scan into an index-only walk.
@@ -1368,6 +1374,25 @@ model Content {
   // the soft-delete filter + createdAt order. Covers the /content table's
   // status-chip filter UI.
   @@index([status, deletedAt, createdAt(sort: Desc)])
+  // ============ PRIORITY 1 INDEXES - Added for major performance gains ============
+  // ✅ Admin content list filtering - combines categoryId + type + status + sort
+  // Used by /api/content cursor pagination, /api/review queue, admin dashboards
+  @@index([categoryId, type, status, createdAt(sort: Desc)])
+  // ✅ Content listing by status + type + sort (when category not filtered)
+  // Public feeds like /api/articles GET use this for admin list views
+  @@index([status, type, createdAt(sort: Desc)])
+  // ✅ Scheduled content publishing cron (/api/cron/publish-scheduled)
+  // Query: findMany({ where: { status: "SCHEDULED", scheduledAt: { lte: now } } })
+  @@index([status, scheduledAt])
+  // ============ PRIORITY 2 INDEXES - High-impact optimizations ============
+  // ✅ Author filtering with status (reporter sees their articles)
+  // Used by /api/content route visibility scoping for REPORTER role
+  @@index([authorId, status, createdAt(sort: Desc)])
+  // ✅ Assigned reviewer queue (sub-editor review workflow)
+  // Used by /api/review GET when filtering articles assigned to a sub-editor
+  @@index([assignedReviewerId, status, createdAt(sort: Desc)])
+  // ✅ Full-text search index for article body (PostgreSQL GIN)
+  // Note: To enable, run: CREATE INDEX idx_content_fts ON "contents" USING GIN (to_tsvector('english', "body"));
   @@map("contents")
 }
 
@@ -1387,6 +1412,10 @@ model ContentTag {
   // "find all content for this tag" - drives /tag/[slug] pages and needs
   // its own index, because the PK is leftmost-prefix on contentId.
   @@index([tagId])
+  // ✅ PERFORMANCE: Index for filtering tags by source (MANUAL vs GAZETTEER).
+  // Needed by content/[id]/route.ts PUT when deleting MANUAL tags:
+  // DELETE FROM content_tags WHERE contentId=X AND source='MANUAL'
+  @@index([contentId, source])
   @@map("content_tags")
 }
 

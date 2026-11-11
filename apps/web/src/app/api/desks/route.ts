@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, deskCreateSchema } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { cachedJson } from "@/lib/http-cache";
+import { getCachedDesksByBranch } from "@/lib/cache-utils";
+import { revalidateTag } from "next/cache";
 
 // GET /api/desks[?branch=…&limit=500] - list all desks (auth required, used
 // by article editor + Desks CRUD page).
@@ -18,13 +20,14 @@ export async function GET(req: NextRequest) {
       Math.max(parseInt(searchParams.get("limit") || "500"), 1),
       1000,
     );
-    const desks = await prisma.desk.findMany({
-      where: branch ? { branch: branch as any } : undefined,
-      include: { _count: { select: { contents: true } } },
-      orderBy: [{ branch: "asc" }, { sortOrder: "asc" }, { nameEn: "asc" }],
-      take: limit,
-    });
-    return cachedJson(req, desks, { maxAge: 5, staleWhileRevalidate: 60 });
+    
+    // Use database-level caching to avoid repeated queries
+    const desks = await getCachedDesksByBranch(branch || undefined);
+    
+    // Apply limit to cached results
+    const limited = desks.slice(0, limit);
+    
+    return cachedJson(req, limited, { maxAge: 5, staleWhileRevalidate: 60 });
   } catch (e) {
     return apiError(e);
   }
@@ -63,6 +66,10 @@ export async function POST(req: NextRequest) {
         active: active !== false,
       },
     });
+    
+    // Invalidate desk cache after creation
+    revalidateTag('desks');
+    
     return NextResponse.json(desk, { status: 201 });
   } catch (e) {
     return apiError(e);

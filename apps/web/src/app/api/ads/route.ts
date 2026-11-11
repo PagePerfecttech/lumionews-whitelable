@@ -2,11 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, AdPosition } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
-    return NextResponse.json(await prisma.ad.findMany({ orderBy: { createdAt: "desc" } }));
+    const page = parseInt(req.nextUrl.searchParams.get("page") || "1");
+    const limit = parseInt(req.nextUrl.searchParams.get("limit") || "50");
+    const validLimit = Math.min(Math.max(1, limit), 100); // 1-100 ads per page
+    const offset = (Math.max(1, page) - 1) * validLimit;
+
+    const [ads, total] = await Promise.all([
+      prisma.ad.findMany({
+        orderBy: { createdAt: "desc" },
+        take: validLimit,
+        skip: offset,
+      }),
+      prisma.ad.count(),
+    ]);
+    return NextResponse.json({ ads, total, page: Math.max(1, page), limit: validLimit });
   } catch (error) {
     return apiError(error);
   }

@@ -73,7 +73,13 @@ export async function POST(req: NextRequest) {
     const getMany = (idList: string[]) => idList.map(get).filter(Boolean) as EpaperArticle[];
 
     // Ads keyed by pageNumber → { top, bottom }
-    const adRows = await prisma.epaperAd.findMany({ where: { editionId: edition.id } });
+    const adRows = await prisma.epaperAd.findMany({
+      where: {
+        editionId: edition.id,
+        // Only include non-expired ads
+        expiryDate: { gte: new Date() },
+      },
+    });
     const adsByPage = new Map<number, { top?: string; bottom?: string }>();
     for (const ad of adRows) {
       const e = adsByPage.get(ad.pageNumber) || {};
