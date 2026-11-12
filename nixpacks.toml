@@ -18,7 +18,7 @@ aptPkgs = [
 
 [phases.install]
 cmds = [
-  "bun install",
+  "rm -f bun.lock && bun install",
   "node node_modules/playwright/cli.js install chromium --with-deps"
 ]
 
