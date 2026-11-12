@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
     });
     
     // Invalidate desk cache after creation
-    revalidateTag('desks');
+    try { revalidateTag("desks", "global"); } catch {}
     
     return NextResponse.json(desk, { status: 201 });
   } catch (e) {

@@ -76,8 +76,6 @@ export async function POST(req: NextRequest) {
     const adRows = await prisma.epaperAd.findMany({
       where: {
         editionId: edition.id,
-        // Only include non-expired ads
-        expiryDate: { gte: new Date() },
       },
     });
     const adsByPage = new Map<number, { top?: string; bottom?: string }>();

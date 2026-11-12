@@ -17,54 +17,75 @@
  *   logger.warn({ requestMs: 2500 }, 'Slow query detected');
  */
 
-import pino, { Logger as PinoLogger } from 'pino';
 import * as Sentry from '@sentry/nextjs';
 import { NextRequest } from 'next/server';
 
-type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
-// ============================================================================
-// PINO CONFIGURATION
-// ============================================================================
-
-function createLogger(): PinoLogger {
-  const isDev = process.env.NODE_ENV === 'development';
-  const logLevel = (process.env.PINO_LOG_LEVEL || 'info') as LogLevel;
-  const isPretty = process.env.PINO_PRETTY === 'true' || (isDev && process.env.PINO_PRETTY !== 'false');
-
-  const transport = isPretty
-    ? pino.transport({
-        target: 'pino-pretty',
-        options: {
-          colorize: true,
-          levelFirst: true,
-          singleLine: false,
-          translateTime: 'yyyy-mm-dd HH:MM:ss',
-          ignore: 'pid,hostname',
-        },
-      })
-    : undefined;
-
-  return pino(
-    {
-      level: logLevel,
-      base: {
-        // Remove default fields that clutter logs
-        pid: undefined,
-        hostname: undefined,
-      },
-      // Add service metadata
-      ...(!isDev && {
-        service: process.env.DATADOG_SERVICE_NAME || 'lumionews-web',
-        environment: process.env.DATADOG_ENVIRONMENT || process.env.NODE_ENV || 'development',
-        version: process.env.APP_VERSION || '1.0.0',
-      }),
-    },
-    transport,
-  );
+export interface StructuredLogger {
+  trace(obj: Record<string, unknown> | string, msg?: string): void;
+  debug(obj: Record<string, unknown> | string, msg?: string): void;
+  info(obj: Record<string, unknown> | string, msg?: string): void;
+  warn(obj: Record<string, unknown> | string, msg?: string): void;
+  error(obj: Record<string, unknown> | string, msg?: string): void;
+  fatal(obj: Record<string, unknown> | string, msg?: string): void;
 }
 
-export const logger: PinoLogger = createLogger();
+// ============================================================================
+// ZERO-DEPENDENCY STRUCTURED JSON LOGGER
+// Serverless-safe, works on Vercel, Node.js, Edge, and Railway without pino worker crashes
+// ============================================================================
+
+function createStructuredLogger(): StructuredLogger {
+  const isDev = process.env.NODE_ENV === 'development';
+  const service = process.env.DATADOG_SERVICE_NAME || 'lumionews-web';
+  const environment = process.env.DATADOG_ENVIRONMENT || process.env.NODE_ENV || 'development';
+  const version = process.env.APP_VERSION || '1.0.0';
+
+  const write = (level: LogLevel, first: Record<string, unknown> | string, second?: string) => {
+    const msg = typeof first === 'string' ? first : second || '';
+    const metadata = typeof first === 'object' && first !== null ? first : {};
+
+    if (isDev) {
+      const fn = level === 'error' || level === 'fatal' ? console.error : level === 'warn' ? console.warn : console.log;
+      if (Object.keys(metadata).length > 0) {
+        fn(`[${level.toUpperCase()}] ${msg}`, metadata);
+      } else {
+        fn(`[${level.toUpperCase()}] ${msg}`);
+      }
+      return;
+    }
+
+    const payload = {
+      level,
+      time: new Date().toISOString(),
+      msg,
+      service,
+      environment,
+      version,
+      ...metadata,
+    };
+
+    if (level === 'error' || level === 'fatal') {
+      console.error(JSON.stringify(payload));
+    } else if (level === 'warn') {
+      console.warn(JSON.stringify(payload));
+    } else {
+      console.log(JSON.stringify(payload));
+    }
+  };
+
+  return {
+    trace: (obj, msg) => write('trace', obj, msg),
+    debug: (obj, msg) => write('debug', obj, msg),
+    info: (obj, msg) => write('info', obj, msg),
+    warn: (obj, msg) => write('warn', obj, msg),
+    error: (obj, msg) => write('error', obj, msg),
+    fatal: (obj, msg) => write('fatal', obj, msg),
+  };
+}
+
+export const logger: StructuredLogger = createStructuredLogger();
 
 // ============================================================================
 // API REQUEST CONTEXT LOGGING

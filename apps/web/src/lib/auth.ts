@@ -189,7 +189,7 @@ const nextAuth = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         // ✅ Type-safe session extension
-        const extendedUser = session.user as ExtendedUser;
+        const extendedUser = session.user as unknown as ExtendedUser;
         extendedUser.role = (token.role as string) || "USER";
         extendedUser.id = (token.id as string) || "";
         extendedUser.mustChangePassword = (token.mustChangePassword as boolean) || false;
