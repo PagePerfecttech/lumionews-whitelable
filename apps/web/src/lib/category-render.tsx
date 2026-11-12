@@ -21,9 +21,10 @@ import { SectionHub } from "@/lib/section-hub";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { HUB_PAGE_SIZE, categoryWhere, getHubPageCount } from "@/lib/hub-pagination";
 import { metaTitle, metaDescription } from "@/lib/meta-text";
+import { getTenantConfig } from "@rayalaseema/config";
 
 function siteUrl(): string {
-  return process.env.SITE_URL || "https://rayalaseemanews.com";
+  return process.env.SITE_URL || getTenantConfig().siteUrl;
 }
 
 export async function buildCategoryMetadata(slug: string): Promise<Metadata> {
@@ -41,7 +42,7 @@ export async function buildCategoryMetadata(slug: string): Promise<Metadata> {
     title: { absolute: metaTitle(`${nameEn} News in Telugu - ${cat.name} వార్తలు`) },
     description: metaDescription(
       cat.description ||
-        `${cat.name} (${nameEn}) తాజా వార్తలు, విశ్లేషణలు, ప్రత్యేక కథనాలు. Latest ${nameEn} news in Telugu from Rayalaseema News - రాయలసీమ న్యూస్.`,
+        `${cat.name} (${nameEn}) తాజా వార్తలు, విశ్లేషణలు, ప్రత్యేక కథనాలు. Latest ${nameEn} news in Telugu from ${getTenantConfig().name || "News Portal"}.`,
     ),
     alternates: { canonical: url },
     openGraph: {

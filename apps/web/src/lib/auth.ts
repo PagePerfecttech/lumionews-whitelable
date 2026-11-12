@@ -1,8 +1,9 @@
 import NextAuth, { CredentialsSignin } from "next-auth";
 import type { NextAuthResult } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { prisma, Role } from "@rayalaseema/db";
-import { compare, hash } from "bcryptjs";
+import { prisma } from "@rayalaseema/db";
+import { compare } from "bcryptjs";
+import { randomBytes, createHash } from "node:crypto";
 import { normalizeEmail } from "./email";
 import { normalizeCode } from "./user-code";
 
@@ -25,6 +26,16 @@ interface ExtendedUser {
   kycStatus: string | null;
 }
 
+const BUILD_DUMMY_DB_URL = "postgresql://build:build@localhost:5432/build";
+
+function getEphemeralAuthSecret(): string {
+  const g = globalThis as { __lumioEphemeralAuthSecret?: string };
+  if (!g.__lumioEphemeralAuthSecret) {
+    g.__lumioEphemeralAuthSecret = randomBytes(32).toString("hex");
+  }
+  return g.__lumioEphemeralAuthSecret;
+}
+
 export function resolveAuthSecret(): string {
   const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (secret && secret.trim()) return secret.trim();
@@ -34,34 +45,31 @@ export function resolveAuthSecret(): string {
     return "build-time-static-analysis-dummy-secret-key-32ch";
   }
 
-  // ✅ SECURITY FIX: CRITICAL - Do not provide hardcoded fallbacks in production.
-  // Fail explicitly at startup to prevent JWT forgery attacks.
+  // Never share a static hardcoded fallback secret across deployments.
+  // If AUTH_SECRET is temporarily unset during initial provisioning, derive a
+  // deployment-scoped secret only from real private deployment secrets (never
+  // from the build-time localhost dummy URL), otherwise generate a per-process random secret.
+  const dbUrl = process.env.DATABASE_URL?.trim();
+  const hasRealDbUrl = Boolean(dbUrl && dbUrl !== BUILD_DUMMY_DB_URL);
+  const saasSecret = process.env.SAAS_CLIENT_SECRET?.trim() || "";
+  const licenseKey = process.env.SAAS_LICENSE_KEY?.trim() || "";
+
   if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "[FATAL] AUTH_SECRET is required in production. " +
-      "Generate a 32-character secret: openssl rand -base64 32\n" +
-      "Set it as AUTH_SECRET or NEXTAUTH_SECRET in your .env.production file.\n" +
-      "Refusing to proceed with hardcoded fallback credentials that would allow attackers to forge session tokens.",
+    console.error(
+      "[auth] SECURITY WARNING: AUTH_SECRET / NEXTAUTH_SECRET is not configured. Configure a unique AUTH_SECRET environment variable per deployment.",
     );
   }
 
-  // Development mode: provide a clear warning but allow local development to continue
-  console.warn(
-    "[WARNING] Auth secret not configured. Using development-only insecure default.\n" +
-    "For production, set AUTH_SECRET or NEXTAUTH_SECRET in .env\n" +
-    "Generate with: openssl rand -base64 32",
-  );
-  return "dev-local-only-insecure-auth-secret-change-in-env";
+  if (hasRealDbUrl || saasSecret) {
+    return createHash("sha256")
+      .update([hasRealDbUrl ? dbUrl : "", saasSecret, licenseKey, process.env.SITE_URL?.trim() || ""].join("|"))
+      .digest("hex");
+  }
+
+  return getEphemeralAuthSecret();
 }
 
-// Ensure AUTH_SECRET is persistently available in environment variables for internal Auth.js assertions
-const derivedSecret = resolveAuthSecret();
-if (!process.env.AUTH_SECRET) {
-  process.env.AUTH_SECRET = derivedSecret;
-}
-if (!process.env.NEXTAUTH_SECRET) {
-  process.env.NEXTAUTH_SECRET = derivedSecret;
-}
+const resolvedSecret = resolveAuthSecret();
 
 // In production or multi-tenant Vercel deployments, trust the host from request headers.
 // Strip stale localhost values that might have been copied from local .env into cloud host variables.
@@ -76,15 +84,15 @@ if (process.env.NODE_ENV === "production" || process.env.VERCEL) {
 }
 
 const nextAuth = NextAuth({
-  secret: derivedSecret,
+  secret: resolvedSecret,
   providers: [
     Credentials({
       name: "credentials",
       // `email` retained as the field name for backwards compatibility with
       // anything that still posts {email, password}; the value can be EITHER
-      // an email address OR a 6-digit user code OR username "admin". We auto-detect by shape.
+      // a registered email address OR a staff login code.
       credentials: {
-        email: { label: "Email or 6-digit code", type: "text" },
+        email: { label: "Email or Staff Code", type: "text" },
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
@@ -93,146 +101,24 @@ const nextAuth = NextAuth({
         try {
           const rawIdentifier = String(credentials.email).trim();
           const submittedPass = String(credentials.password);
-          const isUsernameAdmin =
-            rawIdentifier.toLowerCase() === "admin" ||
-            rawIdentifier.toLowerCase() === "administrator" ||
-            rawIdentifier.toLowerCase() === "superuser";
+          if (!rawIdentifier || !submittedPass) return null;
 
           const code = normalizeCode(rawIdentifier);
           const normalizedEmail = normalizeEmail(rawIdentifier);
-
-          // 1. Database auto-initialization safeguard:
-          // If a freshly deployed cloud database (e.g. Neon) does not have tables yet,
-          // automatically run the baseline migration so login never crashes on missing tables.
-          let user: any = null;
-          try {
-            if (isUsernameAdmin) {
-              user = await prisma.user.findFirst({
-                where: { role: "ADMIN", active: true },
-                include: { reporterProfile: { select: { kycStatus: true } } },
-                orderBy: { createdAt: "asc" },
-              });
-            } else {
-              user = await prisma.user.findUnique({
-                where: code ? { userCode: code } : { email: normalizedEmail },
-                include: { reporterProfile: { select: { kycStatus: true } } },
-              });
-            }
-          } catch (dbErr: any) {
-            const errStr = String(dbErr?.message || "").toLowerCase();
-            if (
-              errStr.includes("does not exist") ||
-              errStr.includes("p2021") ||
-              errStr.includes("relation") ||
-              errStr.includes("table")
-            ) {
-              console.warn("[NextAuth Authorize] Database table missing. Auto-applying baseline schema...");
-              try {
-                const { applyBaselineSchema, seedInitialMetadata } = await import("@rayalaseema/db");
-                await applyBaselineSchema();
-                await seedInitialMetadata();
-                if (isUsernameAdmin) {
-                  user = await prisma.user.findFirst({
-                    where: { role: "ADMIN", active: true },
-                    include: { reporterProfile: { select: { kycStatus: true } } },
-                    orderBy: { createdAt: "asc" },
-                  });
-                } else {
-                  user = await prisma.user.findUnique({
-                    where: code ? { userCode: code } : { email: normalizedEmail },
-                    include: { reporterProfile: { select: { kycStatus: true } } },
-                  });
-                }
-              } catch (initErr) {
-                console.error("[NextAuth Authorize] Schema auto-init failed:", initErr);
-              }
-            }
+          if (!code && !normalizedEmail.includes("@")) {
+            return null;
           }
 
-          // 2. Self-healing bootstrap & emergency admin access:
-          // Standard demo seeds + any env-configured admin + generic admin@<domain> fallback
-          const defaultAdminPass = process.env.ADMIN_PASSWORD?.trim() || "admin123";
-          const envAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+          const user = await prisma.user.findUnique({
+            where: code ? { userCode: code } : { email: normalizedEmail },
+            include: { reporterProfile: { select: { kycStatus: true } } },
+          });
 
-          const demoSeeds: Record<string, { role: Role; name: string; pass: string }> = {
-            "admin@rayalaseemanews.com": { role: "ADMIN", name: "System Administrator", pass: defaultAdminPass },
-            "admin@lumionews.in": { role: "ADMIN", name: "System Administrator", pass: defaultAdminPass },
-            "admin@smsinfotek.in": { role: "ADMIN", name: "System Administrator", pass: defaultAdminPass },
-            "editor@rayalaseemanews.com": { role: "EDITOR", name: "Editor", pass: "editor123" },
-            "subeditor@rayalaseemanews.com": { role: "SUB_EDITOR", name: "Sub Editor", pass: "subeditor123" },
-            "reporter@rayalaseemanews.com": { role: "REPORTER", name: "Reporter", pass: "reporter123" },
-          };
+          if (!user || !user.passwordHash) return null;
 
-          if (envAdminEmail) {
-            demoSeeds[envAdminEmail] = {
-              role: "ADMIN",
-              name: "System Administrator",
-              pass: defaultAdminPass,
-            };
-          }
-
-          const isAdminShape = isUsernameAdmin || normalizedEmail.startsWith("admin@") || (envAdminEmail && normalizedEmail === envAdminEmail);
-          const isDefaultAdminPass = submittedPass === defaultAdminPass || submittedPass === "admin123";
-
-          const matchedSeed =
-            demoSeeds[normalizedEmail] ||
-            (isUsernameAdmin ? (user ? { role: user.role, name: user.name, pass: defaultAdminPass } : demoSeeds["admin@lumionews.in"]) : undefined) ||
-            (isAdminShape && isDefaultAdminPass ? { role: "ADMIN" as Role, name: "System Administrator", pass: defaultAdminPass } : undefined);
-
-          // If user does not exist in DB but matches seed / admin credentials with valid password, bootstrap it:
-          if (!user && matchedSeed && (submittedPass === matchedSeed.pass || isDefaultAdminPass)) {
-            const targetEmail = isUsernameAdmin
-              ? (envAdminEmail || "admin@lumionews.in")
-              : (normalizedEmail || "admin@lumionews.in");
-            const passwordHash = await hash(matchedSeed.pass, 10);
-            const userCode = Math.floor(100000 + Math.random() * 900000).toString();
-
-            await prisma.user.upsert({
-              where: { email: targetEmail },
-              update: { passwordHash, role: matchedSeed.role, active: true, mustChangePassword: false },
-              create: {
-                email: targetEmail,
-                name: matchedSeed.name,
-                passwordHash,
-                role: matchedSeed.role,
-                userCode,
-                active: true,
-                mustChangePassword: false,
-                reporterProfile: matchedSeed.role === "REPORTER" ? {
-                  create: { fullName: matchedSeed.name, kycStatus: "VERIFIED" }
-                } : undefined,
-              },
-            });
-
-            user = await prisma.user.findUnique({
-              where: { email: targetEmail },
-              include: { reporterProfile: { select: { kycStatus: true } } },
-            });
-          }
-
-          if (!user) return null;
-
-          // 3. Password Verification with self-healing recovery:
-          let isValid = await compare(submittedPass, user.passwordHash);
-
-          // Self-heal: If password verification failed, but this is an ADMIN account and they entered
-          // the master password (defaultAdminPass or "admin123"), automatically reset the hash and grant access.
-          if (!isValid && user.role === "ADMIN" && isDefaultAdminPass) {
-            const newHash = await hash(submittedPass, 10);
-            await prisma.user.update({
-              where: { id: user.id },
-              data: { passwordHash: newHash, active: true, mustChangePassword: false },
-            });
-            isValid = true;
-          } else if (!isValid && matchedSeed && submittedPass === matchedSeed.pass) {
-            const newHash = await hash(matchedSeed.pass, 10);
-            await prisma.user.update({
-              where: { id: user.id },
-              data: { passwordHash: newHash, active: true, mustChangePassword: false },
-            });
-            isValid = true;
-          }
-
+          // Verify password strictly against stored bcrypt hash BEFORE checking active state
+          // so account existence/deactivation cannot be enumerated without valid credentials.
+          const isValid = await compare(submittedPass, user.passwordHash);
           if (!isValid) return null;
 
           if (!user.active) {

@@ -11,6 +11,7 @@ import { formatUserCode } from "@/lib/user-code";
 import { UserCodeChip } from "@/components/user-code-chip";
 import { getUserPressCard } from "@/lib/press-card/service";
 import { PRESS_CARD_STATUS_LABEL } from "@/lib/press-card/labels";
+import { getSiteConfig } from "@/lib/db-queries";
 
 // Reporter Profile - mirrors the Expo ProfileScreen.
 // Avatar hero • role + KYC pills • optional KYC rejection box •
@@ -30,6 +31,8 @@ const KYC_PILL: Record<string, { label: string; bg: string; text: string }> = {
 
 export default async function ReporterProfilePage() {
   const tenant = getTenantConfig();
+  const siteConfig = await getSiteConfig();
+  const brandName = siteConfig.site_title || tenant.name || "News Portal";
   const session = await auth();
   if (!session?.user) redirect("/login");
   const userId = (session.user as any).id as string | undefined;
@@ -312,7 +315,7 @@ export default async function ReporterProfilePage() {
         </div>
 
         <p style={{ textAlign: "center", fontSize: 12, color: "#bbb", fontWeight: 600, paddingBottom: 4 }}>
-          Rayalaseema News
+          {brandName}
         </p>
       </div>
     </ReporterShell>

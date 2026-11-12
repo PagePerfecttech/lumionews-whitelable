@@ -8,6 +8,7 @@ import { formatUserCode } from "@/lib/user-code";
 import { UserCodeChip } from "@/components/user-code-chip";
 import { getUserPressCard } from "@/lib/press-card/service";
 import { PRESS_CARD_STATUS_LABEL } from "@/lib/press-card/labels";
+import { getSiteConfig } from "@/lib/db-queries";
 import {
   ShieldCheck,
   Mail,
@@ -70,6 +71,8 @@ function listSummary(items: string[], head = 2): string | undefined {
 
 export default async function ProfilePage() {
   const tenant = getTenantConfig();
+  const siteConfig = await getSiteConfig();
+  const brandName = siteConfig.site_title || tenant.name || "News Portal";
   const session = await auth();
   if (!session?.user) redirect("/login");
   const userId = (session.user as any).id as string | undefined;
@@ -472,7 +475,7 @@ export default async function ProfilePage() {
             paddingTop: 8,
           }}
         >
-          Rayalaseema News
+          {brandName}
         </p>
         </div>
       </main>

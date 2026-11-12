@@ -33,8 +33,8 @@ export const validateActiveSession = cache(
       if (!u || !u.active) return { status: "gone" };
       return { status: "ok", mustChangePassword: u.mustChangePassword, role: u.role };
     } catch (err) {
-      console.warn("[session-guard] DB lookup failed, falling back to authenticated state:", err);
-      return { status: "ok", mustChangePassword: false, role: "ADMIN" };
+      console.error("[session-guard] DB lookup failed, rejecting session:", err);
+      return { status: "gone" };
     }
   },
 );

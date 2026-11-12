@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
 
     const brandTitle = getTenantConfig().name || "న్యూస్";
     const headline = `${brandTitle} - ${edition.date.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" })} ఎడిషన్ విడుదలైంది`;
-    const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+    const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
     const editionUrl = `${siteUrl}/epaper?date=${edition.date.toISOString().slice(0, 10)}`;
 
     const dispatched: Record<string, boolean> = { web: true, whatsapp: false, push: false, tweet: false };

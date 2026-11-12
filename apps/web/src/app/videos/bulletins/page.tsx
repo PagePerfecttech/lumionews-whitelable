@@ -42,7 +42,7 @@ export default async function BulletinsPage({
       <main className="vidx">
         <h1 className="vidx-title">వీడియో బులెటిన్‌లు</h1>
         <p className="vidx-intro">
-          ప్రతి రోజు రాయలసీమ జిల్లాల ముఖ్యాంశాలు ఒకే బులెటిన్‌లో.
+          ప్రతి రోజు ముఖ్య వార్తల ముఖ్యాంశాలు ఒకే బులెటిన్‌లో.
         </p>
 
         <nav className="vidx-tabs">

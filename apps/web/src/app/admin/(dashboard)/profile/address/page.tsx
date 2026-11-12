@@ -30,7 +30,7 @@ export default async function AddressEditPage() {
   return (
     <EditShell
       title="Address"
-      subtitle="Where you're based. Pincode auto-fills district + city when it's in Rayalaseema."
+      subtitle="Where you're based. Pincode auto-fills district + city when in our regional directory."
     >
       <AddressForm
         initial={{

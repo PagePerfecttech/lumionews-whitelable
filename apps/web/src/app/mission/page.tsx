@@ -23,7 +23,7 @@ export default async function MissionPage() {
   const brandLocal = config.site_title_local || brand;
   const coverageArea =
     config.coverage_area ||
-    "రాయలసీమ మరియు ఆంధ్రప్రదేశ్ ప్రాంతాల వార్తలు";
+    "ప్రాంతీయ, జాతీయ మరియు అంతర్జాతీయ వార్తలు";
   const siteUrl = process.env.SITE_URL || "https://example.com";
 
   const ld = buildBreadcrumbListSchema({

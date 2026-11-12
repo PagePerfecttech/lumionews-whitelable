@@ -9,8 +9,9 @@ import { cleanHeadline } from "@/lib/slug";
 import { buildPersonSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
 import { getTenantConfig } from "@rayalaseema/config";
+import { getSiteConfig } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
 
 // Phase A2 (#193) - route now keys on User.publicProfileSlug, not User.id.
 // Old /author/<cuid> URLs return 404 (clean cutover; same approach as A0 article
@@ -30,9 +31,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const author = await fetchAuthor(slug);
   if (!author) return { title: "Author not found" };
+  const siteConfig = await getSiteConfig();
+  const brandName = siteConfig.site_title || getTenantConfig().name || "News Portal";
   return {
-    title: `${author.name} | Rayalaseema News`,
-    description: author.bio || `${author.name}, ${author.role} at Rayalaseema News. Read all articles by ${author.name}.`,
+    title: `${author.name} | ${brandName}`,
+    description: author.bio || `${author.name}, ${author.role} at ${brandName}. Read all articles by ${author.name}.`,
     alternates: { canonical: `${SITE_URL}/author/${author.publicProfileSlug}` },
     // Author profiles are E-E-A-T/trust pages, not ranking targets:
     // noindex,follow (also covers the ?page=N pagination variants).

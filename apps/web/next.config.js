@@ -109,12 +109,25 @@ const nextConfig = {
     // route only, drop X-Frame-Options and use CSP frame-ancestors (the modern,
     // multi-origin replacement) to allow the admin editor - prod + local dev.
     // Every other route keeps SAMEORIGIN unchanged.
+    const adminOrigins = [
+      process.env.ADMIN_URL,
+      process.env.NEXT_PUBLIC_ADMIN_URL,
+      "http://localhost:3001",
+    ]
+      .filter((u) => Boolean(u && u.trim()))
+      .map((u) => {
+        try {
+          return new URL(u).origin;
+        } catch {
+          return u.replace(/\/+$/, "");
+        }
+      });
+    const frameAncestors = ["'self'", ...Array.from(new Set(adminOrigins))].join(" ");
     const previewHeaders = [
       ...securityHeaders.filter((h) => h.key !== "X-Frame-Options"),
       {
         key: "Content-Security-Policy",
-        value:
-          "frame-ancestors 'self' https://admin.rayalaseemanews.com http://localhost:3001",
+        value: `frame-ancestors ${frameAncestors}`,
       },
     ];
     return [

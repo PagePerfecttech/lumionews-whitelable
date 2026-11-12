@@ -40,7 +40,7 @@ export default async function ShortsPage({
       <SiteHeader config={config} breakingNews={[]} />
       <main className="vidx">
         <h1 className="vidx-title">షార్ట్స్</h1>
-        <p className="vidx-intro">ఒక్క నిమిషంలో రాయలసీమ జిల్లాల వార్తలు.</p>
+        <p className="vidx-intro">ఒక్క నిమిషంలో తాజా వార్తలు.</p>
 
         <nav className="vidx-tabs">
           <Link className="vidx-tab" href="/videos">అన్నీ</Link>

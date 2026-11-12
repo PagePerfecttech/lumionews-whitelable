@@ -27,8 +27,10 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { articleHref } from "@/lib/article-href";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { getTenantConfig } from "@rayalaseema/config";
+import { getSiteConfig } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
 
 // Route shape: /[district]/[constituency]/mandal/[slug]. The /mandal/ prefix
 // was added when this hub clashed with the article slugid route at the same
@@ -64,8 +66,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const p = await params;
   const mandal = await resolveMandal(p);
   if (!mandal) return { title: "Not found" };
+  const siteConfig = await getSiteConfig();
+  const brandName = siteConfig.site_title || getTenantConfig().name || "News Portal";
   const title = `${mandal.nameEn} Mandal News - ${mandal.name} వార్తలు`;
-  const description = `${mandal.nameEn} (${mandal.name}) మండలం నుండి తాజా వార్తలు. Local news from ${mandal.nameEn} mandal, ${mandal.constituency.nameEn} constituency, ${mandal.constituency.district.nameEn} district. Hyper-local hyperlocal news, politics, civic updates from Rayalaseema News.`;
+  const description = `${mandal.nameEn} (${mandal.name}) మండలం నుండి తాజా వార్తలు. Local news from ${mandal.nameEn} mandal, ${mandal.constituency.nameEn} constituency, ${mandal.constituency.district.nameEn} district. Hyper-local news, politics, civic updates from ${brandName}.`;
   return {
     title,
     description,
@@ -77,7 +81,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       `${mandal.constituency.nameEn} ${mandal.nameEn}`,
       `${mandal.constituency.district.nameEn} ${mandal.nameEn}`,
       `${mandal.nameEn} latest news`,
-      "rayalaseema news",
+      `${brandName.toLowerCase()}`,
     ],
     alternates: { canonical: `${SITE_URL}/${p.district}/${p.constituency}/mandal/${p.slug}` },
     openGraph: {
@@ -86,7 +90,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       url: `${SITE_URL}/${p.district}/${p.constituency}/mandal/${p.slug}`,
       type: "website",
       locale: "te_IN",
-      siteName: "Rayalaseema News",
+      siteName: brandName,
     },
   };
 }

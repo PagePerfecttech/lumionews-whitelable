@@ -61,7 +61,7 @@ export function TrendingTable() {
         <select style={sel} value={window_} onChange={(e) => setWindow(e.target.value)}><option value="6h">Last 6 hours</option><option value="24h">Last 24 hours</option><option value="7d">Last 7 days</option></select>
         <select style={sel} value={kind} onChange={(e) => setKind(e.target.value)}><option value="all">All formats</option><option value="short">Shorts</option><option value="long">Long videos</option></select>
         <select style={sel} value={sort} onChange={(e) => setSort(e.target.value)}><option value="velocity">Fastest (views/hour)</option><option value="outlier">Outliers (vs channel normal)</option></select>
-        <label style={{ fontSize: 13 }}><input type="checkbox" checked={local} onChange={(e) => setLocal(e.target.checked)} /> Rayalaseema towns only</label>
+        <label style={{ fontSize: 13 }}><input type="checkbox" checked={local} onChange={(e) => setLocal(e.target.checked)} /> Local towns only</label>
         <label style={{ fontSize: 13 }}><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> include LIVE streams</label>
         <span style={{ flex: 1 }} />
         <button type="button" style={{ ...btn, background: view === "videos" ? "#fee2e2" : "#fff" }} onClick={() => setView("videos")}>Videos</button>

@@ -72,7 +72,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
       { key: "publisher_cin", label: "Corporate Identification Number (CIN)", type: "text", placeholder: "e.g. U58130AP2026PTC127049" },
       { key: "publisher_rni", label: "RNI Registration No.", type: "text", placeholder: "Leave blank until issued" },
       { key: "publisher_gst", label: "GSTIN", type: "text", placeholder: "Leave blank until issued" },
-      { key: "coverage_area", label: "Coverage Area (Telugu/English)", type: "text", placeholder: "e.g. ఆంధ్రప్రదేశ్, తెలంగాణ మరియు రాయలసీమ ప్రాంతాల సమగ్ర వార్తలు" },
+      { key: "coverage_area", label: "Coverage Area (Telugu/English)", type: "text", placeholder: "e.g. ప్రాంతీయ, జాతీయ మరియు అంతర్జాతీయ సమగ్ర వార్తలు" },
       { key: "footer_about", label: "Footer 'About' paragraph (English)", type: "textarea", placeholder: "Overrides the built-in description" },
       { key: "android_app_url", label: "Android App URL", type: "text", placeholder: "Play Store link (footer hides this until set)" },
       { key: "ios_app_url", label: "iPhone App URL", type: "text", placeholder: "App Store link (footer hides this until set)" },
@@ -121,7 +121,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
       // submitting for review (Google must see the tag live) and leave it on.
       { key: "adsense_enabled", label: "Load AdSense script? (true/false)", type: "text", placeholder: "false until approved - script costs ~195 KB" },
       { key: "google_tag_manager_id", label: "Google Tag Manager ID", type: "text", placeholder: "GTM-XXXXXXX" },
-      { key: "meta_keywords", label: "Default Meta Keywords", type: "text", placeholder: "Telugu news, Rayalaseema, Kurnool..." },
+      { key: "meta_keywords", label: "Default Meta Keywords", type: "text", placeholder: "Telugu news, regional news, breaking news, ePaper..." },
       { key: "onesignal_app_id", label: "OneSignal App ID", type: "text", placeholder: "From onesignal.com dashboard" },
       // Spec #4 A4 (#195) - new SEO/analytics provider IDs.
       { key: "bing_webmaster_id", label: "Bing Webmaster verification", type: "text", placeholder: "msvalidate.01 content (no quotes)" },

@@ -1,13 +1,15 @@
 // Dense broadsheet e-paper templates - Eenadu-style multi-column layout.
 // Rendered by Playwright (headless Chromium) to a 1200x2000 broadsheet PNG.
 
+import { getTenantConfig } from "@rayalaseema/config";
+
 export interface EpaperArticle {
   slug: string;
   title: string;
   summary?: string | null;
   featuredImage?: string | null;
   categoryName?: string | null;
-  deskName?: string | null;   // Telugu byline (e.g. "రాయలసీమ న్యూస్ బిజినెస్ డెస్క్", "ప్రొద్దుటూరు")
+  deskName?: string | null;   // Telugu byline (e.g. "న్యూస్ బిజినెస్ డెస్క్", "బ్యూరో")
 }
 
 export interface PageOptions {
@@ -22,6 +24,9 @@ export interface PageOptions {
   briefs: EpaperArticle[];     // up to 10 headline-only
   adTop?: string | null;       // top banner ad image
   adBottom?: string | null;    // bottom strip ad image
+  siteTitle?: string;
+  siteTagline?: string;
+  siteDomain?: string;
 }
 
 const FONTS =
@@ -31,27 +36,32 @@ function esc(s: string | null | undefined): string {
   return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function img(url: string | null | undefined, cls: string): string {
+function img(url: string | null | undefined, cls: string, brandTitle: string): string {
   return url
     ? `<div class="ph ${cls}"><img src="${esc(url)}" /></div>`
-    : `<div class="ph ${cls} noimg">రాయలసీమ న్యూస్</div>`;
+    : `<div class="ph ${cls} noimg">${esc(brandTitle)}</div>`;
 }
 
 /** Build a dense broadsheet page as an HTML document string. */
 export function renderBroadsheetPage(o: PageOptions): string {
+  const tenant = getTenantConfig();
+  const brandTitle = o.siteTitle || tenant.nameLocal || tenant.name || "News Portal";
+  const brandTagline = o.siteTagline || tenant.tagline || "DIGITAL NEWSROOM & EPAPER";
+  const brandDomain = o.siteDomain || (process.env.SITE_URL || tenant.siteUrl || "").replace(/^https?:\/\//, "").replace(/\/+$/, "") || "news";
+
   const head = o.isFront
     ? `<div class="masthead">
          <div class="mast-side">ఈ-ఎడిషన్<br/>${esc(o.dateLabel)}</div>
          <div class="mast-mid">
-           <div class="mast-logo">రాయలసీమ న్యూస్</div>
-           <div class="mast-tag">- THE VOICE OF RAYALASEEMA -</div>
+           <div class="mast-logo">${esc(brandTitle)}</div>
+           <div class="mast-tag">- ${esc(brandTagline)} -</div>
          </div>
-         <div class="mast-side r">కర్నూలు · నంద్యాల · అనంతపురం<br/>కడప · తిరుపతి · చిత్తూరు</div>
+         <div class="mast-side r">ప్రధాన ఎడిషన్<br/>తాజా వార్తలు</div>
        </div>
        <div class="breakbar">తాజా · ${esc(o.lead.title).slice(0, 90)}</div>`
     : `<div class="secbar">
          <span class="secbar-name">${esc(o.sectionLabel)}</span>
-         <span class="secbar-meta">రాయలసీమ న్యూస్ · ${esc(o.dateLabel)} · పేజీ ${o.pageNumber}</span>
+         <span class="secbar-meta">${esc(brandTitle)} · ${esc(o.dateLabel)} · పేజీ ${o.pageNumber}</span>
        </div>`;
 
   // Lead - spans 4 cols: kicker, banner headline, byline, photo, 3-col justified dek
@@ -60,7 +70,7 @@ export function renderBroadsheetPage(o: PageOptions): string {
       ${o.lead.categoryName ? `<div class="kicker">${esc(o.lead.categoryName)}</div>` : ""}
       <h1 class="lead-hl">${esc(o.lead.title)}</h1>
       ${o.lead.deskName ? `<div class="byline">- ${esc(o.lead.deskName)}</div>` : ""}
-      ${img(o.lead.featuredImage, "lead-img")}
+      ${img(o.lead.featuredImage, "lead-img", brandTitle)}
       ${o.lead.summary ? `<p class="lead-dek">${esc(o.lead.summary)}</p>` : ""}
     </article>`;
 
@@ -72,7 +82,7 @@ export function renderBroadsheetPage(o: PageOptions): string {
         .map(
           (a) => `
         <article class="major" data-slug="${esc(a.slug)}">
-          ${img(a.featuredImage, "maj-img")}
+          ${img(a.featuredImage, "maj-img", brandTitle)}
           ${a.categoryName ? `<div class="kicker sm">${esc(a.categoryName)}</div>` : ""}
           <h2 class="maj-hl">${esc(a.title)}</h2>
           ${a.deskName ? `<div class="byline sm">- ${esc(a.deskName)}</div>` : ""}
@@ -90,7 +100,7 @@ export function renderBroadsheetPage(o: PageOptions): string {
         .map(
           (a) => `
         <article class="sec" data-slug="${esc(a.slug)}">
-          ${img(a.featuredImage, "sec-img")}
+          ${img(a.featuredImage, "sec-img", brandTitle)}
           <h3 class="sec-hl">${esc(a.title)}</h3>
         </article>`
         )
@@ -205,7 +215,7 @@ export function renderBroadsheetPage(o: PageOptions): string {
   ${briefs}
   ${o.adBottom ? `<div class="adzone adbot"><img src="${esc(o.adBottom)}" /></div>` : ""}
   <div class="pagefoot">
-    <span>www.rayalaseemanews.com</span>
+    <span>${esc(brandDomain)}</span>
     <span>${esc(o.sectionLabel)} · పేజీ ${o.pageNumber} / ${o.totalPages}</span>
   </div>
 </body></html>`;

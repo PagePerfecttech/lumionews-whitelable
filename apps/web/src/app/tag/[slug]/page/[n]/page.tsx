@@ -11,6 +11,7 @@ import { prisma } from "@rayalaseema/db";
 import { HubPageList } from "@/components/hub-page-list";
 import { HUB_PAGE_SIZE, getHubPage, tagWhere } from "@/lib/hub-pagination";
 import { isTagIndexable } from "@/lib/tag-indexing";
+import { getTenantConfig } from "@rayalaseema/config";
 
 export const revalidate = 300;
 
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const tag = await prisma.tag.findUnique({ where: { slug } });
   if (!tag) return {};
 
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
   const indexable = await isTagIndexable(tag);
 
   return {

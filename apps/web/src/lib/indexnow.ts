@@ -10,6 +10,7 @@
 // logged but don't block the user's publish action.
 
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
 
 const ENDPOINT = "https://api.indexnow.org/IndexNow";
 
@@ -57,7 +58,7 @@ export async function pingIndexNow(urls: string[]): Promise<void> {
     console.warn("[indexnow] key not configured in SiteConfig - skipping ping");
     return;
   }
-  const host = (process.env.SITE_URL || "https://rayalaseemanews.com")
+  const host = (process.env.SITE_URL || getTenantConfig().siteUrl)
     .replace(/^https?:\/\//, "")
     .replace(/\/$/, "");
   const body = {
@@ -95,7 +96,7 @@ export async function pingIndexNow(urls: string[]): Promise<void> {
 const WEBSUB_HUB = "https://pubsubhubbub.appspot.com/";
 
 export async function pingWebSub(): Promise<void> {
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
   try {
     const res = await fetch(WEBSUB_HUB, {
       method: "POST",

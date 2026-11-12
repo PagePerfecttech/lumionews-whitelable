@@ -62,13 +62,17 @@ export function mintPressCardToken(random: () => number = Math.random): string {
 }
 
 const CARD_RE = /^[A-Z0-9]+\/(\d{4})\/(\d{3})$/;
-export function nextCardNo(existing: string[], year: number, prefix: string = "PRESS"): string {
+export function nextCardNo(existing: string[], year: number, prefix?: string): string {
   let max = 0;
+  let detectedPrefix: string | null = null;
   for (const c of existing) {
     const m = CARD_RE.exec(c);
-    if (m && Number(m[1]) === year) max = Math.max(max, Number(m[2]));
+    if (m) {
+      if (!detectedPrefix) detectedPrefix = c.split("/")[0] || null;
+      if (Number(m[1]) === year) max = Math.max(max, Number(m[2]));
+    }
   }
-  const cleanPrefix = (prefix || "PRESS").toUpperCase().replace(/[^A-Z0-9]/g, "") || "PRESS";
+  const cleanPrefix = (prefix || detectedPrefix || "RSN").toUpperCase().replace(/[^A-Z0-9]/g, "") || "RSN";
   return `${cleanPrefix}/${year}/${String(max + 1).padStart(3, "0")}`;
 }
 

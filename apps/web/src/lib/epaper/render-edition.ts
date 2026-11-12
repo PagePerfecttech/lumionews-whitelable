@@ -377,7 +377,7 @@ async function renderEditionFallbackSharp(
     Promise.resolve(getTenantConfig()),
   ]);
 
-  const brandTitle = config.site_title || tenant.name || "లక్ష్యం న్యూస్";
+  const brandTitle = config.site_title || tenant.name || "News Portal";
   const brandTagline = config.site_tagline || tenant.tagline || "దినపత్రిక - నిష్పాక్షిక వార్తా స్రవంతి";
   const brandColor = config.brand_color || "#B91414";
   const dateFormatted = teluguDateString(edition.date);

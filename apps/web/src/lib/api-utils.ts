@@ -38,7 +38,7 @@ async function resolveSession(): Promise<AuthSession | NextResponse> {
         id: userId!,
         email: session.user.email!,
         name: session.user.name!,
-        role: (session.user as any).role as Role,
+        role: state.role as Role,
       },
     };
   } catch {

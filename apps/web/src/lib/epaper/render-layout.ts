@@ -16,8 +16,9 @@ import { migrateLegacyLayout, isLegacyLayout } from "./migrate-layout";
 import { TELUGU_FONTS_HREF, isUnicodeSelfHostedFont } from "./telugu-fonts";
 import { isAnuFont, anuFontFaceCss, anuToPua } from "./anu-font-face";
 import { unicodeToAnu } from "./anu-encoder";
+import { getTenantConfig } from "@rayalaseema/config";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
 
 export interface Block {
   id: string;
@@ -416,7 +417,7 @@ function imageOrFallback(url: string | null | undefined, className: string, crop
     // browser BLOCK the image outright → blank grey boxes instead of photos.
     return `<div class="ph ${className}"><img src="${esc(url)}" alt="" loading="eager" referrerpolicy="no-referrer"${imgStyle} /></div>`;
   }
-  return `<div class="ph ${className} noimg">రాయలసీమ న్యూస్</div>`;
+  return `<div class="ph ${className} noimg">${esc(getTenantConfig().nameLocal || getTenantConfig().name || "News Portal")}</div>`;
 }
 
 function masthead(b: Block, opts: { dateLabel: string; totalPages: number; meta?: RenderInput["mastheadInfo"] }): string {
