@@ -12,7 +12,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { BreakingShare } from "@/components/breaking-share";
 import { prisma } from "@rayalaseema/db";
-import { getTrendingArticles } from "@/lib/db-queries";
+import { getTrendingArticles, getSiteConfig } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
 
@@ -54,7 +54,9 @@ async function getItem(id: string) {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const item = await getItem(id);
-  if (!item) return { title: "బ్రేకింగ్ న్యూస్ | Rayalaseema News" };
+  const siteConfig = await getSiteConfig();
+  const brandName = siteConfig.site_title || getTenantConfig().name || "News Portal";
+  if (!item) return { title: `బ్రేకింగ్ న్యూస్ | ${brandName}` };
   return {
     title: `${item.title} | బ్రేకింగ్ న్యూస్`,
     description: item.summary || item.title,

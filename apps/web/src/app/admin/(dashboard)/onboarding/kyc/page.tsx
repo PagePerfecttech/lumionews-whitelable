@@ -528,7 +528,7 @@ export default function KycOnboardingPage() {
                   )}
                   {pincodeInfo?.status === "outside" && (
                     <p className="mt-1 text-xs text-red-600">
-                      That pincode isn&apos;t in the Rayalaseema dataset. Pick a
+                      That pincode isn&apos;t in the regional dataset. Pick a
                       district below.
                     </p>
                   )}

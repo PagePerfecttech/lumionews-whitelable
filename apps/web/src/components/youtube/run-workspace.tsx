@@ -332,7 +332,7 @@ export function RunWorkspace({ runId }: { runId: string }) {
 
           <div style={card}>
             <h2 style={h2}>Channel fit &amp; entities</h2>
-            {ready ? <ReviewTab row={row} role={role} note={note} setNote={setNote} override={override} showTranscript={false} /> : <Skeleton lines={2} label="Is this a Rayalaseema story? People, places, parties" />}
+            {ready ? <ReviewTab row={row} role={role} note={note} setNote={setNote} override={override} showTranscript={false} /> : <Skeleton lines={2} label="Is this a local coverage story? People, places, parties" />}
           </div>
 
           <div style={card} data-testid="viq-publish-section">

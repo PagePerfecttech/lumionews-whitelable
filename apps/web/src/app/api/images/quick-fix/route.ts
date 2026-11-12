@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
 
     // Pull source. 20 MB cap so a runaway request can't OOM the box.
     const src = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; RayalaseemaNews/1.0)" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; NewsPortal/1.0)" },
       signal: AbortSignal.timeout(15000),
     });
     if (!src.ok) {

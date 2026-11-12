@@ -10,12 +10,13 @@ import { getSiteConfig, getTrendingArticles } from "@/lib/db-queries";
 import { districtHref } from "@/lib/district-href";
 import { SectionHub } from "@/lib/section-hub";
 import { metaTitle } from "@/lib/meta-text";
+import { getTenantConfig } from "@rayalaseema/config";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { DistrictEditionBanner } from "@/components/district-edition-banner";
 import { HUB_PAGE_SIZE, districtWhere, getHubPageCount } from "@/lib/hub-pagination";
 
 function siteUrl(): string {
-  return process.env.SITE_URL || "https://rayalaseemanews.com";
+  return process.env.SITE_URL || getTenantConfig().siteUrl;
 }
 
 export async function buildDistrictMetadata(slug: string): Promise<Metadata> {
@@ -27,8 +28,9 @@ export async function buildDistrictMetadata(slug: string): Promise<Metadata> {
   // metaTitle appends the brand suffix when it fits; paired with `absolute`
   // below so the root template doesn't append a second one (Sri Sathya Sai
   // was 73ch with the double treatment).
+  const brandName = getTenantConfig().name || "News Portal";
   const title = metaTitle(`${district.nameEn} News Today - ${district.name} తాజా వార్తలు`);
-  const description = `${district.nameEn} (${district.name}) జిల్లా నుండి తాజా వార్తలు, రాజకీయాలు, క్రీడలు, వాతావరణం, ధరలు. Latest ${district.nameEn} news in Telugu from Rayalaseema News.`;
+  const description = `${district.nameEn} (${district.name}) జిల్లా నుండి తాజా వార్తలు, రాజకీయాలు, క్రీడలు, వాతావరణం, ధరలు. Latest ${district.nameEn} news in Telugu from ${brandName}.`;
   return {
     title: { absolute: title },
     description,
@@ -41,11 +43,11 @@ export async function buildDistrictMetadata(slug: string): Promise<Metadata> {
       `${district.nameEn} politics`,
       `${district.nameEn} weather`,
       `${district.nameEn} ${district.name} news`,
-      "rayalaseema news",
+      brandName.toLowerCase(),
       "telugu news",
     ],
     alternates: { canonical: url },
-    openGraph: { title, description, url, type: "website", locale: "te_IN", siteName: "Rayalaseema News" },
+    openGraph: { title, description, url, type: "website", locale: "te_IN", siteName: brandName },
   };
 }
 

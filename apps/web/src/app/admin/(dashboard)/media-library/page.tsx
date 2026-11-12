@@ -100,9 +100,8 @@ export default function MediaLibraryPage() {
         <div style={{ marginBottom: 16 }}>
           <h1 style={{ fontSize: 24, fontWeight: 800, color: "#111" }}>Media Library</h1>
           <p style={{ fontSize: 13, color: "#666", marginTop: 4 }}>
-            Every image + video uploaded through admin lands here, mirrored to SharePoint
-            (repress.sharepoint.com / sites / rayalaseemaexpress). Click a thumbnail to
-            copy its CDN URL.
+            Every image + video uploaded through admin lands here, mirrored to configured
+            SharePoint storage. Click a thumbnail to copy its CDN URL.
           </p>
         </div>
 

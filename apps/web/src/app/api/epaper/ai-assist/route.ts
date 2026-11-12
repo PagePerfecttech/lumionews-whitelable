@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
         viewCount: a.viewCount,
         category: a.category?.name || "",
       }));
-      const sys = `You're the chief editor of a Rayalaseema regional Telugu newspaper. Pick the 3 most newsworthy articles for tomorrow's FRONT PAGE LEAD from the supplied list. Optimize for: public interest, regional relevance, exclusivity, urgency. Reply as pure JSON array with shape [{id,reason}]. No markdown.`;
+      const sys = `You're the chief editor of a regional Telugu daily newspaper. Pick the 3 most newsworthy articles for tomorrow's FRONT PAGE LEAD from the supplied list. Optimize for: public interest, regional relevance, exclusivity, urgency. Reply as pure JSON array with shape [{id,reason}]. No markdown.`;
       const raw = await callLLM(sys, JSON.stringify(slim));
       // Try to parse; if LLM wrapped in markdown, strip.
       const clean = raw.replace(/```json|```/g, "").trim();

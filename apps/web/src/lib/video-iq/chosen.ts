@@ -3,9 +3,23 @@
 // before publish so the model never has to write URLs.
 import { z } from "zod";
 import { buildDescription, placeLine, splitTitle, type Place } from "@rayalaseema/youtube";
+import { getTenantConfig } from "@rayalaseema/config";
 
-export const SITE = "https://rayalaseemanews.com";
-export const SUBSCRIBE = "https://www.youtube.com/@rayalaseemanewstv?sub_confirmation=1";
+export function getSiteUrl(): string {
+  return process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || getTenantConfig().siteUrl || "https://rayalaseemanews.com";
+}
+
+export function getSubscribeUrl(): string {
+  const cfg = getTenantConfig();
+  const yt = cfg.organization?.socialLinks?.youtube;
+  if (yt) {
+    return yt.includes("sub_confirmation=1") ? yt : `${yt}${yt.includes("?") ? "&" : "?"}sub_confirmation=1`;
+  }
+  return "";
+}
+
+export const SITE = getSiteUrl();
+export const SUBSCRIBE = getSubscribeUrl();
 
 export const chosenSchema = z.object({
   title: z.string().min(5).max(100).refine((t) => t.includes(" | "), "title needs 'Telugu hook | English headline'"),
@@ -43,8 +57,8 @@ export function finalizeChosen(row: { suggestions: { summary_en?: string } | nul
     placeLine: placeLine(a.place, a.today),
     story: [story, chapters].filter(Boolean).join("\n\n"),
     hashtags: c.hashtags,
-    site: SITE,
-    subscribeUrl: SUBSCRIBE,
+    site: getSiteUrl(),
+    subscribeUrl: getSubscribeUrl(),
   });
   return { ...c, description };
 }

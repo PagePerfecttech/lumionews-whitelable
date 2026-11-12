@@ -1,4 +1,4 @@
-// Rayalaseema News service worker - #92 PWA + offline cache.
+// Digital ePaper & News service worker - #92 PWA + offline cache.
 //
 // Strategy:
 //   - epaper-shell: HTML for /epaper, /epaper/search, /epaper/corrections -
@@ -51,7 +51,7 @@ self.addEventListener("fetch", (event) => {
   const isEpaperShell = url.origin === self.location.origin && /^\/epaper(\/|$)/.test(url.pathname);
   const isEpaperMedia =
     /\.(pdf|png|jpg|jpeg|webp)(\?|$)/.test(url.pathname) &&
-    (url.hostname.includes("blob.core.windows.net") || url.hostname.includes("rayalaseemanews"));
+    (url.hostname.includes("blob.core.windows.net") || url.hostname === self.location.hostname);
   const isStatic = /^\/(icon|apple-icon|logo|manifest)/.test(url.pathname);
 
   if (isEpaperShell) {

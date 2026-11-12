@@ -96,10 +96,9 @@ export async function generateMetadata(): Promise<Metadata> {
     description: desc,
     manifest: "/manifest.json",
     icons: {
-      icon: [
-        { url: faviconUrl },
-        { url: "/favicon.ico", sizes: "any" },
-      ],
+      icon: faviconUrl === "/favicon.ico"
+        ? [{ url: "/favicon.ico", sizes: "any" }]
+        : [{ url: faviconUrl }],
       shortcut: [faviconUrl],
       apple: [
         { url: faviconUrl },
@@ -198,18 +197,18 @@ export default async function RootLayout({
     config.linkedin_url || tenant.organization.socialLinks.linkedin,
     config.whatsapp_channel_url || tenant.organization.socialLinks.whatsappChannel,
   ].filter((u): u is string => Boolean(u));
+  const orgLogoPath = config.logo_url || tenant.assets.logoLightUrl || "/logo.png";
+  const orgAddr = tenant.organization.address;
   const orgLd = buildNewsMediaOrganizationSchema({
     publisher: {
       siteUrl,
-      publicationName: tenant.name,
-      publicationNameTe: tenant.organization.publisherNameLocal,
-      logoUrl: tenant.assets.logoLightUrl
-        ? (tenant.assets.logoLightUrl.startsWith("http")
-          ? tenant.assets.logoLightUrl
-          : `${siteUrl}${tenant.assets.logoLightUrl}`)
-        : `${siteUrl}/logo.png`,
+      publicationName: config.site_title || tenant.name,
+      publicationNameTe: config.site_title_local || tenant.organization.publisherNameLocal,
+      logoUrl: orgLogoPath.startsWith("http")
+        ? orgLogoPath
+        : `${siteUrl}${orgLogoPath.startsWith("/") ? "" : "/"}${orgLogoPath}`,
     },
-    disambiguatingDescription: tenant.organization.disambiguatingDescription,
+    disambiguatingDescription: config.site_description || tenant.organization.disambiguatingDescription,
     sameAs,
     contactPoint: (config.contact_email || config.contact_phone || tenant.organization.contactEmail || tenant.organization.contactPhone)
       ? {
@@ -218,16 +217,13 @@ export default async function RootLayout({
         contactType: "editorial",
       }
       : undefined,
-    address: config.contact_address
+    address: (config.contact_address || orgAddr?.streetAddress)
       ? {
-        streetAddress: config.contact_address,
-        // Rich Results test flagged these as missing (2026-08-25). Values
-        // are constants for the registered office - the DB field holds the
-        // full one-line address for the footer.
-        locality: "Proddatur",
-        postalCode: "516360",
-        country: "IN",
-        region: "Andhra Pradesh",
+        streetAddress: config.contact_address || orgAddr?.streetAddress || "",
+        locality: config.contact_city || orgAddr?.locality || "",
+        postalCode: config.contact_postal_code || orgAddr?.postalCode || "",
+        country: orgAddr?.country || "IN",
+        region: config.contact_state || orgAddr?.region || "",
       }
       : undefined,
     foundingDate: config.founding_date || undefined,

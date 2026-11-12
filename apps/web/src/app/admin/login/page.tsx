@@ -23,16 +23,16 @@ import { getTenantConfig } from "@rayalaseema/config";
 // Identifier can be either an email address, username ("admin"), OR the user's branded login
 // code (`RN<RoleLetter><5 digits>`, with or without the display dash -
 // e.g. "RNA-12345" or "rna12345"). The server auto-detects on submit.
-const IDENTIFIER_RE = /^(?:[A-Z]{2,4}[AESRU]-?\d{5}|[^\s@]+@[^\s@]+\.[^\s@]+|[a-z0-9_.-]{3,50})$/i;
+const IDENTIFIER_RE = /^(?:[A-Z]{2,4}[AESRU]-?\d{5}|\d{6}|[^\s@]+@[^\s@]+\.[^\s@]+)$/i;
 
 const loginSchema = z.object({
   identifier: z
     .string()
     .trim()
-    .min(1, "Email, username, or login code is required")
+    .min(1, "Email or staff login code is required")
     .max(254, "Identifier is too long")
     .refine((v) => IDENTIFIER_RE.test(v), {
-      message: "Enter a valid email address, username (e.g. admin), or staff login code",
+      message: "Enter a valid email address or staff login code",
     }),
   password: z
     .string()
@@ -69,7 +69,12 @@ export default function LoginPage() {
         if (data?.success) {
           if (data.status?.setupComplete || data.status?.hasAdmin) {
             setSetupDone(true);
-          } else if (data.status?.hasAdmin === false && data.status?.setupComplete === false) {
+          } else if (
+            data.status?.databaseConnected === true &&
+            !data.status?.error &&
+            data.status?.hasAdmin === false &&
+            data.status?.setupComplete === false
+          ) {
             // Truly a fresh install with zero admin users
             setSetupDone(false);
           } else {
@@ -119,8 +124,8 @@ export default function LoginPage() {
           });
         } else {
           toast.error("Invalid credentials", {
-            description: "Tip: Use 'admin' or 'admin@lumionews.in' with default password 'admin123'.",
-            duration: 8000,
+            description: "Please check your email or staff login code and password.",
+            duration: 5000,
           });
         }
         setLoading(false);
@@ -197,17 +202,17 @@ export default function LoginPage() {
               auth failures (wrong password, etc.) surface as sonner toasts. */}
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="identifier">Email, username or staff login code</Label>
+              <Label htmlFor="identifier">Email or staff login code</Label>
               <Input
                 id="identifier"
-                // `text` (not `email`) so username "admin" or branded codes pass the
+                // `text` (not `email`) so branded/numeric staff codes pass the
                 // browser's built-in type=email validator. autoComplete is
                 // "username" to cover both shapes for password managers.
                 type="text"
                 inputMode="text"
                 value={identifier}
                 onChange={(e) => { setIdentifier(e.target.value); clearFieldError("identifier"); }}
-                placeholder="admin@lumionews.in  or  admin"
+                placeholder="you@example.com  or  RNA-12345"
                 autoComplete="username"
                 aria-invalid={!!fieldErrors.identifier}
                 aria-describedby={fieldErrors.identifier ? "identifier-error" : undefined}
@@ -255,12 +260,6 @@ export default function LoginPage() {
             >
               {loading ? "Signing in..." : "Sign In"}
             </Button>
-
-            <div className="pt-1 text-center">
-              <p className="text-[11px] text-muted-foreground">
-                Master Admin: <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin</code> or <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin@lumionews.in</code> &bull; Password: <code className="bg-muted px-1 py-0.5 rounded font-mono text-[10px]">admin123</code>
-              </p>
-            </div>
           </form>
         </CardContent>
 

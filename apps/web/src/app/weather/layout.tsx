@@ -6,10 +6,10 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  // Root template appends " | Rayalaseema News".
-  title: "Rayalaseema Weather Today - రాయలసీమ వాతావరణం",
+  // Root template appends the configured site title.
+  title: "Regional Weather Today - ప్రత్యక్ష వాతావరణం",
   description:
-    "Live weather for all 8 Rayalaseema districts - Kurnool, Nandyal, Anantapur, Kadapa, Tirupati, Chittoor. వాతావరణ సమాచారం, వ్యవసాయ సూచనలు, హెచ్చరికలు.",
+    "Live district weather updates, forecasts, agricultural advisories, and weather alerts.",
   alternates: { canonical: "/weather" },
 };
 

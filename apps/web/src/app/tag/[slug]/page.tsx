@@ -21,14 +21,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const tag = await prisma.tag.findUnique({ where: { slug } });
   if (!tag) return { title: "Tag not found" };
-  const siteUrl = process.env.SITE_URL || "https://rayalaseemanews.com";
+  const tenant = getTenantConfig();
+  const siteConfig = await getSiteConfig();
+  const brandName = siteConfig.site_title || tenant.name || "News Portal";
+  const siteUrl = process.env.SITE_URL || tenant.siteUrl;
   const indexable = await isTagIndexable(tag);
 
-  // absolute below - the string carries its own suffix; without it the root
-  // template appended a second "| Rayalaseema News" (caught live by the owner
-  // in Bing's URL inspection, 2026-08-10).
-  const title = `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} - వార్తలు | Rayalaseema News`;
-  const description = tag.description || `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} గురించి అన్ని కథనాలు, తాజా వార్తలు, విశ్లేషణలు ఒకే చోట - Rayalaseema News topic page.`;
+  // Use absolute metadata title here so the root template does not duplicate the suffix.
+  const title = `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} - వార్తలు | ${brandName}`;
+  const description = tag.description || `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} గురించి అన్ని కథనాలు, తాజా వార్తలు, విశ్లేషణలు ఒకే చోట - ${brandName}.`;
 
   return {
     title: { absolute: title },

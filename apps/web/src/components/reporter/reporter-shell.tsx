@@ -89,7 +89,16 @@ export function ReporterShell({
           zIndex: 40,
         }}
       >
-        <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 32, display: "block" }} />
+        {tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? (
+          <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 32, display: "block" }} />
+        ) : (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#fff", fontWeight: 700, fontSize: 16 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: 6, background: "rgba(255,255,255,0.2)", fontSize: 12, fontWeight: 800 }}>
+              {(tenant.shortName || tenant.name || "NP").slice(0, 3)}
+            </span>
+            <span>{tenant.name}</span>
+          </span>
+        )}
       </header>
 
       {/* Page body - leaves room for the fixed bottom tab bar. Pages own

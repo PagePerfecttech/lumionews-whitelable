@@ -3,8 +3,16 @@
 // artist tags. Used by every image that lands on the public site so a leaked
 // EXIF GPS location can't reveal a stringer's whereabouts.
 
-const BRAND = "© Rayalaseema News";
-const ARTIST = "Rayalaseema News";
+import { getTenantConfig } from "@rayalaseema/config";
+
+function exifMeta() {
+  const brand = getTenantConfig().name || "News Portal";
+  return {
+    Copyright: `© ${brand}`,
+    Artist: brand,
+    Software: `${brand} CMS`,
+  };
+}
 
 async function getSharpInstance() {
   try {
@@ -112,11 +120,7 @@ export async function processImageBuffer(
   // withExif stamps only the tags we want; everything else (GPS, camera
   // serial, original photographer) is dropped.
   pipeline = pipeline.withExif({
-    IFD0: {
-      Copyright: BRAND,
-      Artist: ARTIST,
-      Software: "Rayalaseema News CMS",
-    },
+    IFD0: exifMeta(),
   });
 
   const buffer = await pipeline.toBuffer();
@@ -177,7 +181,7 @@ export async function generateAspectVariants(input: Buffer): Promise<AspectVaria
       sharp(input)
         .rotate()
         .resize({ width: a.width, height: a.height, fit: "cover", position: "attention" }),
-    ).withExif({ IFD0: { Copyright: BRAND, Artist: ARTIST, Software: "Rayalaseema News CMS" } });
+    ).withExif({ IFD0: exifMeta() });
     const [webp, jpeg] = await Promise.all([
       base.clone().webp({ quality: 75 }).toBuffer(),
       base.clone().jpeg({ quality: 78, mozjpeg: true }).toBuffer(),

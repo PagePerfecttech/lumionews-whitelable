@@ -21,8 +21,12 @@ describe("Tenant Configuration Engine", () => {
   it("should return baseline defaults when no overrides or env vars are set", () => {
     delete process.env.TENANT_NAME;
     delete process.env.NEXT_PUBLIC_TENANT_NAME;
+    delete process.env.TENANT_SHORT_NAME;
+    delete process.env.NEXT_PUBLIC_TENANT_SHORT_NAME;
     delete process.env.SITE_URL;
     delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.PRIMARY_COLOR;
+    delete process.env.NEXT_PUBLIC_PRIMARY_COLOR;
 
     const config = getTenantConfig();
     expect(config.id).toBe("default");

@@ -153,7 +153,7 @@ export function AddressForm({ initial }: { initial: Values }) {
             className="mt-1 text-xs"
             style={{ color: "#92400e", display: "flex", alignItems: "center", gap: 4 }}
           >
-            <AlertTriangle size={12} /> Pincode is outside the Rayalaseema map - pick a
+            <AlertTriangle size={12} /> Pincode is outside the regional map - pick a
             district below.
           </p>
         )}

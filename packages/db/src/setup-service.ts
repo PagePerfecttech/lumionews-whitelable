@@ -113,27 +113,32 @@ export async function getSetupStatus(explicitDbUrl?: string): Promise<SetupStatu
     );
 
     const checkPromise = (async (): Promise<SetupStatus> => {
-      let tablesExist = false;
-      try {
-        const tables: any[] = await client.$queryRaw`
-          SELECT table_name 
-          FROM information_schema.tables 
-          WHERE table_schema = 'public' 
-            AND LOWER(table_name) IN ('users', 'user', 'site_configs', 'contents')
-          LIMIT 1;
-        `;
-        tablesExist = tables.length > 0;
-      } catch {
-        tablesExist = false;
-      }
+      // Verify connectivity first so connection/auth errors never look like an empty database.
+      await client.$queryRaw`SELECT 1`;
 
-      // Fallback check by attempting a direct prisma query
+      let tablesExist = false;
+      const tables: any[] = await client.$queryRaw`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = 'public' 
+          AND LOWER(table_name) IN ('users', 'user', 'site_configs', 'contents')
+        LIMIT 1;
+      `;
+      tablesExist = tables.length > 0;
+
+      // Fallback check by attempting a direct prisma query; only treat missing-table as !tablesExist.
       if (!tablesExist) {
         try {
           await client.user.count();
           tablesExist = true;
-        } catch {
-          tablesExist = false;
+        } catch (fallbackErr: any) {
+          const code = String(fallbackErr?.code || "");
+          const msg = String(fallbackErr?.message || "").toLowerCase();
+          if (code === "P2021" || code === "42P01" || msg.includes("does not exist")) {
+            tablesExist = false;
+          } else {
+            throw fallbackErr;
+          }
         }
       }
 
@@ -148,17 +153,13 @@ export async function getSetupStatus(explicitDbUrl?: string): Promise<SetupStatu
         };
       }
 
-      let adminCount = 0;
-      try {
-        adminCount = await client.user.count({
-          where: {
-            role: "ADMIN",
-            active: true,
-          },
-        });
-      } catch (countErr) {
-        console.warn("[SetupService] Error counting admin users:", countErr);
-      }
+      // Fail closed: do NOT catch/ignore admin count errors and pretend hasAdmin is false.
+      const adminCount = await client.user.count({
+        where: {
+          role: "ADMIN",
+          active: true,
+        },
+      });
 
       const hasAdmin = adminCount > 0;
 
@@ -410,6 +411,11 @@ export async function seedInitialMetadata(explicitDbUrl?: string) {
  */
 export async function completeSetup(params: SetupParams, explicitDbUrl?: string) {
   const status = await getSetupStatus(explicitDbUrl);
+  if (!status.databaseConnected || status.error) {
+    throw new Error(
+      `DATABASE_UNAVAILABLE: ${status.error || "Cannot verify administrator state safely."}`,
+    );
+  }
   if (status.hasAdmin) {
     throw new Error("SETUP_ALREADY_COMPLETED: An administrator account already exists. Setup is locked.");
   }

@@ -121,8 +121,8 @@ export function KycForm({
       )}
 
       <p style={{ fontSize: 11, color: "#6b7280" }}>
-        To upload or replace Aadhaar / PAN photos, open the Rayalaseema News
-        mobile app and tap KYC documents.
+        To upload or replace Aadhaar / PAN photos, open the Reporter mobile
+        app and tap KYC documents.
       </p>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>

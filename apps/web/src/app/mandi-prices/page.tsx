@@ -13,7 +13,8 @@ import { getTenantConfig } from "@rayalaseema/config";
 
 export const revalidate = 1800; // 30 min - mandi prices update once or twice a day
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
+const TENANT_NAME = getTenantConfig().name || "News Portal";
 
 export const metadata: Metadata = {
   title: "Today's mandi prices",
@@ -50,11 +51,11 @@ export default async function MandiPricesPage() {
   const articleLd = {
     "@context": "https://schema.org",
     "@type": "NewsArticle",
-    headline: "Today's mandi prices across Rayalaseema markets",
+    headline: "Today's mandi prices across regional markets",
     description: "Latest commodity prices - chilli, cotton, turmeric, paddy, groundnut, maize, tomato, onion - from major AP mandis.",
     datePublished: rows[0]?.date.toISOString() || new Date().toISOString(),
     dateModified: rows[0]?.date.toISOString() || new Date().toISOString(),
-    publisher: { "@type": "NewsMediaOrganization", name: "Rayalaseema News", url: SITE_URL },
+    publisher: { "@type": "NewsMediaOrganization", name: TENANT_NAME, url: SITE_URL },
     mainEntityOfPage: { "@type": "WebPage", "@id": `${SITE_URL}/mandi-prices` },
     inLanguage: "te",
   };

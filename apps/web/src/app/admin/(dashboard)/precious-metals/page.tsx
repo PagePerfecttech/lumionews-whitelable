@@ -193,7 +193,7 @@ export default function PreciousMetalsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Gold &amp; silver rates</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Daily rates per Rayalaseema city. The homepage ticker and the public /gold-rate page read the latest active row per city + metal + purity.
+            Daily rates by city. The homepage ticker and the public /gold-rate page read the latest active row per city + metal + purity.
           </p>
         </div>
         <Button onClick={syncFromApi} disabled={syncing} variant="default">

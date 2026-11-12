@@ -149,7 +149,8 @@ const completeSetupSchema = z.object({
  */
 export async function POST(req: NextRequest) {
   try {
-    // 0. Global Lock: reject all setup actions and uploads if an admin account already exists
+    // 0. Global Lock: reject setup actions and uploads if an admin account already exists
+    // or if the configured database cannot be verified (fail closed).
     const currentStatus = await getSetupStatus();
     if (currentStatus.hasAdmin) {
       return NextResponse.json(
@@ -158,6 +159,19 @@ export async function POST(req: NextRequest) {
           error: "Setup is permanently locked. An administrator account already exists.",
         },
         { status: 403 }
+      );
+    }
+    const hasConfiguredDb = Boolean(
+      process.env.DATABASE_URL?.trim() &&
+      process.env.DATABASE_URL.trim() !== "postgresql://build:build@localhost:5432/build"
+    );
+    if (hasConfiguredDb && (!currentStatus.databaseConnected || currentStatus.error)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Database is temporarily unavailable; refusing setup until administrator state can be verified.",
+        },
+        { status: 503 }
       );
     }
 

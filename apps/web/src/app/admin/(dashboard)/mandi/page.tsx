@@ -618,7 +618,7 @@ export default function MandiPage() {
       <main className="ml-60 flex-1 p-6">
         <div className="mb-6">
           <h1 className="text-2xl font-extrabold text-slate-900">Mandi Prices</h1>
-          <p className="text-sm text-slate-500">మండి ధరలు - daily commodity rates across Rayalaseema markets</p>
+          <p className="text-sm text-slate-500">మండి ధరలు - daily commodity market rates</p>
         </div>
 
         <Card className="mb-6 border-slate-200">

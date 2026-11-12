@@ -185,6 +185,6 @@ export async function middleware(req: NextRequest) {
 export const config = {
   // Matches all page routes and API routes; skips _next internal assets and static files
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|txt|xml)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|txt|xml)$).*)",
   ],
 };

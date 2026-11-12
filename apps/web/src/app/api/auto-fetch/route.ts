@@ -24,7 +24,7 @@ const NEWSDATA_KEY =
   process.env.NEWS_DATA_API_KEY ||
   process.env.NEWSDATAIO_API_KEY;
 
-const AZURE_ENDPOINT = process.env.AZURE_OPENAI_ENDPOINT || "https://rayalaseema-ai.openai.azure.com/";
+const AZURE_ENDPOINT = process.env.AZURE_OPENAI_ENDPOINT || "";
 const AZURE_KEY = process.env.AZURE_OPENAI_KEY || "";
 const AZURE_DEPLOYMENT = process.env.AZURE_OPENAI_DEPLOYMENT || "gpt51";
 const AZURE_VERSION = process.env.AZURE_OPENAI_API_VERSION || "2024-10-21";

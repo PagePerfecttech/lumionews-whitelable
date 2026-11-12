@@ -954,7 +954,7 @@ export default function SetupWizardPage() {
                       id="siteTitleLocal"
                       value={siteTitleLocal}
                       onChange={(e) => setSiteTitleLocal(e.target.value)}
-                      placeholder="e.g. రాయలసీమ న్యూస్ / ల్యూమినో న్యూస్"
+                      placeholder="e.g. డైలీ న్యూస్ / లోకల్ టైమ్స్"
                       className="bg-slate-950 border-slate-800 text-white text-xs"
                     />
                   </div>
@@ -1220,7 +1220,7 @@ export default function SetupWizardPage() {
                     id="publisherLegalName"
                     value={publisherLegalName}
                     onChange={(e) => setPublisherLegalName(e.target.value)}
-                    placeholder="e.g. Medha Publications Pvt Ltd / Daily Media Ltd"
+                    placeholder="e.g. Metro Publications Pvt Ltd / Daily Media Ltd"
                     className="bg-slate-950 border-slate-800 text-white text-xs"
                   />
                   <p className="text-[11px] text-slate-500">Renders in the footer copyright notice and legal impressum.</p>

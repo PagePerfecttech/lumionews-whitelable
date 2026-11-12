@@ -306,9 +306,9 @@ export function ReviewTab({ row, role, note, setNote, override, showTranscript =
         {fit.reason_te && <div style={{ marginTop: 4 }}>{fit.reason_te}</div>}
         <div data-testid="viq-fit-reasons" style={{ marginTop: 6 }}>
           {fitReasons.length === 0
-            ? <span style={{ fontSize: 12, color: "#166534" }}>✓ fit 100: a Rayalaseema story on the channel's own footage</span>
+            ? <span style={{ fontSize: 12, color: "#166534" }}>✓ fit 100: a local coverage story on the channel's own footage</span>
             : fitReasons.map((r) => <div key={r} style={{ fontSize: 12, color: "#92400e" }}>• {r}</div>)}
-          <div style={{ ...muted, marginTop: 4 }}>Fit grades the video, not the metadata: 100 = fully about a Rayalaseema district (local relevance) with no reused clips. AI cannot rewrite the footage; trim before upload, or an admin records the override below.</div>
+          <div style={{ ...muted, marginTop: 4 }}>Fit grades the video, not the metadata: 100 = fully about a covered district (local relevance) with no reused clips. AI cannot rewrite the footage; trim before upload, or an admin records the override below.</div>
         </div>
         {ov && <div style={{ ...muted, marginTop: 4 }}>Admin override: {ov.note}{ov.originalFootage ? " · marked as the channel's own footage" : ""}</div>}
         {canOverride && (

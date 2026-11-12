@@ -17,8 +17,9 @@ import { constituencyHref } from "@/lib/constituency-href";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { HUB_PAGE_SIZE, constituencyWhere, getHubPageCount } from "@/lib/hub-pagination";
 import { metaTitle, metaDescription } from "@/lib/meta-text";
+import { getTenantConfig } from "@rayalaseema/config";
 
-const SITE_URL = process.env.SITE_URL || "https://rayalaseemanews.com";
+const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
 
 export async function buildConstituencyMetadata(districtSlug: string, constituencySlug: string): Promise<Metadata> {
   const constituency = await prisma.constituency.findUnique({
@@ -30,8 +31,9 @@ export async function buildConstituencyMetadata(districtSlug: string, constituen
   // metaTitle/metaDescription keep long constituency names (Thamballapalle,
   // Anantapur Urban) inside the SERP window; short names keep the suffix.
   const title = metaTitle(`${constituency.nameEn} Constituency News - ${constituency.name} వార్తలు`);
+  const brandName = getTenantConfig().name || "News Portal";
   const description = metaDescription(
-    `${constituency.nameEn} (${constituency.name}) నియోజకవర్గం తాజా వార్తలు, రాజకీయాలు, MLA, అభివృద్ధి. ${constituency.district.nameEn} district news from Rayalaseema News.`,
+    `${constituency.nameEn} (${constituency.name}) నియోజకవర్గం తాజా వార్తలు, రాజకీయాలు, MLA, అభివృద్ధి. ${constituency.district.nameEn} district news from ${brandName}.`,
   );
   return {
     title: { absolute: title },
@@ -43,11 +45,11 @@ export async function buildConstituencyMetadata(districtSlug: string, constituen
       `${constituency.name} నియోజకవర్గం`,
       `${constituency.name} వార్తలు`,
       `${constituency.district.nameEn} ${constituency.nameEn}`,
-      "rayalaseema news",
-      "andhra pradesh politics",
+      brandName.toLowerCase(),
+      "telugu news",
     ],
     alternates: { canonical: url },
-    openGraph: { title, description, url, type: "website", locale: "te_IN", siteName: "Rayalaseema News" },
+    openGraph: { title, description, url, type: "website", locale: "te_IN", siteName: brandName },
   };
 }
 

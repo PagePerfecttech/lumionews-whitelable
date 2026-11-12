@@ -154,8 +154,8 @@ export default function WeatherPage() {
       <main style={{ maxWidth: 1100, margin: "0 auto", padding: "20px 12px 44px" }}>
         {/* Page title */}
         <div style={{ marginBottom: 18 }}>
-          <h1 style={{ fontSize: 26, fontWeight: 900, color: "var(--n-900)", lineHeight: 1.2 }}>రాయలసీమ వాతావరణం</h1>
-          <p style={{ fontSize: 13, color: "var(--n-500)", marginTop: 2 }}>8 జిల్లాల ప్రత్యక్ష వాతావరణ సమాచారం · Rayalaseema Weather Live</p>
+          <h1 style={{ fontSize: 26, fontWeight: 900, color: "var(--n-900)", lineHeight: 1.2 }}>ప్రత్యక్ష వాతావరణం</h1>
+          <p style={{ fontSize: 13, color: "var(--n-500)", marginTop: 2 }}>జిల్లాల ప్రత్యక్ష వాతావరణ సమాచారం · Regional Weather Live</p>
         </div>
 
         {/* District weather cards */}

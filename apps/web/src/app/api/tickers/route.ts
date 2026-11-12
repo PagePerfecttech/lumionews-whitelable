@@ -129,7 +129,7 @@ async function getBullionPrices() {
       // 5-min cache matches the outer ticker cache; goldprice.org gets at
       // most one hit per cache window regardless of homepage traffic.
       next: { revalidate: 300 },
-      headers: { "User-Agent": "RayalaseemaNews/1.0 (+admin)" },
+      headers: { "User-Agent": "NewsPortal/1.0 (+admin)" },
     });
     if (res.ok) {
       const data = await res.json();
@@ -240,7 +240,7 @@ async function getCricketScores() {
         // 60s revalidate - cricket score changes faster than gold price,
         // but more than once a minute is rude to a free endpoint.
         next: { revalidate: 60 },
-        headers: { "User-Agent": "RayalaseemaNews/1.0 (+admin)" },
+        headers: { "User-Agent": "NewsPortal/1.0 (+admin)" },
       },
     );
     if (res.ok) {

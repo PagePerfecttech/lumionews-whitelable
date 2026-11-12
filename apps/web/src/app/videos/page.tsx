@@ -43,7 +43,7 @@ export default async function VideosPage({
       <main className="vidx">
         <h1 className="vidx-title">వీడియోలు</h1>
         <p className="vidx-intro">
-          రాయలసీమ న్యూస్ రోజువారీ బులెటిన్‌లు, గ్రౌండ్ రిపోర్ట్‌లు, ఇంటర్వ్యూలు.
+          రోజువారీ బులెటిన్‌లు, గ్రౌండ్ రిపోర్ట్‌లు, ఇంటర్వ్యూలు.
         </p>
 
         <nav className="vidx-tabs">

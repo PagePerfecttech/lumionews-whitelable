@@ -11,6 +11,8 @@
 // is universal (Kindle Previewer, Kobo, Apple Books).
 
 import { prisma } from "@rayalaseema/db";
+import { getTenantConfig } from "@rayalaseema/config";
+import { getSiteConfig } from "@/lib/db-queries";
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
 
@@ -114,10 +116,17 @@ export async function buildEpubForEdition(editionId: string): Promise<{ buffer: 
     : [];
   const byId = new Map(articles.map((a) => [a.id, a]));
 
+  const [tenant, siteConfig] = await Promise.all([
+    Promise.resolve(getTenantConfig()),
+    getSiteConfig().catch(() => ({} as Record<string, string>)),
+  ]);
+  const brandName = siteConfig.site_title || tenant.name || "News Portal";
+  const brandSlug = (tenant.slug || "epaper").replace(/[^a-z0-9-]/gi, "-").toLowerCase() || "epaper";
+
   const isoDate = edition.date.toISOString();
   const dateStr = isoDate.slice(0, 10);
-  const uid = `urn:re-epaper:${editionId}:${createHash("sha1").update(editionId).digest("hex").slice(0, 16)}`;
-  const title = edition.title || `రాయలసీమ న్యూస్ - ${dateStr}`;
+  const uid = `urn:epaper:${editionId}:${createHash("sha1").update(editionId).digest("hex").slice(0, 16)}`;
+  const title = edition.title || `${brandName} - ${dateStr}`;
 
   // Per-page chapters.
   const chapters: Array<{ id: string; href: string; title: string; xhtml: string }> = [];
@@ -152,7 +161,7 @@ export async function buildEpubForEdition(editionId: string): Promise<{ buffer: 
     <dc:title>${esc(title)}</dc:title>
     <dc:language>te</dc:language>
     <dc:date>${isoDate}</dc:date>
-    <dc:publisher>Rayalaseema News</dc:publisher>
+    <dc:publisher>${esc(brandName)}</dc:publisher>
     <meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d+Z$/, "Z")}</meta>
   </metadata>
   <manifest>
@@ -190,6 +199,6 @@ export async function buildEpubForEdition(editionId: string): Promise<{ buffer: 
 
   return {
     buffer: buildZip(entries),
-    filename: `rayalaseema-news-${dateStr}-${edition.edition}.epub`,
+    filename: `${brandSlug}-${dateStr}-${edition.edition}.epub`,
   };
 }

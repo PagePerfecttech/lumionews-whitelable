@@ -33,10 +33,6 @@ export interface CsrfOptions {
 function getTrustedHosts(opts: CsrfOptions = {}): Set<string> {
   const hosts = new Set<string>();
 
-  // Known production and baseline domains
-  hosts.add("admin.rayalaseemanews.com");
-  hosts.add("rayalaseemanews.com");
-
   // Environmental URLs
   const envUrls = [
     process.env.ADMIN_URL,
