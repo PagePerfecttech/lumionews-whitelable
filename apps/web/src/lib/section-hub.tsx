@@ -63,6 +63,8 @@ export interface SectionHubProps {
   // constituency bands under the grid, and the edition rail widgets
   // (tabs, topic chips, shorts). Category hubs stay plain.
   districtSlug?: string;
+  // Optional constituency pills to display under district header
+  constituencies?: { slug: string; name: string }[];
 }
 
 export function SectionHub({
@@ -78,6 +80,7 @@ export function SectionHub({
   siteUrl,
   hideHeader,
   districtSlug,
+  constituencies,
 }: SectionHubProps) {
   const lead = articles[0];
   const below = articles.slice(1);
@@ -90,13 +93,12 @@ export function SectionHub({
   return (
     <div className="min-h-screen" style={{ background: "#fff" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(breadcrumbLd) }} />
-      {/* No breakingNews prop -> SiteHeader self-fetches the ticker (the
-          explicit [] here was why hubs showed an empty breaking bar). */}
+      {/* Global consistent SiteHeader across all sections and hubs */}
       {!hideHeader && <SiteHeader config={config} activeSectionSlug={slug} />}
 
       {/* Section header - "Telugu - English" on one line. Font sizes unchanged:
           Telugu big, English small/grey, separated by a dash. */}
-      <div style={{ maxWidth: 1280, margin: "0 auto", padding: "16px 12px 0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ maxWidth: 1280, margin: "0 auto", padding: "16px 12px 0", display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
           <span style={{ fontFamily: "var(--font-telugu-heading), serif", fontSize: 26, fontWeight: 800, color: "var(--n-900, #111827)" }}>
             {title}
@@ -107,6 +109,32 @@ export function SectionHub({
             </span>
           )}
         </div>
+
+        {/* Constituency quick-links pills under district heading */}
+        {constituencies && constituencies.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, paddingTop: 4 }}>
+            {constituencies.map((c) => (
+              <Link
+                key={c.slug}
+                href={`/${districtSlug || slug}/${c.slug}`}
+                style={{
+                  padding: "4px 12px",
+                  borderRadius: 16,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  background: "#f3f4f6",
+                  color: "#374151",
+                  border: "1px solid #e5e7eb",
+                  textDecoration: "none",
+                  transition: "all 0.15s ease",
+                }}
+                className="hover:bg-red-50 hover:text-[var(--color-brand)] hover:border-red-200"
+              >
+                {c.name}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       <main style={{ maxWidth: 1280, margin: "0 auto", padding: "18px 12px 48px" }}>

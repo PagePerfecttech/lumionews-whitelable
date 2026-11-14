@@ -12,7 +12,6 @@ import { SectionHub } from "@/lib/section-hub";
 import { metaTitle } from "@/lib/meta-text";
 import { getTenantConfig } from "@rayalaseema/config";
 import { OlderStoriesLink } from "@/components/older-stories-link";
-import { DistrictEditionBanner } from "@/components/district-edition-banner";
 import { HUB_PAGE_SIZE, districtWhere, getHubPageCount } from "@/lib/hub-pagination";
 
 function siteUrl(): string {
@@ -126,7 +125,6 @@ export async function DistrictView({ slug }: { slug: string }) {
 
   return (
     <>
-      <DistrictEditionBanner districtSlug={slug} />
       <SectionHub
         config={config}
         slug={slug}
@@ -135,8 +133,8 @@ export async function DistrictView({ slug }: { slug: string }) {
         // 2026-08-10). No subtitle - owner wants the header clean; the
         // English keyword lives in the meta title/description instead.
         title={`${district.name} జిల్లా వార్తలు`}
-        hideHeader
         districtSlug={slug}
+        constituencies={district.constituencies}
         breadcrumbName={`${district.name} (${district.nameEn})`}
         banner={banner}
         articles={articles}

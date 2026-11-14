@@ -7,6 +7,8 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
 import { articleHref } from "@/lib/article-href";
 import type { HubArticle } from "@/lib/hub-pagination";
 
@@ -52,9 +54,14 @@ export function HubPageList({
     return [...set].sort((a, b) => a - b);
   })();
 
+  const activeSection = basePath.replace(/^\//, "").split("/")[0] || null;
+
   return (
-    <main className="container-news py-6">
-      <nav className="mb-3 text-sm text-gray-600">
+    <div className="min-h-screen bg-white flex flex-col justify-between">
+      <div>
+        <SiteHeader activeSectionSlug={activeSection} />
+        <main className="container-news py-6">
+          <nav className="mb-3 text-sm text-gray-600">
         <Link href="/" className="hover:underline">హోమ్</Link>
         {" › "}
         <Link href={basePath} className="hover:underline">{title}</Link>
@@ -127,6 +134,9 @@ export function HubPageList({
           )}
         </nav>
       )}
-    </main>
+        </main>
+      </div>
+      <SiteFooter />
+    </div>
   );
 }

@@ -15,7 +15,6 @@ import { CommentsSection } from "@/components/comments-section";
 import { ShareBar } from "@/components/share-bar";
 import { getTenantConfig } from "@rayalaseema/config";
 import { ArticleFooterStack } from "@/components/article-footer-stack";
-import { DistrictEditionBanner } from "@/components/district-edition-banner";
 import { DistrictLatestRail } from "@/components/district-latest-rail";
 import { DistrictMoreGrid } from "@/components/district-more-grid";
 import { TopicChips } from "@/components/topic-chips";
@@ -188,15 +187,8 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 transition-colors">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(newsArticleLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: stringifyJsonLd(breadcrumbLd) }} />
-      {/* Eenadu pattern (owner-directed): district-tagged articles live inside
-          the district EDITION - the edition header fully REPLACES the main
-          site header and menu; the center brand links back to the homepage.
-          Category articles (cinema/national/...) keep the normal header. */}
-      {article.constituency?.district?.slug ? (
-        <DistrictEditionBanner districtSlug={article.constituency.district.slug} />
-      ) : (
-        <SiteHeader activeSectionSlug={article.category?.slug} />
-      )}
+      {/* Consistent SiteHeader across all article pages */}
+      <SiteHeader activeSectionSlug={article.constituency?.district?.slug || article.category?.slug} />
 
       <main style={{ maxWidth: 1280, margin: "0 auto", padding: "20px 12px" }}>
         <div className="article-layout" style={{ display: "flex", gap: 24 }}>
