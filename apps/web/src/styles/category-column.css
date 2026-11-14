@@ -53,7 +53,7 @@
         }
         .cc-head-strip-track {
           display: inline-flex; width: max-content;
-          animation: cc-marq 20s linear infinite;
+          animation: cc-marq 50s linear infinite;
         }
         .cc-head-strip:hover .cc-head-strip-track { animation-play-state: paused; }
         /* Each copy must stay on ONE line (the base .hdr-strip wraps). */

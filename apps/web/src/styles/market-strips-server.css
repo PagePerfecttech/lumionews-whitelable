@@ -24,9 +24,9 @@
       }
       .hdr-marquee-track {
         display: inline-flex; gap: 24px; white-space: nowrap;
-        animation: hdr-marq 32s linear infinite; will-change: transform;
+        animation: hdr-marq 75s linear infinite; will-change: transform;
       }
-      .hdr-marquee:hover .hdr-marquee-track { animation-play-state: paused; }
+      .hdr-marquee:hover .hdr-marquee-track { animation-play-state: paused; cursor: pointer; }
       @keyframes hdr-marq { from { transform: translateX(0); } to { transform: translateX(-50%); } }
       @media (prefers-reduced-motion: reduce) { .hdr-marquee-track { animation: none; } }
     

@@ -839,7 +839,7 @@
 }
 
 .animate-marquee {
-  animation: marquee 60s linear infinite;
+  animation: marquee 85s linear infinite;
 }
 
 /* POLISH #2: pause breaking-news marquee so readers can actually read it */
@@ -867,7 +867,7 @@
   flex-wrap: nowrap;
   white-space: nowrap;
   will-change: transform;
-  animation: breaking-marquee 60s linear infinite;
+  animation: breaking-marquee 85s linear infinite;
 }
 
 .breaking-marquee:hover {

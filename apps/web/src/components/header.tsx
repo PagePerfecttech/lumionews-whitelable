@@ -285,7 +285,12 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
               <div
                 className="breaking-marquee font-telugu"
                 style={{
-                  animationDuration: `${(config.ticker_speed || 30)}s`,
+                  animationDuration: `${Math.max(
+                    Number(config.ticker_speed) && Number(config.ticker_speed) >= 50
+                      ? Number(config.ticker_speed)
+                      : 85,
+                    (breakingNews.length || 1) * 14
+                  )}s`,
                   animationPlayState: tickerPaused ? "paused" : "running",
                 }}
               >

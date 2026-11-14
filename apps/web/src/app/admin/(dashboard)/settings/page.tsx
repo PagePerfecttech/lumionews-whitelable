@@ -37,7 +37,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     fields: [
       { key: "homepage_layout", label: "Active Layout Preset ID", type: "select", options: ["broadsheet", "digital_first", "video_hub", "magazine", "hyperlocal", "custom"] },
       { key: "slider_count", label: "Slider Articles Count", type: "number", placeholder: "6" },
-      { key: "ticker_speed", label: "Ticker Speed (seconds)", type: "number", placeholder: "30" },
+      { key: "ticker_speed", label: "News Ticker Speed (seconds - higher = slower & readable)", type: "number", placeholder: "85 (recommended: 75-120)" },
     ],
   },
   {
