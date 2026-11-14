@@ -4,6 +4,7 @@
 //   - MarketTickerServer (server-side fetch + render, zero flash on first paint)
 //   - MarketTicker (legacy client-side fetch, fallback for pages not yet migrated)
 import "@/styles/market-ticker-view.css";
+import Link from "next/link";
 import { TrendingUp, TrendingDown } from "lucide-react";
 
 export interface CricketMatch {
@@ -57,13 +58,22 @@ export function MarketTickerView({ data }: { data: TickerData | null }) {
           {cricketMatches.length > 0 && (
             <>
               {cricketMatches.slice(0, 2).map((m) => (
-                <span key={m.id} className="ticker-item">
-                  <span className="ticker-text">
-                    {m.isLive ? "" : "Next: "}{m.name}
+                <Link
+                  key={m.id}
+                  href="/cricket"
+                  className="ticker-item"
+                  style={{ textDecoration: "none", color: "inherit", cursor: "pointer" }}
+                  title="View Live Cricket Scoreboard"
+                >
+                  <span className="ticker-text" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    {m.isLive ? (
+                      <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444", display: "inline-block" }} />
+                    ) : "Next: "}
+                    {m.name}
                   </span>
                   <span className="ticker-value">{renderCricketLine(m)}</span>
                   <span className="ticker-status">{m.status}</span>
-                </span>
+                </Link>
               ))}
               <span className="ticker-divider">|</span>
             </>

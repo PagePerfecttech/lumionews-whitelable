@@ -156,6 +156,18 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     ],
   },
   {
+    title: "Cricket Live Scores & Sports API",
+    icon: "🏏",
+    fields: [
+      { key: "cricket_enabled", label: "Enable Cricket Live Scores", type: "select", options: ["false", "true"] },
+      { key: "cricket_api_provider", label: "Cricket API Provider", type: "select", options: ["cricapi", "rapidapi", "cricinfo"] },
+      { key: "cricket_api_key", label: "Cricket API Key (CricAPI / RapidAPI)", type: "password", placeholder: "e.g. cricapi.com key or RapidAPI key" },
+      { key: "cricket_show_in_ticker", label: "Show in Top Header Ticker", type: "select", options: ["true", "false"] },
+      { key: "cricket_show_widget", label: "Show Cricket Score Widget in Sidebar", type: "select", options: ["true", "false"] },
+      { key: "cricket_refresh_seconds", label: "Score Refresh Interval (Seconds)", type: "select", options: ["30", "60", "120", "300"] },
+    ],
+  },
+  {
     title: "Social Media API Keys (for auto-posting)",
     icon: "🔑",
     fields: [
@@ -178,6 +190,29 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [cricketTesting, setCricketTesting] = useState(false);
+  const [cricketTestResult, setCricketTestResult] = useState<any>(null);
+
+  const handleTestCricket = async () => {
+    setCricketTesting(true);
+    setCricketTestResult(null);
+    try {
+      const res = await fetch("/api/admin/cricket/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiKey: settings.cricket_api_key,
+          provider: settings.cricket_api_provider || "cricapi",
+        }),
+      });
+      const data = await res.json();
+      setCricketTestResult(data);
+    } catch (err: any) {
+      setCricketTestResult({ success: false, message: err?.message || "Connection failed" });
+    } finally {
+      setCricketTesting(false);
+    }
+  };
 
   useEffect(() => {
     fetch("/api/settings").then((r) => r.json()).then((data) => {
@@ -386,6 +421,66 @@ export default function SettingsPage() {
                     )}
                   </div>
                 ))}
+                {section.title === "Cricket Live Scores & Sports API" && (
+                  <div style={{ gridColumn: "1 / -1", marginTop: 12, paddingTop: 14, borderTop: "1px dashed #e5e7eb" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                      <div>
+                        <p style={{ fontSize: 13, fontWeight: 700, color: "#1f2937", margin: 0 }}>Verify Cricket API Connectivity</p>
+                        <p style={{ fontSize: 12, color: "#6b7280", margin: "2px 0 0" }}>Test your CricAPI / RapidAPI key against live match feeds</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleTestCricket}
+                        disabled={cricketTesting}
+                        style={{
+                          padding: "8px 16px",
+                          borderRadius: 8,
+                          background: "#1e293b",
+                          color: "#fff",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: cricketTesting ? "not-allowed" : "pointer",
+                          opacity: cricketTesting ? 0.6 : 1,
+                          border: "none",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        {cricketTesting ? "Testing API Key..." : "🏏 Test Cricket API Now"}
+                      </button>
+                    </div>
+
+                    {cricketTestResult && (
+                      <div
+                        style={{
+                          marginTop: 12,
+                          padding: 12,
+                          borderRadius: 8,
+                          fontSize: 12,
+                          background: cricketTestResult.success ? "#f0fdf4" : "#fef2f2",
+                          border: `1px solid ${cricketTestResult.success ? "#bbf7d0" : "#fecaca"}`,
+                          color: cricketTestResult.success ? "#166534" : "#991b1b",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <span style={{ fontWeight: 700 }}>
+                            {cricketTestResult.success ? "● API Connected & Operational" : "● Connection Alert"}
+                          </span>
+                          {cricketTestResult.latencyMs && (
+                            <span style={{ fontSize: 11, opacity: 0.8 }}>Latency: {cricketTestResult.latencyMs}ms</span>
+                          )}
+                        </div>
+                        <p style={{ margin: "4px 0 0" }}>{cricketTestResult.message}</p>
+                        {cricketTestResult.matchesCount > 0 && (
+                          <p style={{ margin: "4px 0 0", fontWeight: 600 }}>
+                            Current Matches Found: {cricketTestResult.matchesCount}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           ))}

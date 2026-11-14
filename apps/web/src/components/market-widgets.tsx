@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import type { MarketData, MarketQuote } from "@/lib/market-data";
 
 interface TickerData {
@@ -140,6 +141,11 @@ export function CricketWidget() {
           </li>
         ))}
       </ul>
+      <div style={{ padding: "var(--sp-2) 0 0", textAlign: "center", borderTop: "1px solid var(--paper-edge)" }}>
+        <Link href="/cricket" style={{ fontSize: "var(--t-xs)", fontWeight: "var(--w-bold)" as any, color: "var(--brand, #dc2626)", textDecoration: "none" }}>
+          మరిన్ని స్కోర్లు &rarr; (Full Scorecards)
+        </Link>
+      </div>
     </div>
   );
 }

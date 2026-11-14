@@ -752,6 +752,75 @@ async function probeMandiRates(): Promise<ServiceDiagnostic> {
   }
 }
 
+// 12b. Probe Cricket Live Score API
+async function probeCricketApi(): Promise<ServiceDiagnostic> {
+  const t0 = Date.now();
+  try {
+    const { getCricketConfig, testCricketApiKey } = await import("@/lib/cricket-service");
+    const config = await getCricketConfig();
+
+    if (!config.enabled) {
+      return {
+        id: "cricket_api",
+        name: "Cricket Live Scores API",
+        category: "market",
+        status: "unconfigured",
+        latencyMs: 0,
+        summary: "Cricket live scores are currently disabled. Enable in Admin Settings with an API key to activate.",
+        configured: false,
+        requiredFor: "Live cricket match scores in header ticker, /cricket page, and sidebar widget",
+        envKeys: ["CRICKET_API_KEY", "ENABLE_CRICKET_SCORES", "RAPIDAPI_CRICKET_KEY"],
+        lastChecked: new Date().toISOString(),
+        details: {
+          enabled: false,
+          provider: config.provider,
+          hasApiKey: Boolean(config.apiKey),
+        },
+      };
+    }
+
+    const testRes = await testCricketApiKey(config.apiKey, config.provider);
+    const latency = testRes.latencyMs || Date.now() - t0;
+
+    const status: ServiceStatus = testRes.status === "error" ? "down" : testRes.status;
+
+    return {
+      id: "cricket_api",
+      name: `Cricket Live Scores (${config.provider === "cricapi" ? "CricAPI" : config.provider === "rapidapi" ? "RapidAPI" : "ESPN"})`,
+      category: "market",
+      status,
+      latencyMs: latency,
+      summary: testRes.message,
+      configured: true,
+      requiredFor: "Live cricket match scores in header ticker, /cricket page, and sidebar widget",
+      envKeys: ["CRICKET_API_KEY", "ENABLE_CRICKET_SCORES", "RAPIDAPI_CRICKET_KEY"],
+      lastChecked: new Date().toISOString(),
+      details: {
+        enabled: true,
+        provider: config.provider,
+        matchesCount: testRes.matchesCount,
+        hasKey: Boolean(config.apiKey),
+        maskedKey: maskKey(config.apiKey),
+        showInTicker: config.showInTicker,
+      },
+    };
+  } catch (err: any) {
+    return {
+      id: "cricket_api",
+      name: "Cricket Live Scores API",
+      category: "market",
+      status: "degraded",
+      latencyMs: Date.now() - t0,
+      summary: `Failed to probe cricket feed: ${err?.message || "Unknown error"}`,
+      configured: false,
+      requiredFor: "Live cricket ticker and sidebar widget",
+      envKeys: ["CRICKET_API_KEY"],
+      lastChecked: new Date().toISOString(),
+      details: { error: err?.message },
+    };
+  }
+}
+
 // 13. Probe Push Notifications (OneSignal)
 async function probeOneSignal(): Promise<ServiceDiagnostic> {
   const appId = process.env.ONESIGNAL_APP_ID;
@@ -873,6 +942,7 @@ async function probeInternalEndpoints(origin: string): Promise<ServiceDiagnostic
     { path: "/api/health", name: "Liveness Check (/api/health)", req: "Infrastructure monitoring" },
     { path: "/api/config", name: "Public Site Config (/api/config)", req: "Theme & branding provider" },
     { path: "/api/tickers", name: "Live Tickers Strip (/api/tickers)", req: "Gold, mandi & cricket ticker data" },
+    { path: "/api/cricket", name: "Cricket Live Scores (/api/cricket)", req: "Live match scorecards & status" },
     { path: "/api/categories", name: "Categories API (/api/categories)", req: "Header navigation & section feeds" },
     { path: "/api/desks", name: "Desks API (/api/desks)", req: "Editorial desks assignment" },
     { path: "/api/content?limit=1", name: "Content Stream (/api/content)", req: "Article retrieval & pagination" },
@@ -951,6 +1021,7 @@ export async function GET(req: NextRequest) {
     gold,
     forex,
     mandi,
+    cricket,
     onesignal,
     seo,
     saas,
@@ -968,6 +1039,7 @@ export async function GET(req: NextRequest) {
     probeGoldPriceApi(),
     probeForexApi(),
     probeMandiRates(),
+    probeCricketApi(),
     probeOneSignal(),
     probeSeoIndexing(),
     probeSaaSHub(),
@@ -987,6 +1059,7 @@ export async function GET(req: NextRequest) {
     gold,
     forex,
     mandi,
+    cricket,
     onesignal,
     seo,
     saas,
@@ -1100,6 +1173,9 @@ export async function POST(req: NextRequest) {
         break;
       case "mandi_rates":
         result = await probeMandiRates();
+        break;
+      case "cricket_api":
+        result = await probeCricketApi();
         break;
       case "onesignal_push":
         result = await probeOneSignal();

@@ -534,60 +534,13 @@ async function espnGetCurrentMatches(): Promise<CricketMatch[] | null> {
 }
 
 export async function getCricketScores(): Promise<CricketMatch[]> {
-  // Try the free ESPN feed first; only fall through to RapidAPI on failure.
-  const espn = await espnGetCurrentMatches();
-  if (espn && espn.length > 0) return espn;
-
-  const live = await rapidGet("/cricket-livescores");
-  if (Array.isArray(live) && live.length > 0) {
-    return live.slice(0, 4).map((m: any) => {
-      const info = m.matchInfo || m;
-      const t1 = info.team1?.teamSName || info.team1?.teamName || "T1";
-      const t2 = info.team2?.teamSName || info.team2?.teamName || "T2";
-      const ms = m.matchScore || {};
-      const score = [
-        ms.team1Score ? mapInnings(t1, ms.team1Score) : null,
-        ms.team2Score ? mapInnings(t2, ms.team2Score) : null,
-      ].filter(Boolean) as CricketMatch["score"];
-      return {
-        id: String(info.matchId || m.matchId || `${t1}-${t2}`),
-        name: `${t1} vs ${t2}`,
-        status: info.status || info.stateTitle || "లైవ్",
-        teams: [t1, t2] as [string, string],
-        score,
-        venue: info.venueInfo ? [info.venueInfo.ground, info.venueInfo.city].filter(Boolean).join(", ") : undefined,
-        isLive: true,
-      };
-    });
+  try {
+    const { fetchCricketScores } = await import("@/lib/cricket-service");
+    const res = await fetchCricketScores();
+    return res.matches as unknown as CricketMatch[];
+  } catch {
+    return [];
   }
-
-  const sched = await rapidGet("/cricket-schedule");
-  const out: CricketMatch[] = [];
-  const days = sched?.schedules || [];
-  for (const day of days) {
-    const list = day?.scheduleAdWrapper?.matchScheduleList || [];
-    for (const s of list) {
-      for (const info of s.matchInfo || []) {
-        const t1 = info.team1?.teamSName || info.team1?.teamName || "T1";
-        const t2 = info.team2?.teamSName || info.team2?.teamName || "T2";
-        const when = info.startDate ? new Date(Number(info.startDate)) : null;
-        out.push({
-          id: String(info.matchId),
-          name: `${t1} vs ${t2}`,
-          status: info.matchDesc || info.matchFormat || "షెడ్యూల్",
-          teams: [t1, t2] as [string, string],
-          score: [],
-          venue: info.venueInfo ? [info.venueInfo.ground, info.venueInfo.city].filter(Boolean).join(", ") : undefined,
-          time: when
-            ? when.toLocaleString("te-IN", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
-            : undefined,
-          isLive: false,
-        });
-        if (out.length >= 4) return out;
-      }
-    }
-  }
-  return out;
 }
 
 // ---------- Per-type Content queries (Video, Reel, WebStory, Gallery, Cartoon) ----------

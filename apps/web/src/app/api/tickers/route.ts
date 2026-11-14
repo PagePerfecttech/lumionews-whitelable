@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getApGoldRates } from "@/lib/lalithaa-rates";
+import { fetchCricketScores, getCricketConfig } from "@/lib/cricket-service";
 
 // Force this handler to be re-discovered by Turbopack after stale routing
 // state; touch this comment if /api/tickers ever 404s in dev.
@@ -219,107 +220,16 @@ async function getForexRates() {
   } catch { return []; }
 }
 
-// ====== CRICKET: live scores - ESPN Cricinfo first (free, no key) ======
-// Source cascade:
-//   1. ESPN Cricinfo public JSON - same endpoint that powers
-//      cricinfo.com/live-cricket-scores. No key, updates within seconds of
-//      ball-by-ball.
-//   2. cricapi.com demo (100 req/day) - fallback.
-//   3. cricbuzz-cricket on RapidAPI demo - final fallback.
+// ====== CRICKET: live scores powered by cricket-service ======
 async function getCricketScores() {
-  // Method 1: ESPN Cricinfo unofficial JSON - free, live, no auth.
-  // Returns LIVE matches when available; falls back to upcoming/recent
-  // entries so the strip can render "Next: IND vs AUS, today 7pm" when no
-  // match is currently in progress. The isLive flag lets the consumer
-  // style differently (pulse dot vs static "Next:" prefix).
   try {
-    const res = await fetch(
-      "https://hs-consumer-api.espncricinfo.com/v1/pages/matches/current?lang=en&latest=true",
-      {
-        signal: AbortSignal.timeout(6000),
-        // 60s revalidate - cricket score changes faster than gold price,
-        // but more than once a minute is rude to a free endpoint.
-        next: { revalidate: 60 },
-        headers: { "User-Agent": "NewsPortal/1.0 (+admin)" },
-      },
-    );
-    if (res.ok) {
-      const data = await res.json();
-      const matches: any[] = Array.isArray(data?.matches) ? data.matches : [];
-      const live = matches.filter((m) => m?.state === "LIVE" || m?.statusType === "LIVE");
-      const pool = live.length > 0 ? live : matches;
-      if (pool.length > 0) {
-        return pool.slice(0, 3).map((m: any) => {
-          const teams = Array.isArray(m?.teams) ? m.teams : [];
-          const t1 = teams[0]?.team?.abbreviation || teams[0]?.team?.shortName || teams[0]?.team?.name || "T1";
-          const t2 = teams[1]?.team?.abbreviation || teams[1]?.team?.shortName || teams[1]?.team?.name || "T2";
-          const score = teams
-            .filter((t: any) => t?.score)
-            .map((t: any) => ({
-              team: t?.team?.abbreviation || t?.team?.shortName || "",
-              runs: Number(t?.score?.runs ?? 0),
-              wickets: Number(t?.score?.wickets ?? 0),
-              overs: Number(t?.score?.overs ?? 0),
-            }));
-          const isLive = m?.state === "LIVE" || m?.statusType === "LIVE";
-          return {
-            id: String(m?.objectId || m?.id || `${t1}-${t2}`),
-            name: m?.title || `${t1} vs ${t2}`,
-            status: m?.statusText || m?.status || (isLive ? "Live" : "Upcoming"),
-            isLive,
-            venue: m?.ground?.longName || m?.ground?.name || "",
-            matchType: m?.format || "",
-            teams: [t1, t2],
-            score,
-          };
-        });
-      }
+    const config = await getCricketConfig();
+    if (!config.enabled || !config.showInTicker) {
+      return null;
     }
-  } catch {}
-
-  // Method 2: cricapi.com (free 100 req/day)
-  try {
-    const res = await fetch("https://api.cricapi.com/v1/currentMatches?apikey=demo&offset=0", {
-      signal: AbortSignal.timeout(5000),
-      next: { revalidate: 60 },
-    });
-    const data = await res.json();
-    if (data.status === "success" && data.data?.length > 0) {
-      return data.data.slice(0, 3).map((m: any) => ({
-        id: m.id,
-        name: m.name || "",
-        status: m.status || "",
-        venue: m.venue || "",
-        matchType: m.matchType || "",
-        teams: [m.teamInfo?.[0]?.shortname || m.teams?.[0] || "", m.teamInfo?.[1]?.shortname || m.teams?.[1] || ""],
-        score: m.score?.map((s: any) => ({
-          team: s.inning?.split(" ")?.[0] || "",
-          runs: s.r || 0,
-          wickets: s.w || 0,
-          overs: s.o || 0,
-        })) || [],
-      }));
-    }
-  } catch {}
-
-  // Method 2: cricbuzz unofficial (free)
-  try {
-    const res = await fetch("https://cricbuzz-cricket.p.rapidapi.com/matches/v1/live", {
-      headers: { "X-RapidAPI-Key": "demo", "X-RapidAPI-Host": "cricbuzz-cricket.p.rapidapi.com" },
-      signal: AbortSignal.timeout(5000),
-      next: { revalidate: 60 },
-    });
-    const data = await res.json();
-    if (data.typeMatches?.[0]?.seriesMatches?.[0]?.seriesAdWrapper?.matches) {
-      const matches = data.typeMatches[0].seriesMatches[0].seriesAdWrapper.matches;
-      return matches.slice(0, 3).map((m: any) => ({
-        id: m.matchInfo?.matchId,
-        name: `${m.matchInfo?.team1?.teamSName} vs ${m.matchInfo?.team2?.teamSName}`,
-        status: m.matchInfo?.status || "Live",
-        score: [],
-      }));
-    }
-  } catch {}
-
-  return null;
+    const result = await fetchCricketScores();
+    return result.matches.length > 0 ? result.matches.slice(0, 3) : null;
+  } catch {
+    return null;
+  }
 }
