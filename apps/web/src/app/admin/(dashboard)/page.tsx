@@ -108,13 +108,35 @@ export default async function DashboardPage() {
             <h1 style={{ fontSize: 24, fontWeight: 800, color: "#111" }}>Dashboard</h1>
             <p style={{ fontSize: 13, color: "#888", marginTop: 4 }}>Welcome to {siteName} CMS</p>
           </div>
-          <KycGatedLink
-            href="/admin/content/new"
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 20px", background: "#FF2C2C", color: "#fff", borderRadius: 8, fontSize: 14, fontWeight: 700, textDecoration: "none" }}
-            action="create articles"
-          >
-            + New Article
-          </KycGatedLink>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Link
+              href="/admin/api-status"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "8px 14px",
+                background: "#f0fdf4",
+                color: "#16a34a",
+                border: "1px solid #bbf7d0",
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: 700,
+                textDecoration: "none",
+              }}
+              title="Check system health, databases, external APIs, and AI models"
+            >
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#22c55e", display: "inline-block", boxShadow: "0 0 6px #22c55e" }} />
+              API Status
+            </Link>
+            <KycGatedLink
+              href="/admin/content/new"
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "10px 20px", background: "#FF2C2C", color: "#fff", borderRadius: 8, fontSize: 14, fontWeight: 700, textDecoration: "none" }}
+              action="create articles"
+            >
+              + New Article
+            </KycGatedLink>
+          </div>
         </div>
 
         {/* Trending desk breakout alert (spec 12.11); renders nothing when quiet */}
