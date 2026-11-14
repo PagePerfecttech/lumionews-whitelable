@@ -3,7 +3,7 @@
 // Assets are inlined as data URIs so page.setContent needs no file access;
 // the photo is fetched here first so a dead URL fails fast and loudly
 // instead of printing an empty box.
-import { chromium } from "playwright";
+import { launchChromium } from "@/lib/browser-launcher";
 import { PDFDocument } from "pdf-lib";
 import QRCode from "qrcode";
 import { readFile } from "node:fs/promises";
@@ -120,14 +120,7 @@ async function renderPressCardPdfInner(card: CardData): Promise<Buffer> {
     fetchSignatureDataUri(),
   ]);
   const assets = { lockupDataUri: lockup, mainLogoDataUri: main, qrDataUri: qr, signatureDataUri: signature };
-  const browser = await chromium.launch({
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-gpu",
-    ],
-  });
+  const browser = await launchChromium();
   try {
     const out = await PDFDocument.create();
     for (const side of ["front", "back"] as const) {

@@ -425,6 +425,24 @@ export function isLicenseLocked(license: LicenseInfo, area: "ADMIN" | "FRONTEND"
  * Checks whether a specific modular feature is unlocked for this client.
  */
 export async function isFeatureAllowed(feature: keyof LicenseFeatures): Promise<boolean> {
+  // Allow explicit override via environment variables (e.g. ENABLE_EPAPER=true)
+  if (feature === "enableEpaper") {
+    const envVal = process.env.ENABLE_EPAPER ?? process.env.NEXT_PUBLIC_ENABLE_EPAPER;
+    if (envVal === "true" || envVal === "1") return true;
+    if (envVal === "false" || envVal === "0") return false;
+  }
+  if (feature === "enableMobileApi") {
+    const envVal = process.env.ENABLE_MOBILE_API ?? process.env.NEXT_PUBLIC_ENABLE_MOBILE_API;
+    if (envVal === "true" || envVal === "1") return true;
+    if (envVal === "false" || envVal === "0") return false;
+  }
+
+  // Standalone / White-label mode: If no centralized SaaS license key is configured,
+  // allow modular features by default so self-hosted/white-label sites are never locked out.
+  if (!hasConfiguredLicenseKey()) {
+    return true;
+  }
+
   const license = await getLicenseStatus();
   if (license.status === "UNLICENSED") return false;
   if (isLicenseLocked(license, "ADMIN")) return false;

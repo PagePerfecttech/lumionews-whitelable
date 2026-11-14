@@ -5,7 +5,7 @@ import { toPressPdf } from "@/lib/epaper/print-ready";
 import { findDuplicateArticles } from "@/lib/epaper/continuity";
 import { findQualityWarnings } from "@/lib/epaper/quality";
 import { uploadBuffer } from "@/lib/blob";
-import { chromium } from "playwright";
+import { launchChromium } from "@/lib/browser-launcher";
 import sharp from "sharp";
 import { PDFDocument, PDFName, PDFArray, PDFDict, type PDFRef } from "pdf-lib";
 import { getSiteConfig } from "@/lib/db-queries";
@@ -113,15 +113,7 @@ async function renderEditionAttempt(
   tStart: number,
   attempt: number,
 ): Promise<RenderEditionResult> {
-  const browser = await chromium.launch({
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-gpu",
-      "--font-render-hinting=none",
-    ],
-  });
+  const browser = await launchChromium();
   const masterPdf = await PDFDocument.create();
 
   // Render pages CONCURRENTLY (small pool) instead of one-by-one. Each page
@@ -415,6 +407,7 @@ async function renderEditionFallbackSharp(
     if (typeof rawLayout === "string") {
       try { rawLayout = JSON.parse(rawLayout); } catch { }
     }
+    const isMmV2 = (rawLayout as any)?.coordSystem === "mm-v2";
     const blocks = Array.isArray((rawLayout as any)?.blocks) ? (rawLayout as any).blocks : [];
     const isFront = ep.pageNumber === 1 || ep.templateSlug === "front";
     const headerH = isFront ? 220 : 90;
@@ -423,16 +416,20 @@ async function renderEditionFallbackSharp(
     const colW = (1200 - 48) / 12;
     const rowH = bodyH / 26;
 
+    // mm-v2 scale factors (330mm width, 520mm height live area mapped to 1152x1952px)
+    const mmScaleX = (1200 - 48) / 330;
+    const mmScaleY = (2000 - 48) / 520;
+
     const pageHotspots: Array<{ slug: string; href: string; targetPage?: number; x: number; y: number; w: number; h: number }> = [];
 
     // Build SVG elements for this page
     const storySvgElements: string[] = [];
 
     for (const b of blocks) {
-      const bx = 24 + b.x * colW;
-      const by = headerH + b.y * rowH;
-      const bw = Math.max(b.w * colW - 8, 40);
-      const bh = Math.max(b.h * rowH - 8, 30);
+      const bx = isMmV2 ? 24 + b.x * mmScaleX : 24 + b.x * colW;
+      const by = isMmV2 ? 24 + b.y * mmScaleY : headerH + b.y * rowH;
+      const bw = isMmV2 ? Math.max(b.w * mmScaleX - 4, 30) : Math.max(b.w * colW - 8, 40);
+      const bh = isMmV2 ? Math.max(b.h * mmScaleY - 4, 20) : Math.max(b.h * rowH - 8, 30);
 
       const art = b.articleId ? articleMap.get(b.articleId) : null;
       const title = b.overrideTitle || art?.title || (b.type === "ad" ? "వ్యాపార ప్రకటన" : "");
@@ -442,7 +439,7 @@ async function renderEditionFallbackSharp(
       if (art && art.slug) {
         pageHotspots.push({
           slug: art.slug,
-          href: `/articles/${art.category?.slug || "news"}/${art.slug}`,
+          href: `/telugu-news/${art.category?.slug || "news"}/${art.slug}`,
           x: +(bx / 1200).toFixed(4),
           y: +(by / 2000).toFixed(4),
           w: +(bw / 1200).toFixed(4),

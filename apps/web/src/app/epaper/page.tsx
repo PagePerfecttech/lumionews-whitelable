@@ -20,7 +20,14 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const [latest, config] = await Promise.all([
     prisma.epaperEdition.findFirst({
-      where: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
+      where: {
+        active: true,
+        OR: [
+          { status: "ready" },
+          { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
+        ],
+        NOT: { workflowState: "KILLED" },
+      },
       orderBy: { date: "desc" },
       select: { pages: { where: { pageNumber: 1 }, select: { imageUrl: true }, take: 1 } },
     }).catch(() => null),
@@ -95,7 +102,14 @@ export default async function EpaperPage({
   let editions: Array<{ id: string; date: Date; edition: string }> = [];
   try {
     editions = await prisma.epaperEdition.findMany({
-      where: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
+      where: {
+        active: true,
+        OR: [
+          { status: "ready" },
+          { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
+        ],
+        NOT: { workflowState: "KILLED" },
+      },
       orderBy: { date: "desc" },
       select: { id: true, date: true, edition: true },
       take: 200,
@@ -117,7 +131,10 @@ export default async function EpaperPage({
         where: {
           date: new Date(`${selDate}T00:00:00.000Z`),
           edition: editionKey,
-          status: "ready",
+          OR: [
+            { status: "ready" },
+            { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
+          ],
           active: true,
           NOT: { workflowState: "KILLED" },
         },
@@ -131,7 +148,10 @@ export default async function EpaperPage({
           where: {
             date: { gte: start, lt: end },
             edition: editionKey,
-            status: "ready",
+            OR: [
+              { status: "ready" },
+              { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
+            ],
             active: true,
             NOT: { workflowState: "KILLED" },
           },
@@ -142,7 +162,10 @@ export default async function EpaperPage({
             where: {
               date: { gte: start, lt: end },
               edition: "main",
-              status: "ready",
+              OR: [
+                { status: "ready" },
+                { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
+              ],
               active: true,
               NOT: { workflowState: "KILLED" },
             },

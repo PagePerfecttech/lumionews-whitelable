@@ -154,7 +154,7 @@ async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]>
   // Spec #1 #133: pool reads from Content where type=ARTICLE. Content lacks
   // the `breaking` boolean (broken-news lives on type='BREAKING_NEWS' rows
   // now); we set breaking=false for the pool so scoring still runs cleanly.
-  const rows = await prisma.content.findMany({
+  let rows = await prisma.content.findMany({
     where: { ...(where as any), type: "ARTICLE" },
     select: {
       id: true,
@@ -171,6 +171,52 @@ async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]>
     orderBy: { publishedAt: "desc" },
     take: 500,
   });
+
+  // Graceful fallback 1: If strict date window returned no articles, widen window
+  // to last 30 days so new editions are not populated with empty slots.
+  if (rows.length === 0 && input.window) {
+    const fallbackWhere = { ...where };
+    delete (fallbackWhere as any).publishedAt;
+    rows = await prisma.content.findMany({
+      where: { ...(fallbackWhere as any), type: "ARTICLE" },
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        body: true,
+        featuredImage: true,
+        featured: true,
+        publishedAt: true,
+        viewCount: true,
+        category: { select: { slug: true } },
+        constituency: { select: { district: { select: { slug: true } } } },
+      },
+      orderBy: { publishedAt: "desc" },
+      take: 500,
+    });
+  }
+
+  // Graceful fallback 2: If template rules (category/district) still yielded 0 articles,
+  // load recent published articles across any category so pages are never left empty.
+  if (rows.length === 0) {
+    rows = await prisma.content.findMany({
+      where: { type: "ARTICLE", status: "PUBLISHED" },
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        body: true,
+        featuredImage: true,
+        featured: true,
+        publishedAt: true,
+        viewCount: true,
+        category: { select: { slug: true } },
+        constituency: { select: { district: { select: { slug: true } } } },
+      },
+      orderBy: { publishedAt: "desc" },
+      take: 500,
+    });
+  }
 
   return rows.map((r) => ({
     id: r.id,

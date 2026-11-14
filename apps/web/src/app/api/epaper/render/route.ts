@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
-import { chromium } from "playwright";
+import { launchChromium } from "@/lib/browser-launcher";
 import { PDFDocument } from "pdf-lib";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { uploadBuffer, blobConfigured } from "@/lib/blob";
@@ -90,14 +90,7 @@ export async function POST(req: NextRequest) {
     await prisma.epaperPage.deleteMany({ where: { editionId: edition.id } });
 
     const dateLabel = teluguDate(editionDate);
-    const browser = await chromium.launch({
-      args: [
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage",
-        "--disable-gpu",
-      ],
-    });
+    const browser = await launchChromium();
     const page = await browser.newPage({ viewport: { width: 1200, height: 2000 }, deviceScaleFactor: 2 });
     const pdf = await PDFDocument.create();
     const pageRows: { pageNumber: number; label: string; imageUrl: string; hotspots: unknown }[] = [];

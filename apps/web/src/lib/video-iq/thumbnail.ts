@@ -1,7 +1,7 @@
 // Brand thumbnail renderer (spec 4.5): a video frame, dark gradient, RSN
 // icon, optional బ్రేకింగ్ badge and a 2-line Telugu headline, rendered by
 // the same Playwright Chromium the e-paper pipeline already installs.
-import { chromium } from "playwright";
+import { launchChromium } from "@/lib/browser-launcher";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { THUMBNAIL_TEMPLATE } from "./thumbnail-template";
@@ -49,14 +49,8 @@ export async function renderThumbnail(a: ThumbnailInput): Promise<{ jpeg: Uint8A
 
   // Bounded launch so a broken browser install fails fast instead of hanging
   // the worker; the VM launches in under a second.
-  const browser = await chromium.launch({
+  const browser = await launchChromium({
     timeout: a.launchTimeoutMs ?? 30_000,
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-gpu",
-    ],
   });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
