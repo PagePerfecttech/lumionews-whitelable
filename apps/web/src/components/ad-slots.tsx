@@ -11,6 +11,7 @@ interface DbAd {
   imageUrl?: string | null;
   linkUrl?: string | null;
   name: string;
+  isSaaS?: boolean;
 }
 
 /**
@@ -42,14 +43,49 @@ function rewriteHtmlImgs(html: string, targetWidth: number, targetHeight: number
 }
 
 function DbAdRenderer({ ad }: { ad?: DbAd | null }) {
+  const trackedRef = useRef(false);
+
+  useEffect(() => {
+    if (ad?.id && !trackedRef.current) {
+      trackedRef.current = true;
+      try {
+        const payload = JSON.stringify({ id: ad.id, type: "impression", isSaaS: !!ad.isSaaS });
+        if (typeof navigator !== "undefined" && navigator.sendBeacon) {
+          navigator.sendBeacon("/api/ads/track", payload);
+        } else {
+          fetch("/api/ads/track", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload,
+            keepalive: true,
+          }).catch(() => {});
+        }
+      } catch {}
+    }
+  }, [ad?.id, ad?.isSaaS]);
+
   if (!ad) return null;
+
+  const handleClick = () => {
+    try {
+      const payload = JSON.stringify({ id: ad.id, type: "click", isSaaS: !!ad.isSaaS });
+      if (typeof navigator !== "undefined" && navigator.sendBeacon) {
+        navigator.sendBeacon("/api/ads/track", payload);
+      }
+    } catch {}
+  };
+
   // htmlContent is pre-sanitized by sanitizeAdRow in apps/web/src/lib/db-queries.ts
   // (drops <script>, on* handlers, javascript: URLs, iframe/object/embed/form).
   // We additionally rewrite any embedded <img> URLs to flow through the
   // Next image optimiser before they hit the reader's network.
   if (ad.htmlContent) {
     return (
-      <div className="db-ad" dangerouslySetInnerHTML={{ __html: rewriteHtmlImgs(ad.htmlContent, 1200, 180) }} />
+      <div
+        className="db-ad"
+        onClick={handleClick}
+        dangerouslySetInnerHTML={{ __html: rewriteHtmlImgs(ad.htmlContent, 1200, 180) }}
+      />
     );
   }
   if (ad.imageUrl) {
@@ -62,14 +98,16 @@ function DbAdRenderer({ ad }: { ad?: DbAd | null }) {
         alt={ad.name}
         loading="lazy"
         decoding="async"
-        // NOT width:100%. A 728x90 leaderboard stretched to a ~1200px column
-        // is upscaled by the browser and looks pixelated - which is exactly
-        // what the masthead avoids with its max-height/width:auto cap. Render
-        // at natural size, shrink only when the column is narrower.
         style={{ maxWidth: "100%", height: "auto", display: "block", margin: "0 auto", borderRadius: 4 }}
       />
     );
-    return ad.linkUrl ? <a href={ad.linkUrl} target="_blank" rel="noopener noreferrer">{img}</a> : img;
+    return ad.linkUrl ? (
+      <a href={ad.linkUrl} target="_blank" rel="noopener noreferrer" onClick={handleClick}>
+        {img}
+      </a>
+    ) : (
+      img
+    );
   }
   return null;
 }

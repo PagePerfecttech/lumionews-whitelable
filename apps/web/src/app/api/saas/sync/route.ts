@@ -52,9 +52,24 @@ export async function POST(req: NextRequest) {
 
     await saveLicenseCache(updatedLicense);
 
+    // If payload contains SaaS Network Ads or global monetization configuration, sync it
+    if (data.networkAds || data.globalAdSense || data.saasAdsConfig) {
+      try {
+        const { saveSaaSAdsConfig } = await import("@/lib/saas-ads");
+        await saveSaaSAdsConfig({
+          ...(data.saasAdsConfig || {}),
+          ...(data.networkAds ? { ads: data.networkAds } : {}),
+          ...(data.globalAdSense ? { globalAdSense: data.globalAdSense } : {}),
+          ...(data.fallbackEnabled !== undefined ? { fallbackEnabled: Boolean(data.fallbackEnabled) } : {}),
+        });
+      } catch (adSyncErr) {
+        console.warn("[SaaS Sync] Network Ads sync warning:", adSyncErr);
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      message: "License synchronized successfully",
+      message: "License and network monetization synchronized successfully",
       status: updatedLicense.status,
       lockScope: updatedLicense.lockScope,
       validUntil: updatedLicense.validUntil,

@@ -626,7 +626,35 @@ export async function getAdsByPosition(position: string, path?: string | null) {
     },
     orderBy: { createdAt: "desc" },
   });
-  return globalAd ? [sanitizeAdRow(globalAd)] : [];
+  if (globalAd) return [sanitizeAdRow(globalAd)];
+
+  // 3. Smart Fallback: When the tenant publisher has not filled this slot,
+  // query for an active SaaS Network revenue ad to maximize fill rate.
+  try {
+    const { getSaaSAdForPosition } = await import("@/lib/saas-ads");
+    const saasAd = await getSaaSAdForPosition(position);
+    if (saasAd) {
+      return [
+        sanitizeAdRow({
+          id: saasAd.id,
+          name: saasAd.name,
+          position: saasAd.position,
+          targetPath: null,
+          imageUrl: saasAd.imageUrl || null,
+          linkUrl: saasAd.linkUrl || null,
+          htmlContent: saasAd.htmlContent || null,
+          bgColor: saasAd.bgColor || null,
+          textColor: saasAd.textColor || null,
+          active: true,
+          isSaaS: true,
+        }),
+      ];
+    }
+  } catch (err: any) {
+    console.warn(`[getAdsByPosition] SaaS Network Ad fallback failed for ${position}:`, err?.message);
+  }
+
+  return [];
 }
 
 export async function getAllAds() {

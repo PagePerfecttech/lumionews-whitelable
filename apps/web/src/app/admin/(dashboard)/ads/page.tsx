@@ -1,5 +1,8 @@
-import { AdsManager, type AdRow } from "@/components/ads-manager";
+import { AdsTabsClient } from "./ads-tabs-client";
+import { type AdRow } from "@/components/ads-manager";
 import { prisma } from "@rayalaseema/db";
+
+export const dynamic = "force-dynamic";
 
 export default async function AdsPage() {
   const data = await prisma.ad.findMany({ orderBy: { createdAt: "desc" } });
@@ -23,9 +26,9 @@ export default async function AdsPage() {
   }));
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
+    <div style={{ display: "flex", minHeight: "100vh", background: "#f8fafc" }}>
       <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
-        <AdsManager initialAds={initialAds} />
+        <AdsTabsClient initialAds={initialAds} />
       </main>
     </div>
   );

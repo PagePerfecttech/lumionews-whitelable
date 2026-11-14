@@ -152,8 +152,20 @@ export default async function RootLayout({
   // Turn it on when submitting for review (Google needs to see the tag on the
   // live site) and leave it on once approved. ads.txt is served independently
   // and is unaffected by this flag.
-  const adsenseId =
+  const localAdsenseId =
     config.adsense_enabled === "true" ? config.google_adsense_id : "";
+
+  // Check for SaaS Network global AdSense if local publisher has not enabled their own
+  let adsenseId = localAdsenseId;
+  if (!adsenseId) {
+    try {
+      const { getSaaSAdsConfig } = await import("@/lib/saas-ads");
+      const saasConfig = await getSaaSAdsConfig();
+      if (saasConfig.enabled && saasConfig.globalAdSense?.enabled && saasConfig.globalAdSense.publisherId) {
+        adsenseId = saasConfig.globalAdSense.publisherId;
+      }
+    } catch {}
+  }
   const gtmId = config.google_tag_manager_id;
   // Spec #4 H3 (#236) - Bing Webmaster verification meta tag.
   const googleVerify = config.google_site_verification || process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
