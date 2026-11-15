@@ -83,3 +83,9 @@ docs/press-cards/photos/
 test-fixtures/
 docs/press-cards/*.jpeg
 docs/press-cards/*.jpg
+
+# Mobile app build outputs
+mobile_app/build/
+mobile_app/.dart_tool/
+cloned_app_assets/sakshi_apk/
+
