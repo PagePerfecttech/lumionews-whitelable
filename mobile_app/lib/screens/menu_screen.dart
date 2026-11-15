@@ -116,23 +116,32 @@ class _MenuScreenState extends State<MenuScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
-                    CircleAvatar(
-                      backgroundColor: Colors.white,
-                      radius: 22,
-                      child: Text(
-                        'ACPS',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          color: AppTheme.primaryRed,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        'assets/images/app_logo.png',
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => const CircleAvatar(
+                          backgroundColor: Colors.white,
+                          radius: 24,
+                          child: Text(
+                            'ACPS',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              color: AppTheme.primaryRed,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 14,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    SizedBox(width: 12),
-                    Column(
+                    const SizedBox(width: 14),
+                    const Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(

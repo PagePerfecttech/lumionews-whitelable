@@ -152,20 +152,31 @@ class NewsCardItem extends StatelessWidget {
                           ),
                         ),
 
-                        // Top Right: ACPS App Branding Badge
+                        // Top Right: ACPS App Branding Badge with IconKitchen Logo
                         Positioned(
                           top: 12,
                           right: 12,
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.6),
+                              color: Colors.black.withValues(alpha: 0.65),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(3),
+                                  child: Image.asset(
+                                    'assets/images/app_logo.png',
+                                    width: 15,
+                                    height: 15,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Text(
                                   'ACPS',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontFamily,
@@ -174,8 +185,8 @@ class NewsCardItem extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                SizedBox(width: 4),
-                                Icon(Icons.verified, color: Colors.amber, size: 13),
+                                const SizedBox(width: 3),
+                                const Icon(Icons.verified, color: Colors.amber, size: 12),
                               ],
                             ),
                           ),
