@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'home_screen.dart';
-import 'photos_screen.dart';
 import 'videos_screen.dart';
 import 'categories_screen.dart';
 import 'menu_screen.dart';
@@ -36,7 +35,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             key: _homeKey,
             initialCategorySlug: _selectedCategorySlug,
           ),
-          const PhotosScreen(),
           const VideosScreen(),
           CategoriesScreen(
             onSelectCategory: _onCategorySelected,
@@ -81,11 +79,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               icon: Icon(Icons.home_outlined),
               activeIcon: Icon(Icons.home),
               label: 'హోమ్',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.photo_library_outlined),
-              activeIcon: Icon(Icons.photo_library),
-              label: 'ఫొటోలు',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.play_circle_outline),

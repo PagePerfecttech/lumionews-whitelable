@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/article.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
+import '../services/location_service.dart';
 import '../widgets/news_card_item.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -119,29 +120,42 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 10),
-              // App edition title
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'ACPS న్యూస్',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.darkSlate,
-                    ),
-                  ),
-                  Text(
-                    'తాజా తెలుగు వార్తలు',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontFamily,
-                      fontSize: 10.5,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ],
+              // App edition title with auto-detected location
+              ValueListenableBuilder<String>(
+                valueListenable: LocationService().currentDistrict,
+                builder: (context, district, child) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'ACPS న్యూస్',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontFamily,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.darkSlate,
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.location_on, size: 11, color: AppTheme.primaryRed),
+                          const SizedBox(width: 2),
+                          Text(
+                            district,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontFamily,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),

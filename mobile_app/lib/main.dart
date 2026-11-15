@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'theme/app_theme.dart';
 import 'screens/main_navigation_screen.dart';
 import 'services/bookmarks_service.dart';
-import 'services/tts_service.dart';
+import 'services/location_service.dart';
+import 'services/onesignal_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,9 +17,14 @@ void main() async {
     ),
   );
 
-  // Initialize offline services
+  // Initialize offline bookmarks
   await BookmarksService().init();
-  await TtsService().init();
+
+  // Initialize auto-location detection
+  await LocationService().init();
+
+  // Initialize OneSignal push notifications
+  await OneSignalService().init();
 
   runApp(const AcpsNewsApp());
 }

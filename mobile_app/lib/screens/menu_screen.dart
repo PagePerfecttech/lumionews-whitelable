@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
+import '../services/location_service.dart';
 import '../screens/bookmarks_screen.dart';
 
 class MenuScreen extends StatefulWidget {
@@ -14,7 +15,8 @@ class MenuScreen extends StatefulWidget {
 
 class _MenuScreenState extends State<MenuScreen> {
   bool _notificationsEnabled = true;
-  String _selectedDistrict = 'రాయలసీమ (సమగ్రం)';
+  final LocationService _locationService = LocationService();
+  bool _isDetectingLocation = false;
 
   final List<String> _districts = [
     'రాయలసీమ (సమగ్రం)',
@@ -26,6 +28,8 @@ class _MenuScreenState extends State<MenuScreen> {
     'శ్రీ సత్యసాయి',
     'నంద్యాల',
     'అన్నమయ్య',
+    'హైదరాబాద్',
+    'అమరావతి',
   ];
 
   Future<void> _launchUrl(String url) async {
@@ -35,13 +39,31 @@ class _MenuScreenState extends State<MenuScreen> {
     }
   }
 
+  Future<void> _triggerAutoDetect() async {
+    setState(() => _isDetectingLocation = true);
+    final detected = await _locationService.autoDetectDistrict();
+    if (mounted) {
+      setState(() => _isDetectingLocation = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'లొకేషన్ గుర్తించబడింది: $detected',
+            style: const TextStyle(fontFamily: AppTheme.fontFamily),
+          ),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   void _showDistrictDialog() {
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
           title: const Text(
-            'మీ జిల్లాను ఎంచుకోండి',
+            'మీ ప్రాంతం / జిల్లా',
             style: TextStyle(
               fontFamily: AppTheme.fontFamily,
               fontWeight: FontWeight.w700,
@@ -49,29 +71,54 @@ class _MenuScreenState extends State<MenuScreen> {
           ),
           content: SizedBox(
             width: double.maxFinite,
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: _districts.length,
-              itemBuilder: (context, index) {
-                final d = _districts[index];
-                return ListTile(
-                  title: Text(
-                    d,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.my_location, color: AppTheme.primaryCyan),
+                  title: const Text(
+                    'ఆటో డిటెక్ట్ లొకేషన్',
                     style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
-                      fontWeight: _selectedDistrict == d ? FontWeight.w700 : FontWeight.w500,
-                      color: _selectedDistrict == d ? AppTheme.primaryRed : AppTheme.darkSlate,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.primaryCyan,
                     ),
                   ),
-                  trailing: _selectedDistrict == d
-                      ? const Icon(Icons.check_circle, color: AppTheme.primaryRed)
-                      : null,
+                  subtitle: const Text('మీ ప్రస్తుత ప్రాంతాన్ని గుర్తించండి'),
                   onTap: () {
-                    setState(() => _selectedDistrict = d);
                     Navigator.pop(context);
+                    _triggerAutoDetect();
                   },
-                );
-              },
+                ),
+                const Divider(),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: _districts.length,
+                    itemBuilder: (context, index) {
+                      final d = _districts[index];
+                      final isSelected = _locationService.currentDistrict.value == d;
+                      return ListTile(
+                        title: Text(
+                          d,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontFamily,
+                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected ? AppTheme.primaryRed : AppTheme.darkSlate,
+                          ),
+                        ),
+                        trailing: isSelected
+                            ? const Icon(Icons.check_circle, color: AppTheme.primaryRed)
+                            : null,
+                        onTap: () {
+                          _locationService.setDistrict(d);
+                          Navigator.pop(context);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -166,37 +213,49 @@ class _MenuScreenState extends State<MenuScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                InkWell(
-                  onTap: _showDistrictDialog,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
+                ValueListenableBuilder<String>(
+                  valueListenable: _locationService.currentDistrict,
+                  builder: (context, currentDistrict, child) {
+                    return InkWell(
+                      onTap: _showDistrictDialog,
                       borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Icon(Icons.location_on, color: Colors.white, size: 16),
-                            const SizedBox(width: 6),
-                            Text(
-                              'ఎడిషన్: $_selectedDistrict',
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontFamily,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on, color: Colors.white, size: 16),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'ప్రాంతం: $currentDistrict',
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontFamily,
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
+                            if (_isDetectingLocation)
+                              const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            else
+                              const Icon(Icons.arrow_drop_down, color: Colors.white),
                           ],
                         ),
-                        const Icon(Icons.arrow_drop_down, color: Colors.white),
-                      ],
-                    ),
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -226,6 +285,13 @@ class _MenuScreenState extends State<MenuScreen> {
             },
           ),
           _buildMenuTile(
+            icon: Icons.my_location,
+            color: Colors.teal,
+            title: 'లొకేషన్ ఆటో డిటెక్ట్',
+            subtitle: 'మీ ప్రాంతాన్ని ఆటోమేటిక్‌గా గుర్తించండి',
+            onTap: _triggerAutoDetect,
+          ),
+          _buildMenuTile(
             icon: Icons.language,
             color: Colors.indigo,
             title: 'ACPS వెబ్ పోర్టల్',
@@ -243,7 +309,7 @@ class _MenuScreenState extends State<MenuScreen> {
               children: [
                 SwitchListTile(
                   title: const Text(
-                    'బ్రేకింగ్ న్యూస్ అలర్ట్స్',
+                    'బ్రేకింగ్ న్యూస్ అలర్ట్స్ (OneSignal)',
                     style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontWeight: FontWeight.w600,
@@ -251,7 +317,7 @@ class _MenuScreenState extends State<MenuScreen> {
                     ),
                   ),
                   subtitle: const Text(
-                    'తాజా ముఖ్యమైన వార్తల నోటిఫికేషన్లు',
+                    'పుష్ నోటిఫికేషన్లు ఆన్/ఆఫ్ చేయండి',
                     style: TextStyle(fontFamily: AppTheme.fontFamily, fontSize: 12),
                   ),
                   value: _notificationsEnabled,
@@ -270,7 +336,7 @@ class _MenuScreenState extends State<MenuScreen> {
                   onTap: () {
                     SharePlus.instance.share(
                       ShareParams(
-                        text: 'తాజా తెలుగు వార్తల కోసం ACPS News యాప్‌ను డౌన్‌లోడ్ చేసుకోండి: ${ApiService.webHost}',
+                        text: 'తాజా తెలుగు షార్ట్ న్యూస్ కోసం ACPS News యాప్‌ను డౌన్‌లోడ్ చేసుకోండి: ${ApiService.webHost}',
                       ),
                     );
                   },
@@ -295,7 +361,7 @@ class _MenuScreenState extends State<MenuScreen> {
                     'మా గురించి & గోప్యతా విధానం',
                     style: TextStyle(fontFamily: AppTheme.fontFamily, fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text('వర్షన్ 1.0.0 (ACPS Edition)'),
+                  subtitle: const Text('వర్షన్ 1.1.0 (Short News Edition)'),
                   onTap: () => _launchUrl(ApiService.webHost),
                 ),
               ],

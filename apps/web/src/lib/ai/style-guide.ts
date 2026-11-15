@@ -199,7 +199,7 @@ You will be given a structured JSON envelope extracted from a news source. Your 
   "title_te": "<headline>",
   "dek_te": "<2-line standfirst>",
   "slug_en": "<lowercase kebab-case English SEO slug, 4-10 words>",
-  "summary_te": "<60-80 word Telugu summary for SEO meta>",
+  "summary_te": "<Concise 7-9 lines Telugu short news summary (80-120 words) strictly covering who, what, when, where, why, and key details for mobile short news cards>",
   "body_html_te": "<full article HTML following rule 10>",
   "keywords_en": ["<5-10 English SEO keywords>"],
   "meta_description_en": "<one-sentence 150-char English SEO meta description>"

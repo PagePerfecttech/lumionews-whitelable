@@ -54,7 +54,7 @@ ABSOLUTE RULES - break any and you fail:
   "title_te": "<headline derived from source>",
   "dek_te": "<2-line standfirst, source facts only>",
   "slug_en": "<lowercase kebab-case English SEO slug, 4-10 words>",
-  "summary_te": "<60-80 word Telugu summary using ONLY source facts>",
+  "summary_te": "<Concise 7-9 lines Telugu short news summary (80-120 words) strictly using source facts for mobile card>",
   "body_html_te": "<polished body: <p class='dek'> then <p>s + optional <h3>s; <blockquote><cite> for source-quoted text>",
   "keywords_en": ["english", "seo", "keywords", "5-10 items"],
   "meta_description_en": "<150-char English meta description>"

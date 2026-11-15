@@ -4,7 +4,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:intl/intl.dart';
 import '../models/article.dart';
 import '../theme/app_theme.dart';
-import '../services/tts_service.dart';
 import '../services/bookmarks_service.dart';
 import '../services/api_service.dart';
 
@@ -19,7 +18,6 @@ class ArticleDetailScreen extends StatefulWidget {
 
 class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
   double _fontSize = 17.0;
-  final tts = TtsService();
   final bookmarks = BookmarksService();
   List<Article> _relatedArticles = [];
   bool _isLoadingRelated = true;
@@ -108,7 +106,7 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
               final shareUrl = article.sourceUrl ?? 'https://acps.smsinfotek.in';
               SharePlus.instance.share(
                 ShareParams(
-                  text: '${article.title}\n\n${article.summary}\n\nACPS News: $shareUrl',
+                  text: '${article.title}\n\n${article.summary}\n\nపూర్తి వివరాలు: $shareUrl\n\nACPS News',
                 ),
               );
             },
@@ -188,106 +186,23 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                       height: 1.35,
                     ),
                   ),
-                  const SizedBox(height: 16),
-
-                  // TTS Voice Narration Banner
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: ValueListenableBuilder<String?>(
-                      valueListenable: tts.currentPlayingId,
-                      builder: (context, playingId, child) {
-                        final isPlayingThis = playingId == article.id;
-                        return Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: isPlayingThis ? AppTheme.primaryRed : AppTheme.primaryCyan,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                isPlayingThis ? Icons.stop : Icons.play_arrow,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isPlayingThis ? 'వార్త చదువుతోంది...' : 'వార్తను ఆడియోలో వినండి',
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontFamily,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14,
-                                      color: AppTheme.darkSlate,
-                                    ),
-                                  ),
-                                  Text(
-                                    isPlayingThis ? 'ఆపడానికి నొక్కండి' : 'వాయిస్ రీడర్ (తెలుగు)',
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontFamily,
-                                      fontSize: 12,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            ElevatedButton(
-                              onPressed: () {
-                                tts.speakArticle(
-                                  articleId: article.id,
-                                  title: article.title,
-                                  summary: article.summary,
-                                );
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isPlayingThis ? AppTheme.primaryRed : Colors.white,
-                                foregroundColor: isPlayingThis ? Colors.white : AppTheme.darkSlate,
-                                elevation: 0,
-                                side: BorderSide(
-                                  color: isPlayingThis ? AppTheme.primaryRed : const Color(0xFFCBD5E1),
-                                ),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              ),
-                              child: Text(
-                                isPlayingThis ? 'ఆపు' : 'వినండి',
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontFamily,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-
                   const SizedBox(height: 18),
 
-                  // Article Summary in bold callout style
+                  // Article Summary in bold callout style (7-9 line short news)
                   Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: const BoxDecoration(
-                      border: Border(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: const Border(
                         left: BorderSide(color: AppTheme.primaryCyan, width: 4),
                       ),
-                      color: Color(0xFFF8FAFC),
                     ),
                     child: Text(
                       article.summary,
                       style: TextStyle(
                         fontFamily: AppTheme.fontFamily,
-                        fontSize: _fontSize + 0.5,
+                        fontSize: _fontSize,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.darkSlate,
                         height: 1.55,
