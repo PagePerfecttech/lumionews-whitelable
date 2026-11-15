@@ -105,9 +105,10 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
           IconButton(
             icon: const Icon(Icons.share_outlined),
             onPressed: () {
+              final shareUrl = article.sourceUrl ?? 'https://acps.smsinfotek.in';
               SharePlus.instance.share(
                 ShareParams(
-                  text: '${article.title}\n\n${article.summary}\n\nసాక్షి న్యూస్ యాప్',
+                  text: '${article.title}\n\n${article.summary}\n\nACPS News: $shareUrl',
                 ),
               );
             },

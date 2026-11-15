@@ -20,16 +20,16 @@ void main() async {
   await BookmarksService().init();
   await TtsService().init();
 
-  runApp(const SakshiNewsApp());
+  runApp(const AcpsNewsApp());
 }
 
-class SakshiNewsApp extends StatelessWidget {
-  const SakshiNewsApp({super.key});
+class AcpsNewsApp extends StatelessWidget {
+  const AcpsNewsApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'సాక్షి - రాయలసీమ న్యూస్',
+      title: 'ACPS News',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: const MainNavigationScreen(),

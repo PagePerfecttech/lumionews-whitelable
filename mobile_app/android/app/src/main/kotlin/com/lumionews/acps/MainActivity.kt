@@ -1,4 +1,4 @@
-package `in`.lumionews.lumio_news_mobile
+package com.lumionews.acps
 
 import io.flutter.embedding.android.FlutterActivity
 

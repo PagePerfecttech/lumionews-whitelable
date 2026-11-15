@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "180937556641",
+    "project_id": "acps-lumionew",
+    "storage_bucket": "acps-lumionew.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:180937556641:android:8337eb3e223b0ec01ea6e0",
+        "android_client_info": {
+          "package_name": "com.lumionews.acps"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyClr4fdz0UKLaVhvucrvG0_nKAEB_ksQV4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

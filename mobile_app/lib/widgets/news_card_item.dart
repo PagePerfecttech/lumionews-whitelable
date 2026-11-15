@@ -152,7 +152,7 @@ class NewsCardItem extends StatelessWidget {
                           ),
                         ),
 
-                        // Top Right: Sakshi App Branding Badge
+                        // Top Right: ACPS App Branding Badge
                         Positioned(
                           top: 12,
                           right: 12,
@@ -166,7 +166,7 @@ class NewsCardItem extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'సాక్షి',
+                                  'ACPS',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontFamily,
                                     color: Colors.white,
@@ -349,7 +349,8 @@ class NewsCardItem extends StatelessWidget {
                         ),
                         tooltip: 'షేర్ చేయండి',
                         onPressed: () {
-                          final text = '${article.title}\n\n${article.summary}\n\nసాక్షి న్యూస్ యాప్ ద్వారా చదవండి';
+                          final shareUrl = article.sourceUrl ?? 'https://acps.smsinfotek.in';
+                          final text = '${article.title}\n\n${article.summary}\n\nACPS News యాప్ ద్వారా చదవండి: $shareUrl';
                           SharePlus.instance.share(ShareParams(text: text));
                         },
                       ),

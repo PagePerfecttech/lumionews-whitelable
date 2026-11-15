@@ -30,8 +30,18 @@ class _HomeScreenState extends State<HomeScreen> {
     if (widget.initialCategorySlug != null) {
       _selectedCategorySlug = widget.initialCategorySlug!;
     }
-    _categories = _apiService.getCategories();
-    _loadArticles();
+    _categories = _apiService.getFallbackCategories();
+    _loadInitialData();
+  }
+
+  Future<void> _loadInitialData() async {
+    final liveCats = await _apiService.fetchCategories();
+    if (mounted) {
+      setState(() {
+        _categories = liveCats;
+      });
+    }
+    await _loadArticles();
   }
 
   Future<void> _loadArticles() async {
@@ -58,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openEpaper() async {
-    final uri = Uri.parse('https://epaper.sakshi.com');
+    final uri = Uri.parse(_apiService.epaperUrl);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -82,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
           titleSpacing: 14,
           title: Row(
             children: [
-              // Sakshi Signature Red Logo Box
+              // ACPS Signature Brand Red Logo Box
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
@@ -90,13 +100,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Text(
-                  'సాక్షి',
+                  'ACPS',
                   style: TextStyle(
                     fontFamily: AppTheme.fontFamily,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
                     color: Colors.white,
-                    letterSpacing: 0.5,
+                    letterSpacing: 1.0,
                   ),
                 ),
               ),
@@ -107,16 +117,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'రాయలసీమ ఎడిషన్',
+                    'ACPS న్యూస్',
                     style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
-                      fontSize: 14.5,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: AppTheme.darkSlate,
                     ),
                   ),
                   Text(
-                    'లైవ్ న్యూస్ & అప్‌డేట్స్',
+                    'తాజా తెలుగు వార్తలు',
                     style: TextStyle(
                       fontFamily: AppTheme.fontFamily,
                       fontSize: 10.5,

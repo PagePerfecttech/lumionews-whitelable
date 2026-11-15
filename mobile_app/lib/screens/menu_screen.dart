@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import '../theme/app_theme.dart';
+import '../services/api_service.dart';
 import '../screens/bookmarks_screen.dart';
 
 class MenuScreen extends StatefulWidget {
@@ -121,12 +122,12 @@ class _MenuScreenState extends State<MenuScreen> {
                       backgroundColor: Colors.white,
                       radius: 22,
                       child: Text(
-                        'సాక్షి',
+                        'ACPS',
                         style: TextStyle(
                           fontFamily: AppTheme.fontFamily,
                           color: AppTheme.primaryRed,
                           fontWeight: FontWeight.w900,
-                          fontSize: 16,
+                          fontSize: 14,
                         ),
                       ),
                     ),
@@ -135,16 +136,16 @@ class _MenuScreenState extends State<MenuScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'సాక్షి తెలుగు న్యూస్',
+                          'ACPS News',
                           style: TextStyle(
                             fontFamily: AppTheme.fontFamily,
                             color: Colors.white,
-                            fontSize: 18,
+                            fontSize: 19,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                         Text(
-                          'సత్యమే మా ఊపిరి',
+                          'సత్యమే మా ఊపిరి • విశ్వసనీయ వార్తలు',
                           style: TextStyle(
                             fontFamily: AppTheme.fontFamily,
                             color: Colors.white70,
@@ -200,8 +201,8 @@ class _MenuScreenState extends State<MenuScreen> {
             icon: Icons.newspaper,
             color: AppTheme.primaryRed,
             title: 'ఈ-పేపర్ (డిజిటల్ ఎడిషన్)',
-            subtitle: 'రోజువారీ దినపత్రిక పేజీలను చదవండి',
-            onTap: () => _launchUrl('https://epaper.sakshi.com'),
+            subtitle: 'ACPS రోజువారీ దినపత్రిక పేజీలను చదవండి',
+            onTap: () => _launchUrl('${ApiService.webHost}/epaper'),
           ),
           _buildMenuTile(
             icon: Icons.bookmark,
@@ -216,11 +217,11 @@ class _MenuScreenState extends State<MenuScreen> {
             },
           ),
           _buildMenuTile(
-            icon: Icons.live_tv,
-            color: Colors.red,
-            title: 'సాక్షి టీవీ లైవ్',
-            subtitle: '24 గంటల ప్రత్యక్ష ప్రసారం',
-            onTap: () => _launchUrl('https://www.youtube.com/results?search_query=sakshi+tv+live'),
+            icon: Icons.language,
+            color: Colors.indigo,
+            title: 'ACPS వెబ్ పోర్టల్',
+            subtitle: 'acps.smsinfotek.in ఆన్‌లైన్ వెబ్‌సైట్',
+            onTap: () => _launchUrl(ApiService.webHost),
           ),
 
           const SizedBox(height: 16),
@@ -260,7 +261,7 @@ class _MenuScreenState extends State<MenuScreen> {
                   onTap: () {
                     SharePlus.instance.share(
                       ShareParams(
-                        text: 'రాయలసీమ తాజా వార్తల కోసం సాక్షి న్యూస్ యాప్‌ను డౌన్‌లోడ్ చేసుకోండి!',
+                        text: 'తాజా తెలుగు వార్తల కోసం ACPS News యాప్‌ను డౌన్‌లోడ్ చేసుకోండి: ${ApiService.webHost}',
                       ),
                     );
                   },
@@ -285,8 +286,8 @@ class _MenuScreenState extends State<MenuScreen> {
                     'మా గురించి & గోప్యతా విధానం',
                     style: TextStyle(fontFamily: AppTheme.fontFamily, fontWeight: FontWeight.w600),
                   ),
-                  subtitle: const Text('వర్షన్ 1.0.0 (క్లోన్ ఎడిషన్)'),
-                  onTap: () => _launchUrl('https://www.sakshi.com'),
+                  subtitle: const Text('వర్షన్ 1.0.0 (ACPS Edition)'),
+                  onTap: () => _launchUrl(ApiService.webHost),
                 ),
               ],
             ),

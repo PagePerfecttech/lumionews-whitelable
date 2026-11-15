@@ -26,19 +26,43 @@ class Article {
   });
 
   factory Article.fromJson(Map<String, dynamic> json) {
+    final rawBody = json['body'] ?? json['content'] ?? '';
+    final cleanBody = rawBody
+        .toString()
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
+    final rawSummary = json['summary'] ?? '';
+    final cleanSummary = rawSummary
+        .toString()
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+
     return Article(
       id: json['id']?.toString() ?? '',
-      title: json['title'] ?? '',
-      summary: json['summary'] ?? '',
-      body: json['body'] ?? json['content'] ?? '',
+      title: (json['title'] ?? '').toString().trim(),
+      summary: cleanSummary.isNotEmpty
+          ? cleanSummary
+          : (cleanBody.length > 200 ? '${cleanBody.substring(0, 200)}...' : cleanBody),
+      body: cleanBody.isNotEmpty ? cleanBody : cleanSummary,
       imageUrl: json['featuredImage'] ?? json['imageUrl'],
       categoryName: json['category']?['name'] ?? json['categoryName'] ?? 'తాజా వార్తలు',
-      categorySlug: json['category']?['slug'] ?? json['categorySlug'] ?? 'news',
+      categorySlug: json['category']?['slug'] ?? json['categorySlug'] ?? 'all',
       publishedAt: json['publishedAt'] != null
           ? DateTime.tryParse(json['publishedAt']) ?? DateTime.now()
           : DateTime.now(),
-      sourceUrl: json['slug'] != null ? '/telugu-news/${json['slug']}' : null,
-      isBreaking: json['isBreaking'] ?? json['featured'] ?? false,
+      sourceUrl: json['slug'] != null
+          ? 'https://acps.smsinfotek.in/telugu-news/${json['slug']}'
+          : (json['sourceUrl'] ?? 'https://acps.smsinfotek.in'),
+      isBreaking: json['isBreaking'] ?? json['breaking'] ?? json['featured'] ?? false,
       viewCount: json['viewCount'] ?? 0,
     );
   }
@@ -72,4 +96,40 @@ class NewsCategory {
     required this.slug,
     required this.icon,
   });
+
+  factory NewsCategory.fromJson(Map<String, dynamic> json) {
+    return NewsCategory(
+      id: json['id']?.toString() ?? '',
+      name: json['name'] ?? '',
+      slug: json['slug'] ?? '',
+      icon: _resolveIcon(json['slug'] ?? ''),
+    );
+  }
+
+  static String _resolveIcon(String slug) {
+    switch (slug) {
+      case 'politics':
+        return 'how_to_vote';
+      case 'crime':
+        return 'security';
+      case 'entertainment':
+      case 'cinema':
+        return 'movie';
+      case 'sports':
+        return 'sports_cricket';
+      case 'business':
+        return 'trending_up';
+      case 'devotional':
+        return 'temple_hindu';
+      case 'andhra-pradesh':
+      case 'rayalaseema':
+        return 'account_balance';
+      case 'telangana':
+        return 'location_city';
+      case 'national':
+        return 'public';
+      default:
+        return 'newspaper';
+    }
+  }
 }
