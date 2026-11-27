@@ -37,9 +37,16 @@ export async function middleware(req: NextRequest) {
   // hard-cache the redirect while you're wiring the subdomain up locally.
   const perma = process.env.NODE_ENV === "production";
 
+  const isSuperAdminPath = pathname === "/superadmin" || pathname.startsWith("/superadmin");
+  const isPlatformHost =
+    host === "newslinks.in" ||
+    host === "www.newslinks.in" ||
+    host === "newslink.in" ||
+    host === "www.newslink.in";
+
   // ---- 0. MANDATORY SAAS LICENSE ENFORCEMENT (FRONTEND + BACKEND) ----------
   // If SAAS_LICENSE_KEY is not configured, block public reader site with unlicensed screen,
-  // but allow /admin, /api/auth, /api/setup, etc. so administrators can log in, set up, and configure/renew license!
+  // but allow /admin, /superadmin, /api/auth, /api/setup, etc. so administrators can log in, set up, and configure/renew license!
   const hasLicenseKey = Boolean(process.env.SAAS_LICENSE_KEY?.trim());
   const isUnlicensedPath = pathname === "/unlicensed";
   const isSyncWebhook = pathname === "/api/saas/sync";
@@ -50,7 +57,17 @@ export async function middleware(req: NextRequest) {
   const isAdminOrSetupPath =
     pathname.startsWith("/admin") ||
     pathname.startsWith("/setup") ||
-    pathname.startsWith("/install");
+    pathname.startsWith("/install") ||
+    isSuperAdminPath;
+
+  // On the main SaaS platform domain (newslinks.in), allow the landing page and superadmin without license lock
+  if (isPlatformHost && (pathname === "/" || isSuperAdminPath)) {
+    const requestHeaders = new Headers(req.headers);
+    if (pathname === "/") {
+      requestHeaders.set("x-is-platform-landing", "true");
+    }
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
 
   if (!hasLicenseKey) {
     if (!isUnlicensedPath && !isSyncWebhook && !isAuthOrSetupApi && !isAdminOrSetupPath) {

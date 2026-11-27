@@ -26,6 +26,8 @@ export const metadata: Metadata = {
   },
 };
 
+import { headers } from "next/headers";
+import { NewsLinksLandingPage } from "@/components/saas/landing-page";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";
 import { MastheadAdSlot } from "@/components/masthead-ad-slot";
@@ -38,6 +40,20 @@ import { prisma } from "@rayalaseema/db";
 import { cleanHeadline } from "@/lib/slug";
 
 export default async function HomePage() {
+  const headerList = await headers();
+  const host = (headerList.get("host") || "").toLowerCase();
+  const isPlatformLanding =
+    headerList.get("x-is-platform-landing") === "true" ||
+    host === "newslinks.in" ||
+    host === "www.newslinks.in" ||
+    host === "newslink.in" ||
+    host === "www.newslink.in" ||
+    process.env.SERVE_LANDING_PAGE === "true";
+
+  if (isPlatformLanding) {
+    return <NewsLinksLandingPage />;
+  }
+
   const [config, breakingRows, headerItems, mobileItems] = await Promise.all([
     getSiteConfig(),
     prisma.content

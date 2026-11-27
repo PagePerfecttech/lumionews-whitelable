@@ -15,6 +15,15 @@ type SettingField = {
 
 const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   {
+    title: "Custom Domain & Cloudflare SSL",
+    icon: "🌐",
+    fields: [
+      { key: "custom_domain", label: "Custom Domain Name", type: "text", placeholder: "e.g. xyznews.in or news.xyz.com" },
+      { key: "cname_instructions", label: "DNS CNAME Target (Copy to your Domain DNS)", type: "text", placeholder: "cname.newslinks.in (Host: @ or www)" },
+      { key: "custom_domain_status", label: "Domain Status (managed via Cloudflare for SaaS)", type: "text", placeholder: "Active or Pending DNS verification" },
+    ],
+  },
+  {
     title: "Branding",
     icon: "🎨",
     fields: [
