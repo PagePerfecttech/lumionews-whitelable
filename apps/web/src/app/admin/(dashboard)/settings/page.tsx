@@ -24,6 +24,25 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
     ],
   },
   {
+    title: "Cloudflare R2 Storage (BYOK - Bring Your Own Storage)",
+    icon: "☁️",
+    fields: [
+      { key: "r2_bucket_name", label: "Custom R2 Bucket Name", type: "text", placeholder: "e.g. acps-media-bucket (Leave blank to use platform storage)" },
+      { key: "r2_account_id", label: "Cloudflare Account ID", type: "text", placeholder: "e.g. 8b9f023... (From Cloudflare R2 dashboard)" },
+      { key: "r2_access_key_id", label: "R2 Access Key ID", type: "text", placeholder: "e.g. 6c34... (API Token S3 Credential)" },
+      { key: "r2_secret_access_key", label: "R2 Secret Access Key", type: "password", placeholder: "••••••••••••••••" },
+      { key: "r2_public_url", label: "R2 Public CDN Domain / URL", type: "text", placeholder: "e.g. https://media.xyznews.in" },
+    ],
+  },
+  {
+    title: "Payment Gateway (Razorpay BYOK)",
+    icon: "💳",
+    fields: [
+      { key: "razorpay_key_id", label: "Razorpay Key ID", type: "text", placeholder: "rzp_live_... (Your merchant key)" },
+      { key: "razorpay_key_secret", label: "Razorpay Key Secret", type: "password", placeholder: "••••••••••••••••" },
+    ],
+  },
+  {
     title: "Branding",
     icon: "🎨",
     fields: [

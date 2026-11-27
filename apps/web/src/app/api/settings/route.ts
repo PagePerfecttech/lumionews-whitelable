@@ -49,6 +49,60 @@ export async function PUT(req: NextRequest) {
       });
     }
 
+    // Sync BYOK Storage & API Keys to Tenant model if running in a tenant context
+    const tenantSlug = req.headers.get("x-tenant-slug");
+    const tenantCustomDomain = req.headers.get("x-tenant-custom-domain");
+
+    if (tenantSlug || tenantCustomDomain) {
+      const tenant = await prisma.tenant.findFirst({
+        where: {
+          OR: [
+            ...(tenantSlug ? [{ slug: tenantSlug }] : []),
+            ...(tenantCustomDomain ? [{ customDomain: tenantCustomDomain }] : []),
+          ],
+        },
+      });
+
+      if (tenant) {
+        const updateData: any = {};
+        if (body.r2_bucket_name !== undefined) updateData.r2BucketName = body.r2_bucket_name || null;
+        if (body.r2_account_id !== undefined) updateData.r2AccountId = body.r2_account_id || null;
+        if (body.r2_access_key_id !== undefined) updateData.r2AccessKeyId = body.r2_access_key_id || null;
+        if (body.r2_secret_access_key !== undefined && !String(body.r2_secret_access_key).startsWith("••••")) {
+          updateData.r2SecretAccessKey = body.r2_secret_access_key || null;
+        }
+        if (body.r2_public_url !== undefined) updateData.r2PublicUrl = body.r2_public_url || null;
+
+        if (body.onesignal_app_id !== undefined) updateData.onesignalAppId = body.onesignal_app_id || null;
+        if (body.onesignal_api_key !== undefined && !String(body.onesignal_api_key).startsWith("••••")) {
+          updateData.onesignalApiKey = body.onesignal_api_key || null;
+        }
+
+        if (body.gemini_api_key !== undefined && !String(body.gemini_api_key).startsWith("••••")) {
+          updateData.aiApiKey = body.gemini_api_key || null;
+          updateData.aiProvider = "gemini";
+        } else if (body.openai_api_key !== undefined && !String(body.openai_api_key).startsWith("••••")) {
+          updateData.aiApiKey = body.openai_api_key || null;
+          updateData.aiProvider = "openai";
+        }
+
+        if (body.google_adsense_id !== undefined) updateData.googleAdsenseId = body.google_adsense_id || null;
+        if (body.google_analytics_id !== undefined) updateData.googleAnalyticsId = body.google_analytics_id || null;
+
+        if (body.razorpay_key_id !== undefined) updateData.razorpayKeyId = body.razorpay_key_id || null;
+        if (body.razorpay_key_secret !== undefined && !String(body.razorpay_key_secret).startsWith("••••")) {
+          updateData.razorpayKeySecret = body.razorpay_key_secret || null;
+        }
+
+        if (Object.keys(updateData).length > 0) {
+          await prisma.tenant.update({
+            where: { id: tenant.id },
+            data: updateData,
+          });
+        }
+      }
+    }
+
     try {
       revalidatePath("/", "layout");
       revalidatePath("/");
