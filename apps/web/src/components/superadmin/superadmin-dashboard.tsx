@@ -1,32 +1,66 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
 
 export interface TenantRecord {
   id: string;
   name: string;
   slug: string;
   customDomain?: string | null;
-  customDomainStatus?: "ACTIVE" | "PENDING_DNS" | "ERROR" | "NONE";
-  siteUrl: string;
-  ownerName: string;
-  ownerEmail: string;
-  ownerPhone: string;
-  status: "ACTIVE" | "TRIAL" | "GRACE_PERIOD" | "SUSPENDED";
+  customDomainVerified?: boolean;
+  ownerName?: string | null;
+  ownerEmail?: string | null;
+  ownerPhone?: string | null;
+  status: "ACTIVE" | "TRIAL" | "GRACE_PERIOD" | "SUSPENDED" | string;
   planId: string;
   planName: string;
   amount: number;
-  validUntil: string;
-  onesignalAppId?: string;
-  onesignalApiKey?: string;
-  googleAdsenseId?: string;
+  validUntil?: string | null;
   articleCount?: number;
+  invoiceCount?: number;
+  createdAt?: string;
+
+  // Storage & API Vault Fields
+  onesignalAppId?: string | null;
+  onesignalApiKey?: string | null;
+  googleAdsenseId?: string | null;
+  googleAnalyticsId?: string | null;
+  r2AccountId?: string | null;
+  r2AccessKeyId?: string | null;
+  r2SecretAccessKey?: string | null;
+  r2BucketName?: string | null;
+  r2PublicUrl?: string | null;
+  aiApiKey?: string | null;
+  aiProvider?: string | null;
+  razorpayKeyId?: string | null;
+  razorpayKeySecret?: string | null;
+}
+
+export interface InvoiceRecord {
+  id: string;
+  invoiceNumber: string;
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  amount: number;
+  gstAmount: number;
+  currency: string;
+  status: string;
+  planName: string;
+  billingPeriod: string;
+  paymentMethod: string;
+  razorpayPaymentId?: string | null;
+  createdAt: string;
 }
 
 export function SuperAdminDashboard({ initialTenants }: { initialTenants: TenantRecord[] }) {
   const [tenants, setTenants] = useState<TenantRecord[]>(initialTenants);
-  const [activeTab, setActiveTab] = useState<"TENANTS" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS">("TENANTS");
-  const [selectedTenant, setSelectedTenant] = useState<TenantRecord | null>(null);
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<"TENANTS" | "BILLING" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS">("TENANTS");
 
   // Cloudflare Manager State
   const [cfApiToken, setCfApiToken] = useState("");
@@ -35,7 +69,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
   const [cfLoading, setCfLoading] = useState(false);
   const [cfMessage, setCfMessage] = useState<string | null>(null);
 
-  // OneSignal Manager State
+  // OneSignal Broadcast State
   const [osAppId, setOsAppId] = useState("");
   const [osApiKey, setOsApiKey] = useState("");
   const [osTestTitle, setOsTestTitle] = useState("🔴 Breaking News Alert");
@@ -45,6 +79,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
 
   // Modal State for New Tenant
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createSubmitting, setCreateSubmitting] = useState(false);
   const [newTenant, setNewTenant] = useState({
     name: "",
     slug: "",
@@ -56,20 +91,81 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
     amount: 1499,
   });
 
+  // Payment Link Generator State
+  const [linkModalOpen, setLinkModalOpen] = useState(false);
+  const [targetTenant, setTargetTenant] = useState<TenantRecord | null>(null);
+  const [linkAmount, setLinkAmount] = useState<number>(1499);
+  const [linkEmail, setLinkEmail] = useState("");
+  const [linkGenerated, setLinkGenerated] = useState<string | null>(null);
+  const [linkLoading, setLinkLoading] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  // API & Storage Vault State
+  const [vaultModalOpen, setVaultModalOpen] = useState(false);
+  const [vaultTenant, setVaultTenant] = useState<TenantRecord | null>(null);
+  const [vaultTab, setVaultTab] = useState<"R2" | "AI" | "ONESIGNAL" | "MONETIZATION">("R2");
+  const [vaultLoading, setVaultLoading] = useState(false);
+  const [vaultMessage, setVaultMessage] = useState<string | null>(null);
+  const [vaultForm, setVaultForm] = useState({
+    r2AccountId: "",
+    r2AccessKeyId: "",
+    r2SecretAccessKey: "",
+    r2BucketName: "",
+    r2PublicUrl: "",
+    aiApiKey: "",
+    aiProvider: "gemini",
+    onesignalAppId: "",
+    onesignalApiKey: "",
+    googleAdsenseId: "",
+    googleAnalyticsId: "",
+    razorpayKeyId: "",
+    razorpayKeySecret: "",
+  });
+
+  // Fetch real tenants & invoices from backend DB
+  useEffect(() => {
+    fetch("/api/superadmin/tenants")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.tenants && d.tenants.length > 0) {
+          setTenants(d.tenants);
+        }
+      })
+      .catch(() => null);
+
+    fetch("/api/superadmin/billing/invoices")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.invoices) {
+          setInvoices(d.invoices);
+        }
+      })
+      .catch(() => null);
+  }, []);
+
   // Calculate Metrics
   const totalTenants = tenants.length;
   const activeCount = tenants.filter((t) => t.status === "ACTIVE").length;
   const totalRevenue = tenants.reduce((acc, t) => acc + (t.status === "ACTIVE" ? t.amount : 0), 0);
+  const totalInvoiced = invoices.reduce((acc, inv) => acc + (inv.status === "PAID" ? inv.amount : 0), 0);
 
   // Handle Toggle Status (Freeze / Unfreeze)
-  const handleToggleStatus = (id: string) => {
-    setTenants((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? { ...t, status: t.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" }
-          : t
-      )
-    );
+  const handleToggleStatus = async (id: string) => {
+    try {
+      const res = await fetch("/api/superadmin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggle-status", id }),
+      });
+      const data = await res.json();
+      if (data.success && data.tenant) {
+        setTenants((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, status: data.tenant.status } : t))
+        );
+      }
+    } catch (err: any) {
+      console.error("[Toggle Status Error]:", err?.message);
+    }
   };
 
   // Add Custom Domain via Cloudflare
@@ -136,38 +232,144 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
   };
 
   // Create New Tenant
-  const handleCreateTenant = (e: React.FormEvent) => {
+  const handleCreateTenant = async (e: React.FormEvent) => {
     e.preventDefault();
-    const created: TenantRecord = {
-      id: `tenant_${Date.now()}`,
-      name: newTenant.name,
-      slug: newTenant.slug.toLowerCase().trim(),
-      customDomain: newTenant.customDomain || null,
-      customDomainStatus: newTenant.customDomain ? "PENDING_DNS" : "NONE",
-      siteUrl: `https://newslinks.in/${newTenant.slug.toLowerCase().trim()}`,
-      ownerName: newTenant.ownerName,
-      ownerEmail: newTenant.ownerEmail,
-      ownerPhone: newTenant.ownerPhone,
-      status: "ACTIVE",
-      planId: newTenant.planId,
-      planName: newTenant.planId === "bundle" ? "Mobile Bundle" : newTenant.planId === "pro" ? "Pro Publisher" : "Basic Portal",
-      amount: newTenant.planId === "bundle" ? 2999 : newTenant.planId === "pro" ? 1499 : 499,
-      validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-      articleCount: 0,
-    };
+    setCreateSubmitting(true);
 
-    setTenants([created, ...tenants]);
-    setIsCreateOpen(false);
-    setNewTenant({
-      name: "",
-      slug: "",
-      customDomain: "",
-      ownerName: "",
-      ownerEmail: "",
-      ownerPhone: "",
-      planId: "pro",
-      amount: 1499,
+    try {
+      const res = await fetch("/api/superadmin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newTenant),
+      });
+
+      const data = await res.json();
+      if (data.success && data.tenant) {
+        const refetch = await fetch("/api/superadmin/tenants").then((r) => r.json());
+        if (refetch.tenants) setTenants(refetch.tenants);
+
+        const refetchInv = await fetch("/api/superadmin/billing/invoices").then((r) => r.json());
+        if (refetchInv.invoices) setInvoices(refetchInv.invoices);
+
+        setIsCreateOpen(false);
+        setNewTenant({
+          name: "",
+          slug: "",
+          customDomain: "",
+          ownerName: "",
+          ownerEmail: "",
+          ownerPhone: "",
+          planId: "pro",
+          amount: 1499,
+        });
+      } else {
+        alert(data.error || "Failed to onboard publication");
+      }
+    } catch (err: any) {
+      alert(`Error onboarding: ${err.message}`);
+    } finally {
+      setCreateSubmitting(false);
+    }
+  };
+
+  // Open Payment Link Generator
+  const openLinkGenerator = (t: TenantRecord) => {
+    setTargetTenant(t);
+    setLinkAmount(t.amount || 1499);
+    setLinkEmail(t.ownerEmail || "billing@" + t.slug + ".newslinks.in");
+    setLinkGenerated(null);
+    setLinkError(null);
+    setLinkModalOpen(true);
+  };
+
+  // Confirm Generate Razorpay Payment Link
+  const handleGeneratePaymentLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetTenant) return;
+    setLinkLoading(true);
+    setLinkError(null);
+
+    try {
+      const res = await fetch("/api/superadmin/billing/create-payment-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenantSlug: targetTenant.slug,
+          customerName: targetTenant.ownerName || targetTenant.name,
+          customerEmail: linkEmail,
+          customerPhone: targetTenant.ownerPhone,
+          amount: linkAmount,
+          planName: targetTenant.planName,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success && data.paymentUrl) {
+        setLinkGenerated(data.paymentUrl);
+      } else {
+        setLinkError(data.error || "Failed to create payment link in Razorpay.");
+      }
+    } catch (err: any) {
+      setLinkError(err.message);
+    } finally {
+      setLinkLoading(false);
+    }
+  };
+
+  // Open API & Storage Vault Modal
+  const openVaultModal = (t: TenantRecord) => {
+    setVaultTenant(t);
+    setVaultForm({
+      r2AccountId: t.r2AccountId || "",
+      r2AccessKeyId: t.r2AccessKeyId || "",
+      r2SecretAccessKey: t.r2SecretAccessKey || "",
+      r2BucketName: t.r2BucketName || "",
+      r2PublicUrl: t.r2PublicUrl || "",
+      aiApiKey: t.aiApiKey || "",
+      aiProvider: t.aiProvider || "gemini",
+      onesignalAppId: t.onesignalAppId || "",
+      onesignalApiKey: t.onesignalApiKey || "",
+      googleAdsenseId: t.googleAdsenseId || "",
+      googleAnalyticsId: t.googleAnalyticsId || "",
+      razorpayKeyId: t.razorpayKeyId || "",
+      razorpayKeySecret: t.razorpayKeySecret || "",
     });
+    setVaultMessage(null);
+    setVaultTab("R2");
+    setVaultModalOpen(true);
+  };
+
+  // Save API & Storage Vault
+  const handleSaveVault = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!vaultTenant) return;
+    setVaultLoading(true);
+    setVaultMessage(null);
+
+    try {
+      const res = await fetch("/api/superadmin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update-vault",
+          id: vaultTenant.id,
+          ...vaultForm,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        setVaultMessage("✅ API & Storage credentials saved successfully!");
+        const refetch = await fetch("/api/superadmin/tenants").then((r) => r.json());
+        if (refetch.tenants) setTenants(refetch.tenants);
+      } else {
+        setVaultMessage(`⚠️ ${data.error || "Failed to update vault"}`);
+      }
+    } catch (err: any) {
+      setVaultMessage(`⚠️ Error: ${err.message}`);
+    } finally {
+      setVaultLoading(false);
+    }
   };
 
   return (
@@ -182,17 +384,17 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
             <h1 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
               NewsLinks <span className="text-amber-400">Super Admin</span>
             </h1>
-            <span className="text-xs text-slate-400">Multi-Tenant Fleet Management & Service Setup</span>
+            <span className="text-xs text-slate-400">Multi-Tenant Fleet Management, BYOK Storage & APIs</span>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <a
+          <Link
             href="/"
             className="px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-lg transition-all"
           >
             ← View Frontend Landing
-          </a>
+          </Link>
           <button
             onClick={() => setIsCreateOpen(true)}
             className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 rounded-lg shadow-md transition-all flex items-center gap-1.5"
@@ -213,31 +415,29 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Monthly SaaS Revenue</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Monthly Recurring Revenue</span>
             <div className="text-3xl font-black text-amber-400 mt-2">₹{totalRevenue.toLocaleString("en-IN")}</div>
-            <span className="text-xs text-slate-400 mt-1 block">Recurring subscriptions</span>
+            <span className="text-xs text-slate-400 mt-1 block">Active SaaS Subscriptions</span>
           </div>
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Custom Domains</span>
-            <div className="text-3xl font-black text-cyan-400 mt-2">
-              {tenants.filter((t) => t.customDomain).length}
-            </div>
-            <span className="text-xs text-cyan-300 mt-1 block font-medium">Cloudflare for SaaS SSL</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Collected (Invoices)</span>
+            <div className="text-3xl font-black text-emerald-400 mt-2">₹{totalInvoiced.toLocaleString("en-IN")}</div>
+            <span className="text-xs text-emerald-300 mt-1 block font-medium">18% GST Compliant</span>
           </div>
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Cloud Platform Health</span>
-            <div className="text-3xl font-black text-emerald-400 mt-2">100%</div>
-            <span className="text-xs text-emerald-300 mt-1 block font-medium">Single-Container SaaS Engine</span>
+            <div className="text-3xl font-black text-cyan-400 mt-2">100%</div>
+            <span className="text-xs text-cyan-300 mt-1 block font-medium">aaPanel VPS · Port 3000 Engine</span>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-slate-800 mb-6 gap-2">
+        <div className="flex border-b border-slate-800 mb-6 gap-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab("TENANTS")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all ${
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
               activeTab === "TENANTS"
                 ? "border-amber-400 text-amber-400 bg-amber-400/5"
                 : "border-transparent text-slate-400 hover:text-slate-200"
@@ -247,55 +447,73 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </button>
 
           <button
+            onClick={() => setActiveTab("BILLING")}
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
+              activeTab === "BILLING"
+                ? "border-emerald-400 text-emerald-400 bg-emerald-400/5"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            💳 Invoices & Razorpay ({invoices.length})
+          </button>
+
+          <button
             onClick={() => setActiveTab("CLOUDFLARE")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all ${
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
               activeTab === "CLOUDFLARE"
                 ? "border-cyan-400 text-cyan-400 bg-cyan-400/5"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
-            🌐 Cloudflare for SaaS (Custom Domains)
+            🌐 Cloudflare Custom Domains ({tenants.filter((t) => t.customDomain).length})
           </button>
 
           <button
             onClick={() => setActiveTab("ONESIGNAL")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all ${
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
               activeTab === "ONESIGNAL"
                 ? "border-emerald-400 text-emerald-400 bg-emerald-400/5"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
-            🔔 OneSignal Push Alerts Setup
+            🔔 Global OneSignal Broadcast
           </button>
 
           <button
             onClick={() => setActiveTab("SETTINGS")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all ${
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
               activeTab === "SETTINGS"
                 ? "border-rose-400 text-rose-400 bg-rose-400/5"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
-            ⚙️ Platform Engine Config
+            ⚙️ Platform Engine Settings
           </button>
         </div>
 
         {/* TAB 1: TENANTS LIST */}
         {activeTab === "TENANTS" && (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
-              <h2 className="text-base font-bold text-white">Active News Portals & Subscriptions</h2>
-              <span className="text-xs text-slate-400">All tenants hosted on single unified deployment</span>
+            <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-white">Active News Publications Fleet</h2>
+                <span className="text-xs text-slate-400">
+                  Each publication has its own isolated CMS, custom domains, R2 storage bucket, and API credentials.
+                </span>
+              </div>
+              <span className="text-xs font-mono text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full border border-amber-400/20">
+                Single Port 3000 Engine
+              </span>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950/50 text-xs uppercase text-slate-400 font-bold">
+              <table className="w-full text-left text-sm text-slate-300">
+                <thead className="bg-slate-950/70 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-800 font-bold">
+                  <tr>
                     <th className="py-3 px-4">Publication</th>
-                    <th className="py-3 px-4">URL & Custom Domain</th>
-                    <th className="py-3 px-4">Owner & Contact</th>
-                    <th className="py-3 px-4">Plan & Amount</th>
+                    <th className="py-3 px-4">Live URLs (Slug & Domain)</th>
+                    <th className="py-3 px-4">Storage & APIs</th>
+                    <th className="py-3 px-4">SaaS Tier</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
@@ -305,7 +523,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                     <tr key={t.id} className="hover:bg-slate-800/30 transition-colors">
                       <td className="py-4 px-4">
                         <div className="font-bold text-white">{t.name}</div>
-                        <div className="text-xs text-slate-400">ID: {t.id}</div>
+                        <div className="text-xs text-slate-400">{t.ownerEmail || "Admin"}</div>
                       </td>
                       <td className="py-4 px-4">
                         <a
@@ -324,10 +542,27 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                           <span className="text-[11px] text-slate-500 block mt-0.5">No custom domain</span>
                         )}
                       </td>
-                      <td className="py-4 px-4">
-                        <div className="text-slate-200 text-xs font-medium">{t.ownerName}</div>
-                        <div className="text-slate-400 text-[11px]">{t.ownerEmail}</div>
-                        <div className="text-slate-400 text-[11px]">{t.ownerPhone}</div>
+                      <td className="py-4 px-4 text-xs">
+                        <div className="flex flex-wrap gap-1">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                              t.r2BucketName
+                                ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                                : "bg-slate-800 text-slate-400 border-slate-700"
+                            }`}
+                          >
+                            R2: {t.r2BucketName ? "Custom Bucket" : "Platform Shared"}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                              t.onesignalAppId
+                                ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
+                                : "bg-slate-800 text-slate-400 border-slate-700"
+                            }`}
+                          >
+                            Push: {t.onesignalAppId ? "Dedicated App" : "Global Push"}
+                          </span>
+                        </div>
                       </td>
                       <td className="py-4 px-4">
                         <span className="font-bold text-white text-xs">{t.planName}</span>
@@ -344,18 +579,32 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                           {t.status}
                         </span>
                       </td>
-                      <td className="py-4 px-4 text-right space-x-2">
+                      <td className="py-4 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => openVaultModal(t)}
+                          className="px-2.5 py-1.5 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 rounded-lg text-xs font-semibold transition-all inline-block"
+                          title="Manage Cloudflare R2 Storage & Third-Party APIs"
+                        >
+                          ⚙️ API & Storage
+                        </button>
+                        <button
+                          onClick={() => openLinkGenerator(t)}
+                          className="px-2.5 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-semibold transition-all inline-block"
+                          title="Generate Razorpay Renewal Link"
+                        >
+                          ₹ Pay Link
+                        </button>
                         <a
                           href={`/${t.slug}/admin`}
                           target="_blank"
                           rel="noreferrer"
-                          className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg text-xs font-semibold transition-all inline-block"
+                          className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded-lg text-xs font-semibold transition-all inline-block"
                         >
-                          Admin CMS ↗
+                          CMS ↗
                         </a>
                         <button
                           onClick={() => handleToggleStatus(t.id)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                             t.status === "ACTIVE"
                               ? "bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30"
                               : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
@@ -372,7 +621,102 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
         )}
 
-        {/* TAB 2: CLOUDFLARE FOR SAAS */}
+        {/* TAB 2: BILLING & INVOICES */}
+        {activeTab === "BILLING" && (
+          <div className="space-y-6">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                  <h2 className="text-base font-bold text-white">GST Tax Invoices & Razorpay Transactions</h2>
+                  <span className="text-xs text-slate-400">
+                    Compliant tax invoices with 18% GST breakdown (CGST 9% + SGST 9%) & SAC code 998314.
+                  </span>
+                </div>
+                <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/30">
+                  Razorpay Webhook Auto-Sync
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm text-slate-300">
+                  <thead className="bg-slate-950/70 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-800 font-bold">
+                    <tr>
+                      <th className="py-3 px-4">Invoice #</th>
+                      <th className="py-3 px-4">Publication / Tenant</th>
+                      <th className="py-3 px-4">Plan & Period</th>
+                      <th className="py-3 px-4">Base + GST (18%)</th>
+                      <th className="py-3 px-4">Total Amount</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4 text-right">Invoice View</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {invoices.map((inv) => (
+                      <tr key={inv.id} className="hover:bg-slate-800/30 transition-colors">
+                        <td className="py-4 px-4 font-mono font-bold text-amber-400">
+                          {inv.invoiceNumber}
+                          <div className="text-[11px] font-sans text-slate-400 font-normal">
+                            {new Date(inv.createdAt).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </div>
+                        </td>
+                        <td className="py-4 px-4">
+                          <div className="font-bold text-white">{inv.tenantName}</div>
+                          <div className="text-xs text-slate-400">{inv.customerEmail}</div>
+                        </td>
+                        <td className="py-4 px-4">
+                          <div className="font-semibold text-slate-200">{inv.planName}</div>
+                          <div className="text-[11px] text-slate-400">{inv.billingPeriod}</div>
+                        </td>
+                        <td className="py-4 px-4 text-xs font-mono">
+                          <div>Base: ₹{inv.amount - inv.gstAmount}</div>
+                          <div className="text-slate-400 text-[11px]">GST: ₹{inv.gstAmount}</div>
+                        </td>
+                        <td className="py-4 px-4">
+                          <div className="text-base font-black text-emerald-400">₹{inv.amount}</div>
+                          <div className="text-[11px] text-slate-400">{inv.paymentMethod}</div>
+                        </td>
+                        <td className="py-4 px-4">
+                          <span
+                            className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
+                              inv.status === "PAID"
+                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                                : "bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                            }`}
+                          >
+                            {inv.status}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 text-right">
+                          <Link
+                            href={`/invoice/${inv.invoiceNumber}`}
+                            target="_blank"
+                            className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold transition-all inline-block shadow-sm"
+                          >
+                            View Invoice ↗
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {invoices.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="py-12 text-center text-slate-500 text-xs">
+                          No invoices generated yet. Generate a payment link or onboard a new publication.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: CLOUDFLARE FOR SAAS */}
         {activeTab === "CLOUDFLARE" && (
           <div className="grid md:grid-cols-2 gap-8">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
@@ -475,15 +819,15 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
         )}
 
-        {/* TAB 3: ONESIGNAL PUSH NOTIFICATIONS */}
+        {/* TAB 4: ONESIGNAL PUSH NOTIFICATIONS */}
         {activeTab === "ONESIGNAL" && (
           <div className="grid md:grid-cols-2 gap-8">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
               <div className="flex items-center gap-3 mb-4">
                 <span className="text-2xl">🔔</span>
                 <div>
-                  <h2 className="text-lg font-bold text-white">OneSignal Push Broadcast & Setup</h2>
-                  <span className="text-xs text-slate-400">Send breaking alerts to mobile & web readers</span>
+                  <h2 className="text-lg font-bold text-white">Global OneSignal Broadcast</h2>
+                  <span className="text-xs text-slate-400">Send platform-wide breaking alerts to mobile & web readers</span>
                 </div>
               </div>
 
@@ -551,8 +895,8 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
             </div>
 
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-              <h3 className="text-base font-bold text-white mb-2">Tenant Push Notification Credentials</h3>
-              <p className="text-xs text-slate-400 mb-4">Each news publisher can either use their own OneSignal App ID or the global platform fallback.</p>
+              <h3 className="text-base font-bold text-white mb-2">Tenant Push Notification Channels</h3>
+              <p className="text-xs text-slate-400 mb-4">Each news publisher can either use their own OneSignal App ID or the platform fallback.</p>
 
               <div className="space-y-3">
                 {tenants.map((t) => (
@@ -562,7 +906,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                       <div className="text-xs text-slate-400">newslinks.in/{t.slug}</div>
                     </div>
                     <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded border border-emerald-500/20">
-                      {t.onesignalAppId ? "Custom App ID" : "Global Push App ID"}
+                      {t.onesignalAppId ? "Dedicated App ID" : "Platform Shared"}
                     </span>
                   </div>
                 ))}
@@ -571,7 +915,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
         )}
 
-        {/* TAB 4: SETTINGS */}
+        {/* TAB 5: SETTINGS */}
         {activeTab === "SETTINGS" && (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-2xl">
             <h3 className="text-lg font-bold text-white mb-2">Platform Engine Configuration</h3>
@@ -587,6 +931,10 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                 <span className="text-white font-mono text-sm">cname.newslinks.in</span>
               </div>
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
+                <span className="text-slate-400 block font-bold mb-1">DEPLOYMENT TARGET (aaPanel VPS)</span>
+                <span className="text-emerald-400 font-mono text-sm">Node.js Single Instance · Port 3000 (Option 2)</span>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
                 <span className="text-slate-400 block font-bold mb-1">SUPER ADMIN URL</span>
                 <span className="text-amber-400 font-mono text-sm">https://newslinks.in/superadmin</span>
               </div>
@@ -595,96 +943,503 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
         )}
       </div>
 
-      {/* CREATE TENANT MODAL */}
+      {/* MODAL 1: API & STORAGE VAULT */}
+      {vaultModalOpen && vaultTenant && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-2xl w-full shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <span>⚙️</span> API & Storage Vault — <span className="text-amber-400">{vaultTenant.name}</span>
+                </h3>
+                <span className="text-xs text-slate-400">Configure dedicated Cloudflare R2 bucket & third-party keys for this client.</span>
+              </div>
+              <button
+                onClick={() => setVaultModalOpen(false)}
+                className="text-slate-400 hover:text-white text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Vault Tabs */}
+            <div className="flex border-b border-slate-800 mb-5 gap-2">
+              <button
+                type="button"
+                onClick={() => setVaultTab("R2")}
+                className={`px-3 py-2 text-xs font-bold border-b-2 transition-all ${
+                  vaultTab === "R2"
+                    ? "border-amber-400 text-amber-400 bg-amber-400/5"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                ☁️ Cloudflare R2 Storage
+              </button>
+              <button
+                type="button"
+                onClick={() => setVaultTab("AI")}
+                className={`px-3 py-2 text-xs font-bold border-b-2 transition-all ${
+                  vaultTab === "AI"
+                    ? "border-purple-400 text-purple-400 bg-purple-400/5"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                🤖 AI News Summarizer
+              </button>
+              <button
+                type="button"
+                onClick={() => setVaultTab("ONESIGNAL")}
+                className={`px-3 py-2 text-xs font-bold border-b-2 transition-all ${
+                  vaultTab === "ONESIGNAL"
+                    ? "border-emerald-400 text-emerald-400 bg-emerald-400/5"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                🔔 OneSignal Push
+              </button>
+              <button
+                type="button"
+                onClick={() => setVaultTab("MONETIZATION")}
+                className={`px-3 py-2 text-xs font-bold border-b-2 transition-all ${
+                  vaultTab === "MONETIZATION"
+                    ? "border-cyan-400 text-cyan-400 bg-cyan-400/5"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                💰 Monetization & Analytics
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveVault} className="space-y-4 text-xs">
+              {/* TAB R2 */}
+              {vaultTab === "R2" && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-slate-300 text-[11px] leading-relaxed">
+                    💡 <strong className="text-amber-300">BYO Cloudflare R2 Storage:</strong> If you leave these fields blank, this publication will automatically use the Super Admin platform R2 bucket isolated under folder <code className="text-white bg-slate-950 px-1 py-0.5 rounded font-mono">uploads/{vaultTenant.slug}/</code>.
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">R2 Bucket Name</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. acps-media-bucket"
+                        value={vaultForm.r2BucketName}
+                        onChange={(e) => setVaultForm({ ...vaultForm, r2BucketName: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">Cloudflare Account ID</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 8b9f023..."
+                        value={vaultForm.r2AccountId}
+                        onChange={(e) => setVaultForm({ ...vaultForm, r2AccountId: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">R2 Access Key ID</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 6c34..."
+                        value={vaultForm.r2AccessKeyId}
+                        onChange={(e) => setVaultForm({ ...vaultForm, r2AccessKeyId: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">R2 Secret Access Key</label>
+                      <input
+                        type="password"
+                        placeholder="Secret key (hidden)"
+                        value={vaultForm.r2SecretAccessKey}
+                        onChange={(e) => setVaultForm({ ...vaultForm, r2SecretAccessKey: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 font-bold uppercase mb-1">R2 Public CDN Domain</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. https://media.xyznews.in (or R2.dev public URL)"
+                      value={vaultForm.r2PublicUrl}
+                      onChange={(e) => setVaultForm({ ...vaultForm, r2PublicUrl: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB AI */}
+              {vaultTab === "AI" && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20 text-slate-300 text-[11px] leading-relaxed">
+                    🤖 <strong className="text-purple-300">Dedicated AI Quota:</strong> Provides 7–9 line short news summaries, speech-to-text, and auto-categorization. Leave blank to use the Super Admin server Gemini API key.
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 font-bold uppercase mb-1">AI Engine Provider</label>
+                    <select
+                      value={vaultForm.aiProvider}
+                      onChange={(e) => setVaultForm({ ...vaultForm, aiProvider: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs"
+                    >
+                      <option value="gemini">Google Gemini API (Gemini 2.0 / 1.5 Flash)</option>
+                      <option value="openai">OpenAI (GPT-4o Mini)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 font-bold uppercase mb-1">Custom AI API Key</label>
+                    <input
+                      type="password"
+                      placeholder="AIzaSy... or sk-..."
+                      value={vaultForm.aiApiKey}
+                      onChange={(e) => setVaultForm({ ...vaultForm, aiApiKey: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB ONESIGNAL */}
+              {vaultTab === "ONESIGNAL" && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-slate-300 text-[11px] leading-relaxed">
+                    🔔 <strong className="text-emerald-300">Dedicated App Alerts:</strong> Deliver push alerts exclusively to this news brand's mobile app and website readers.
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 font-bold uppercase mb-1">OneSignal App ID</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. b2f7f966-2e2e-4b17-..."
+                      value={vaultForm.onesignalAppId}
+                      onChange={(e) => setVaultForm({ ...vaultForm, onesignalAppId: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-400 font-bold uppercase mb-1">OneSignal REST API Key</label>
+                    <input
+                      type="password"
+                      placeholder="os_v2_app_..."
+                      value={vaultForm.onesignalApiKey}
+                      onChange={(e) => setVaultForm({ ...vaultForm, onesignalApiKey: e.target.value })}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB MONETIZATION */}
+              {vaultTab === "MONETIZATION" && (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-slate-300 text-[11px] leading-relaxed">
+                    💰 <strong className="text-cyan-300">Client Revenue Direct Payout:</strong> AdSense and Razorpay payments collected on their website/ePaper go directly to the client's bank account.
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">Google AdSense ID</label>
+                      <input
+                        type="text"
+                        placeholder="ca-pub-1234567890"
+                        value={vaultForm.googleAdsenseId}
+                        onChange={(e) => setVaultForm({ ...vaultForm, googleAdsenseId: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">Google Analytics (GA4)</label>
+                      <input
+                        type="text"
+                        placeholder="G-XXXXXXXXXX"
+                        value={vaultForm.googleAnalyticsId}
+                        onChange={(e) => setVaultForm({ ...vaultForm, googleAnalyticsId: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">Client Razorpay Key ID</label>
+                      <input
+                        type="text"
+                        placeholder="rzp_live_..."
+                        value={vaultForm.razorpayKeyId}
+                        onChange={(e) => setVaultForm({ ...vaultForm, razorpayKeyId: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-slate-400 font-bold uppercase mb-1">Client Razorpay Key Secret</label>
+                      <input
+                        type="password"
+                        placeholder="Secret key"
+                        value={vaultForm.razorpayKeySecret}
+                        onChange={(e) => setVaultForm({ ...vaultForm, razorpayKeySecret: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {vaultMessage && (
+                <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white">
+                  {vaultMessage}
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVaultModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={vaultLoading}
+                  className="px-5 py-2 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold rounded-lg shadow-md transition-all"
+                >
+                  {vaultLoading ? "Saving..." : "Save API & Storage Credentials"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: CREATE TENANT */}
       {isCreateOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative">
-            <button
-              onClick={() => setIsCreateOpen(false)}
-              className="absolute top-6 right-6 text-slate-400 hover:text-white text-lg font-bold"
-            >
-              ✕
-            </button>
-
-            <h3 className="text-xl font-bold text-white mb-1">Onboard New Publication</h3>
-            <p className="text-xs text-slate-400 mb-6">Instantly create and launch a new news portal.</p>
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-white">Onboard New News Publication</h3>
+              <button
+                onClick={() => setIsCreateOpen(false)}
+                className="text-slate-400 hover:text-white text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
 
             <form onSubmit={handleCreateTenant} className="space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-300 uppercase mb-1">Publication Name *</label>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Publication Name *</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Kadapa News, Sunrise Daily"
+                  placeholder="e.g. Kadapa Daily News"
                   value={newTenant.name}
                   onChange={(e) => setNewTenant({ ...newTenant, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm focus:border-amber-400 focus:outline-none"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-300 uppercase mb-1">URL Slug (newslinks.in/slug) *</label>
+                <label className="block text-slate-300 font-bold uppercase mb-1">
+                  Path Slug * (newslinks.in/&lt;slug&gt;)
+                </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. kadapanews"
+                  placeholder="e.g. kadapa-news"
                   value={newTenant.slug}
-                  onChange={(e) => setNewTenant({ ...newTenant, slug: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm font-mono focus:border-amber-400 focus:outline-none"
+                  onChange={(e) =>
+                    setNewTenant({
+                      ...newTenant,
+                      slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
+                    })
+                  }
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-300 uppercase mb-1">Custom Domain (Optional)</label>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Custom Domain (Optional)</label>
                 <input
                   type="text"
-                  placeholder="e.g. kadapanews.in"
+                  placeholder="e.g. kadapanews.com"
                   value={newTenant.customDomain}
                   onChange={(e) => setNewTenant({ ...newTenant, customDomain: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm focus:border-amber-400 focus:outline-none"
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-300 uppercase mb-1">Owner Name *</label>
+                  <label className="block text-slate-300 font-bold uppercase mb-1">Owner Name</label>
                   <input
                     type="text"
-                    required
+                    placeholder="e.g. Editor-in-Chief"
                     value={newTenant.ownerName}
                     onChange={(e) => setNewTenant({ ...newTenant, ownerName: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm focus:border-amber-400 focus:outline-none"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-300 uppercase mb-1">Owner Phone *</label>
+                  <label className="block text-slate-300 font-bold uppercase mb-1">Owner Email</label>
                   <input
-                    type="tel"
-                    required
-                    value={newTenant.ownerPhone}
-                    onChange={(e) => setNewTenant({ ...newTenant, ownerPhone: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm focus:border-amber-400 focus:outline-none"
+                    type="email"
+                    placeholder="editor@domain.com"
+                    value={newTenant.ownerEmail}
+                    onChange={(e) => setNewTenant({ ...newTenant, ownerEmail: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-300 uppercase mb-1">Owner Email *</label>
+                <label className="block text-slate-300 font-bold uppercase mb-1">SaaS Subscription Tier</label>
+                <select
+                  value={newTenant.planId}
+                  onChange={(e) => {
+                    const planId = e.target.value;
+                    const amount = planId === "bundle" ? 2999 : planId === "pro" ? 1499 : 499;
+                    setNewTenant({ ...newTenant, planId, amount });
+                  }}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                >
+                  <option value="basic">Basic Portal (₹499/mo)</option>
+                  <option value="pro">Pro Publisher (₹1,499/mo - Recommended)</option>
+                  <option value="bundle">Mobile Bundle (₹2,999/mo - Portal + Flutter App)</option>
+                </select>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={createSubmitting}
+                  className="px-5 py-2 bg-rose-600 hover:bg-rose-500 font-bold text-white rounded-lg shadow-md"
+                >
+                  {createSubmitting ? "Onboarding..." : "Confirm & Launch Publication"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: RAZORPAY PAYMENT LINK GENERATOR */}
+      {linkModalOpen && targetTenant && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-xl">💳</span>
+                <h3 className="text-base font-bold text-white">Generate Razorpay Payment Link</h3>
+              </div>
+              <button
+                onClick={() => setLinkModalOpen(false)}
+                className="text-slate-400 hover:text-white text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleGeneratePaymentLink} className="space-y-4 text-xs">
+              <div className="p-3 bg-slate-950 rounded-xl border border-slate-800">
+                <div className="text-slate-400">Publication:</div>
+                <div className="text-white font-bold text-sm">{targetTenant.name}</div>
+                <div className="text-slate-500 text-[11px] font-mono">newslinks.in/{targetTenant.slug}</div>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Billing Amount (INR) *</label>
                 <input
-                  type="email"
+                  type="number"
                   required
-                  value={newTenant.ownerEmail}
-                  onChange={(e) => setNewTenant({ ...newTenant, ownerEmail: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-sm focus:border-amber-400 focus:outline-none"
+                  value={linkAmount}
+                  onChange={(e) => setLinkAmount(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-bold text-sm"
                 />
               </div>
 
-              <div className="pt-2">
+              <div>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Customer / Owner Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={linkEmail}
+                  onChange={(e) => setLinkEmail(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                />
+              </div>
+
+              {linkError && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400">
+                  {linkError}
+                </div>
+              )}
+
+              {linkGenerated && (
+                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 space-y-2">
+                  <div className="font-bold flex items-center gap-1.5 text-white">
+                    <span>✅</span> Payment Link Generated:
+                  </div>
+                  <input
+                    type="text"
+                    readOnly
+                    value={linkGenerated}
+                    className="w-full px-3 py-2 bg-slate-950 border border-emerald-500/30 rounded-lg text-emerald-300 font-mono text-[11px]"
+                  />
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(linkGenerated);
+                        alert("Copied payment link to clipboard!");
+                      }}
+                      className="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold text-center text-xs"
+                    >
+                      Copy Link
+                    </button>
+                    <a
+                      href={linkGenerated}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded font-bold text-center text-xs"
+                    >
+                      Open Link ↗
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLinkModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg"
+                >
+                  Close
+                </button>
                 <button
                   type="submit"
-                  className="w-full py-3 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-white font-bold text-sm rounded-xl shadow-lg transition-all"
+                  disabled={linkLoading}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 font-bold text-white rounded-lg shadow-md"
                 >
-                  🚀 Launch Publication
+                  {linkLoading ? "Generating..." : "Generate Payment Link"}
                 </button>
               </div>
             </form>

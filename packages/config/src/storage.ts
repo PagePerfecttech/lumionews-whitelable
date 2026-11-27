@@ -1,6 +1,34 @@
 import { S3Config, generateS3PresignedPutUrl, uploadS3Buffer } from "./s3-sigv4";
 
-export function getR2Config(): S3Config | null {
+export interface TenantStorageOverrides {
+  accountId?: string | null;
+  accessKeyId?: string | null;
+  secretAccessKey?: string | null;
+  bucketName?: string | null;
+  endpoint?: string | null;
+  region?: string | null;
+  publicUrl?: string | null;
+}
+
+export function getR2Config(tenantOverrides?: TenantStorageOverrides): S3Config | null {
+  // 1. If tenant provides their own custom R2 credentials (BYOK), use them
+  if (
+    tenantOverrides?.accessKeyId &&
+    tenantOverrides?.secretAccessKey &&
+    (tenantOverrides?.accountId || tenantOverrides?.endpoint)
+  ) {
+    return {
+      accountId: tenantOverrides.accountId || undefined,
+      accessKeyId: tenantOverrides.accessKeyId,
+      secretAccessKey: tenantOverrides.secretAccessKey,
+      bucketName: tenantOverrides.bucketName || "uploads",
+      endpoint: tenantOverrides.endpoint || undefined,
+      region: tenantOverrides.region || "auto",
+      publicUrl: tenantOverrides.publicUrl || undefined,
+    };
+  }
+
+  // 2. Otherwise fallback to Super Admin platform default R2 credentials
   const accessKeyId =
     process.env.R2_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY_ID;
   const secretAccessKey =
@@ -42,9 +70,10 @@ export function isStorageConfigured(): boolean {
 export function createR2PresignedUpload(
   ext: string,
   contentType: string,
-  keyPrefix = "videos"
+  keyPrefix = "videos",
+  tenantOverrides?: TenantStorageOverrides
 ): { uploadUrl: string; publicUrl: string } | null {
-  const cfg = getR2Config();
+  const cfg = getR2Config(tenantOverrides);
   if (!cfg) return null;
   const cleanExt = ext.replace(/^\./, "");
   const key = `${keyPrefix}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${cleanExt}`;
@@ -55,9 +84,10 @@ export async function uploadBufferToR2(
   buffer: Buffer,
   ext: string,
   contentType: string,
-  keyPrefix = ""
+  keyPrefix = "",
+  tenantOverrides?: TenantStorageOverrides
 ): Promise<string> {
-  const cfg = getR2Config();
+  const cfg = getR2Config(tenantOverrides);
   if (!cfg) {
     throw new Error("Cloudflare R2 is not configured");
   }

@@ -8,6 +8,86 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ============ MULTI-TENANT SAAS PLATFORM ============
+
+model Tenant {
+  id                    String    @id @default(cuid())
+  slug                  String    @unique // e.g. "acps", "arjunnews"
+  name                  String    // e.g. "ACPS News", "Arjun News"
+  nameLocal             String?   // e.g. "ఏసీపీఎస్ న్యూస్"
+  tagline               String?
+  taglineLocal          String?
+  customDomain          String?   @unique // e.g. "acps.smsinfotek.in", "arjunnews.in"
+  customDomainVerified  Boolean   @default(false)
+  subdomain             String?   @unique
+  logoUrl               String?
+  faviconUrl            String?
+  primaryColor          String    @default("#C41E3A")
+  themeColor            String    @default("#0F172A")
+  accentColor           String    @default("#E11D48")
+  defaultLocale         String    @default("te-IN")
+  planId                String    @default("pro")
+  status                String    @default("ACTIVE") // ACTIVE, TRIAL, GRACE_PERIOD, SUSPENDED
+  validUntil            DateTime?
+  features              Json?     // { epaper: true, mobileApi: true, ads: true, shortNews: true }
+  onesignalAppId        String?
+  onesignalApiKey       String?
+  googleAdsenseId       String?
+  googleAnalyticsId     String?
+
+  // Custom Cloudflare R2 Storage (BYOK)
+  r2AccountId           String?
+  r2AccessKeyId         String?
+  r2SecretAccessKey     String?
+  r2BucketName          String?
+  r2PublicUrl           String?
+
+  // Custom AI Engine (Gemini / OpenAI for 7-9 line summaries)
+  aiApiKey              String?
+  aiProvider            String?   @default("gemini")
+
+  // Custom Razorpay Merchant Gateway (for paid epaper/subscriptions)
+  razorpayKeyId         String?
+  razorpayKeySecret     String?
+
+  ownerName             String?
+  ownerEmail            String?
+  ownerPhone            String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  invoices              Invoice[]
+  users                 User[]
+  categories            Category[]
+  epaperEditions        EpaperEdition[]
+  ads                   Ad[]
+  contents              Content[]
+
+  @@index([slug])
+  @@index([customDomain])
+}
+
+model Invoice {
+  id                    String    @id @default(cuid())
+  invoiceNumber         String    @unique // e.g. "NL-2026-0001"
+  tenantId              String
+  tenant                Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  amount                Int       // In Rupees (e.g. 1499)
+  gstAmount             Int       @default(0) // 18% GST component
+  currency              String    @default("INR")
+  status                String    @default("PAID") // PAID, PENDING, FAILED
+  planName              String    // e.g. "Pro Publisher"
+  billingPeriod         String    // "Monthly (30 Days)"
+  paymentMethod         String?   // "RAZORPAY_UPI", "RAZORPAY_CARD", "MANUAL"
+  razorpayPaymentId     String?
+  razorpayOrderId       String?
+  pdfUrl                String?
+  createdAt             DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([invoiceNumber])
+}
+
 // ============ USER & AUTH ============
 
 enum Role {
@@ -103,6 +183,10 @@ model User {
   // Profile-change requests this user has reviewed (admin role)
   reviewedProfileUpdateRequests ProfileUpdateRequest[] @relation("ProfileUpdateRequestReviewer")
 
+  // SaaS Multi-tenant
+  tenantId String?
+  tenant   Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   // Indexes on hot WHERE columns. Without these, /users paging + the
   // role chip filter do sequential scans on every request.
   //   - [role, active] composite - most common filter combo (e.g. "active
@@ -113,6 +197,7 @@ model User {
   @@index([role, active])
   @@index([active])
   @@index([createdAt])
+  @@index([tenantId])
   @@map("users")
 }
 
@@ -221,7 +306,12 @@ model Category {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // SaaS Multi-tenant
+  tenantId String?
+  tenant   Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@index([active, sortOrder])
+  @@index([tenantId])
   @@map("categories")
 }
 
@@ -511,8 +601,13 @@ model EpaperEdition {
   createdAt     DateTime                @default(now())
   updatedAt     DateTime                @updatedAt
 
+  // SaaS Multi-tenant
+  tenantId      String?
+  tenant        Tenant?                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@unique([date, edition])
   @@index([date])
+  @@index([tenantId])
   @@map("epaper_editions")
 }
 
@@ -795,8 +890,10 @@ model SiteConfig {
   key         String   @unique
   value       String   @db.Text
   description String?
+  tenantId    String?
   updatedAt   DateTime @updatedAt
 
+  @@index([tenantId])
   @@map("site_config")
 }
 
@@ -966,8 +1063,13 @@ model Ad {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
+  // SaaS Multi-tenant
+  tenantId    String?
+  tenant      Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@index([position, active])
   @@index([position, targetPath, active])
+  @@index([tenantId])
   @@map("ads")
 }
 
@@ -1356,6 +1458,10 @@ model Content {
   // Video IQ optimisation runs for VIDEO / REEL rows.
   videoOptimizations   VideoOptimization[]
 
+  // SaaS Multi-tenant
+  tenantId             String?
+  tenant               Tenant?             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
   @@index([type, status, publishedAt])
   @@index([categoryId, status, publishedAt])
   @@index([status, publishedAt])
@@ -1393,6 +1499,7 @@ model Content {
   @@index([assignedReviewerId, status, createdAt(sort: Desc)])
   // ✅ Full-text search index for article body (PostgreSQL GIN)
   // Note: To enable, run: CREATE INDEX idx_content_fts ON "contents" USING GIN (to_tsvector('english', "body"));
+  @@index([tenantId])
   @@map("contents")
 }
 

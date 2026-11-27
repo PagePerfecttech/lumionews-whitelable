@@ -1,0 +1,244 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@rayalaseema/db";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/superadmin/tenants
+ * Lists all registered tenant publications, their stats, storage, and API settings.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    let tenants = await prisma.tenant.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        _count: {
+          select: {
+            contents: true,
+            invoices: true,
+          },
+        },
+      },
+    });
+
+    // If table is completely empty, auto-seed defaults so UI is never blank
+    if (tenants.length === 0) {
+      const origin = req.nextUrl.origin;
+      await fetch(`${origin}/api/setup/seed-tenants`).catch(() => null);
+      tenants = await prisma.tenant.findMany({
+        orderBy: { createdAt: "desc" },
+        include: {
+          _count: {
+            select: {
+              contents: true,
+              invoices: true,
+            },
+          },
+        },
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      tenants: tenants.map((t) => ({
+        id: t.id,
+        name: t.name,
+        nameLocal: t.nameLocal,
+        slug: t.slug,
+        customDomain: t.customDomain,
+        customDomainVerified: t.customDomainVerified,
+        ownerName: t.ownerName,
+        ownerEmail: t.ownerEmail,
+        ownerPhone: t.ownerPhone,
+        status: t.status,
+        planId: t.planId,
+        planName:
+          t.planId === "bundle"
+            ? "Mobile Bundle"
+            : t.planId === "pro"
+            ? "Pro Publisher"
+            : "Basic Portal",
+        amount: t.planId === "bundle" ? 2999 : t.planId === "pro" ? 1499 : 499,
+        validUntil: t.validUntil ? t.validUntil.toISOString() : null,
+        articleCount: t._count.contents,
+        invoiceCount: t._count.invoices,
+        // API & Storage Vault Fields
+        onesignalAppId: t.onesignalAppId,
+        onesignalApiKey: t.onesignalApiKey,
+        googleAdsenseId: t.googleAdsenseId,
+        googleAnalyticsId: t.googleAnalyticsId,
+        r2AccountId: t.r2AccountId,
+        r2AccessKeyId: t.r2AccessKeyId,
+        r2SecretAccessKey: t.r2SecretAccessKey ? "••••••••••••••••" : null,
+        r2BucketName: t.r2BucketName,
+        r2PublicUrl: t.r2PublicUrl,
+        aiApiKey: t.aiApiKey ? "••••••••••••••••" : null,
+        aiProvider: t.aiProvider || "gemini",
+        razorpayKeyId: t.razorpayKeyId,
+        razorpayKeySecret: t.razorpayKeySecret ? "••••••••••••••••" : null,
+        createdAt: t.createdAt.toISOString(),
+      })),
+    });
+  } catch (err: any) {
+    console.error("[Superadmin Tenants GET Error]:", err?.message);
+    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+  }
+}
+
+/**
+ * POST /api/superadmin/tenants
+ * Handles tenant onboarding, status toggling, and API/Storage Vault updates.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { action, id } = body;
+
+    // 1. Toggle status
+    if (action === "toggle-status" && id) {
+      const existing = await prisma.tenant.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+      }
+
+      const nextStatus = existing.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+      const updated = await prisma.tenant.update({
+        where: { id },
+        data: { status: nextStatus },
+      });
+
+      return NextResponse.json({
+        success: true,
+        tenant: updated,
+        message: `Tenant status updated to ${nextStatus}.`,
+      });
+    }
+
+    // 2. Update API & Storage Vault for a Tenant
+    if (action === "update-vault" && id) {
+      const {
+        r2AccountId,
+        r2AccessKeyId,
+        r2SecretAccessKey,
+        r2BucketName,
+        r2PublicUrl,
+        onesignalAppId,
+        onesignalApiKey,
+        aiApiKey,
+        aiProvider,
+        googleAdsenseId,
+        googleAnalyticsId,
+        razorpayKeyId,
+        razorpayKeySecret,
+      } = body;
+
+      const updateData: any = {};
+      if (r2AccountId !== undefined) updateData.r2AccountId = r2AccountId || null;
+      if (r2AccessKeyId !== undefined) updateData.r2AccessKeyId = r2AccessKeyId || null;
+      if (r2SecretAccessKey && !r2SecretAccessKey.startsWith("••••")) {
+        updateData.r2SecretAccessKey = r2SecretAccessKey;
+      }
+      if (r2BucketName !== undefined) updateData.r2BucketName = r2BucketName || null;
+      if (r2PublicUrl !== undefined) updateData.r2PublicUrl = r2PublicUrl || null;
+
+      if (onesignalAppId !== undefined) updateData.onesignalAppId = onesignalAppId || null;
+      if (onesignalApiKey !== undefined && !onesignalApiKey.startsWith("••••")) {
+        updateData.onesignalApiKey = onesignalApiKey || null;
+      }
+
+      if (aiApiKey !== undefined && !aiApiKey.startsWith("••••")) {
+        updateData.aiApiKey = aiApiKey || null;
+      }
+      if (aiProvider !== undefined) updateData.aiProvider = aiProvider || "gemini";
+
+      if (googleAdsenseId !== undefined) updateData.googleAdsenseId = googleAdsenseId || null;
+      if (googleAnalyticsId !== undefined) updateData.googleAnalyticsId = googleAnalyticsId || null;
+
+      if (razorpayKeyId !== undefined) updateData.razorpayKeyId = razorpayKeyId || null;
+      if (razorpayKeySecret !== undefined && !razorpayKeySecret.startsWith("••••")) {
+        updateData.razorpayKeySecret = razorpayKeySecret || null;
+      }
+
+      const updated = await prisma.tenant.update({
+        where: { id },
+        data: updateData,
+      });
+
+      return NextResponse.json({
+        success: true,
+        tenant: updated,
+        message: `API & Storage credentials for ${updated.name} updated successfully!`,
+      });
+    }
+
+    // 3. Otherwise onboard a new publication
+    const { name, slug, customDomain, ownerName, ownerEmail, ownerPhone, planId } = body;
+
+    if (!name || !slug) {
+      return NextResponse.json(
+        { success: false, error: "Publication Name and Path Slug are required." },
+        { status: 400 }
+      );
+    }
+
+    const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, "");
+
+    const existingSlug = await prisma.tenant.findUnique({ where: { slug: cleanSlug } });
+    if (existingSlug) {
+      return NextResponse.json(
+        { success: false, error: `Slug '${cleanSlug}' is already taken.` },
+        { status: 400 }
+      );
+    }
+
+    const plan = planId || "pro";
+    const amount = plan === "bundle" ? 2999 : plan === "pro" ? 1499 : 499;
+
+    const created = await prisma.tenant.create({
+      data: {
+        name,
+        slug: cleanSlug,
+        customDomain: customDomain ? customDomain.toLowerCase().trim() : null,
+        ownerName: ownerName || "Publisher Admin",
+        ownerEmail: ownerEmail || null,
+        ownerPhone: ownerPhone || null,
+        planId: plan,
+        status: "ACTIVE",
+        validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        features: {
+          epaper: true,
+          mobileApi: true,
+          ads: true,
+          shortNews: true,
+          onesignal: true,
+          flutterApp: plan === "bundle",
+        },
+      },
+    });
+
+    // Generate initial registration invoice
+    await prisma.invoice.create({
+      data: {
+        invoiceNumber: `NL-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+        tenantId: created.id,
+        amount,
+        gstAmount: Math.round(amount * 0.18),
+        currency: "INR",
+        status: "PAID",
+        planName: plan === "bundle" ? "Mobile Bundle Plan" : "Pro Publisher Plan",
+        billingPeriod: "Monthly Subscription (30 Days)",
+        paymentMethod: "RAZORPAY_UPI",
+        razorpayPaymentId: `pay_new_${Date.now()}`,
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      tenant: created,
+      message: `Publication ${name} onboarded successfully at newslinks.in/${cleanSlug}`,
+    });
+  } catch (err: any) {
+    console.error("[Superadmin Tenants POST Error]:", err?.message);
+    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+  }
+}

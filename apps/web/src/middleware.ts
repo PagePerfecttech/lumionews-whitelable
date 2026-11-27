@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { resolveTenantSlug } from "@/lib/tenant-resolver";
 
 // Admin-managed URL redirects (DB-backed). On each page request we look up the
 // path in the redirect map and 308/307 to the target. The map is fetched from
@@ -67,6 +68,26 @@ export async function middleware(req: NextRequest) {
       requestHeaders.set("x-is-platform-landing", "true");
     }
     return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
+  // ---- DYNAMIC MULTI-TENANT REWRITE (Option 2: Single Port 3000) ----------
+  const { tenantSlug, isCustomDomain } = resolveTenantSlug(host, pathname);
+
+  if (tenantSlug) {
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-tenant-slug", tenantSlug);
+    if (isCustomDomain) {
+      requestHeaders.set("x-tenant-custom-domain", host);
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+
+    // Path-based tenant on newslinks.in (e.g. /acps, /arjunnews)
+    if (pathname === `/${tenantSlug}` || pathname.startsWith(`/${tenantSlug}/`)) {
+      const internalPath = pathname.slice(`/${tenantSlug}`.length) || "/";
+      requestHeaders.set("x-pathname", internalPath);
+      const rewriteUrl = new URL(internalPath + url.search, origin);
+      return NextResponse.rewrite(rewriteUrl, { request: { headers: requestHeaders } });
+    }
   }
 
   if (!hasLicenseKey) {
