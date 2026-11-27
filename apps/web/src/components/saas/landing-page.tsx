@@ -614,7 +614,19 @@ export function NewsLinksLandingPage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-6 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-6 text-xs text-slate-400">
+            <Link href="/terms" className="hover:text-white transition-colors">
+              Terms &amp; Conditions
+            </Link>
+            <Link href="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/refund-policy" className="hover:text-rose-400 transition-colors">
+              Refund &amp; Cancellation
+            </Link>
+            <Link href="/shipping-policy" className="hover:text-amber-400 transition-colors">
+              Delivery SLA
+            </Link>
             <Link href="/superadmin" className="hover:text-amber-400 transition-colors">
               Super Admin Console
             </Link>

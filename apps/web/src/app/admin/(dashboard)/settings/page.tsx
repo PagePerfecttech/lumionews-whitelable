@@ -103,6 +103,8 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
       { key: "page_contact", label: "Contact Page Custom Intro Content (/contact)", type: "textarea", placeholder: "Custom text to display above contact cards on /contact..." },
       { key: "page_privacy", label: "Privacy Policy Page Content (/privacy)", type: "textarea", placeholder: "Custom markdown/text to override /privacy (Leave blank for default)..." },
       { key: "page_terms", label: "Terms of Service Page Content (/terms)", type: "textarea", placeholder: "Custom markdown/text to override /terms (Leave blank for default)..." },
+      { key: "page_refund_policy", label: "Cancellation & Refund Policy (/refund-policy - Razorpay required)", type: "textarea", placeholder: "Custom cancellation & refund policy (Leave blank for default)..." },
+      { key: "page_shipping_policy", label: "Shipping & Digital Delivery Policy (/shipping-policy - Razorpay required)", type: "textarea", placeholder: "Custom delivery policy (Leave blank for default)..." },
     ],
   },
   {

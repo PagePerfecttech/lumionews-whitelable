@@ -308,6 +308,14 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
               <Link href="/ethics-policy" className="text-gray-300 hover:text-white">Code of Ethics</Link>
               {" · "}
               <Link href="/ownership" className="text-gray-300 hover:text-white">Ownership &amp; Funding</Link>
+              {" · "}
+              <Link href="/terms" className="text-gray-300 hover:text-white">Terms</Link>
+              {" · "}
+              <Link href="/privacy" className="text-gray-300 hover:text-white">Privacy</Link>
+              {" · "}
+              <Link href="/refund-policy" className="text-gray-300 hover:text-white">Refunds</Link>
+              {" · "}
+              <Link href="/shipping-policy" className="text-gray-300 hover:text-white">Delivery</Link>
             </p>
           </div>
         </div>
