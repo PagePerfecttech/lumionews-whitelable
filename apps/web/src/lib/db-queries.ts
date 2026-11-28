@@ -165,18 +165,13 @@ function projectBreakingNews<T extends { title: string; payload?: unknown }>(row
 
 // ---------- Site config & Tenant Helper ----------
 
-async function resolveTenantFilter(): Promise<{ OR?: any[] }> {
+async function resolveTenantFilter(): Promise<{ tenant?: { slug: string } }> {
   try {
     const { headers } = await import("next/headers");
     const h = await headers();
     const slug = h.get("x-tenant-slug");
     if (slug) {
-      return {
-        OR: [
-          { tenant: { slug } },
-          { tenantId: null },
-        ],
-      };
+      return { tenant: { slug } };
     }
   } catch {}
   return {};
@@ -187,9 +182,11 @@ export async function getSiteConfig(tenantSlug?: string): Promise<Record<string,
     if (!process.env.DATABASE_URL || process.env.DATABASE_URL.includes("build:build@localhost:5432/build")) {
       return {};
     }
-    const configs = await prisma.siteConfig.findMany();
+    const globalConfigs = await prisma.siteConfig.findMany({
+      where: { tenantId: null },
+    });
     const map: Record<string, string> = {};
-    configs.forEach((c) => (map[c.key] = c.value));
+    globalConfigs.forEach((c) => (map[c.key] = c.value));
 
     // Resolve tenant dynamically
     let slug = tenantSlug;
@@ -207,10 +204,23 @@ export async function getSiteConfig(tenantSlug?: string): Promise<Record<string,
       }).catch(() => null);
 
       if (tenant) {
+        // Overlay tenant-namespaced SiteConfig overrides (stored as `${tenantId}:${key}`)
+        const tenantConfigs = await prisma.siteConfig.findMany({
+          where: { tenantId: tenant.id },
+        }).catch(() => []);
+        const prefix = `${tenant.id}:`;
+        tenantConfigs.forEach((c) => {
+          const cleanKey = c.key.startsWith(prefix) ? c.key.slice(prefix.length) : c.key;
+          map[cleanKey] = c.value;
+        });
+
         if (tenant.name) map.site_title = tenant.name;
         if (tenant.nameLocal) map.site_title_local = tenant.nameLocal;
         if (tenant.logoUrl) map.logo_url = tenant.logoUrl;
-        if (tenant.primaryColor) map.primary_color = tenant.primaryColor;
+        if (tenant.primaryColor) {
+          map.primary_color = tenant.primaryColor;
+          map.brand_color = tenant.primaryColor;
+        }
         if (tenant.themeColor) map.theme_color = tenant.themeColor;
         if (tenant.accentColor) map.accent_color = tenant.accentColor;
         if (tenant.tagline) map.tagline = tenant.tagline;

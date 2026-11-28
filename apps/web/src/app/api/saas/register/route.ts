@@ -4,6 +4,7 @@ import { hash } from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { normalizeEmail } from "@/lib/email";
 import { generateUniqueUserCode } from "@/lib/user-code";
+import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
     const userCode = await generateUniqueUserCode("ADMIN");
 
     // Create Tenant, Admin User, and Initial Invoice atomically
-    const { invoice } = await prisma.$transaction(async (tx) => {
+    const { createdTenant, adminUser, invoice } = await prisma.$transaction(async (tx) => {
       const createdTenant = await tx.tenant.create({
         data: {
           name: publicationName,
@@ -100,7 +101,7 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      await tx.user.create({
+      const adminUser = await tx.user.create({
         data: {
           email: cleanEmail,
           name: ownerName || `${publicationName} Admin`,
@@ -128,8 +129,13 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      return { createdTenant, invoice: createdInvoice };
+      return { createdTenant, adminUser, invoice: createdInvoice };
     });
+
+    // Seed starter categories & sample articles so the new portal is immediately populated
+    await seedTenantStarterData(createdTenant, adminUser.id).catch((err) =>
+      console.warn("[SaaS Register] Starter seed warning:", err?.message),
+    );
 
     return NextResponse.json({
       success: true,

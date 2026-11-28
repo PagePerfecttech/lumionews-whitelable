@@ -63,16 +63,39 @@ export async function GET(req: NextRequest) {
     if (status.tablesExist) {
       try {
         const { prisma } = await import("@rayalaseema/db");
-        const configs = await prisma.siteConfig.findMany({
-          where: { key: { in: ["site_title", "site_title_local", "logo_url", "brand_color"] } },
-        });
-        const map: Record<string, string> = {};
-        configs.forEach((c) => (map[c.key] = c.value));
-        branding = {
-          siteTitle: map.site_title || map.site_title_local || "",
-          logoUrl: map.logo_url || "",
-          brandColor: map.brand_color || "",
-        };
+        const tenantParam = req.nextUrl.searchParams.get("tenant")?.trim().toLowerCase()
+          || req.headers.get("x-tenant-slug")?.trim().toLowerCase();
+        const hostHeader = (req.headers.get("host") || "").toLowerCase().split(":")[0].replace(/^www\./, "");
+
+        const tenant = tenantParam
+          ? await prisma.tenant.findUnique({ where: { slug: tenantParam } }).catch(() => null)
+          : hostHeader && !hostHeader.includes("newslinks.in") && hostHeader !== "localhost"
+            ? await prisma.tenant.findFirst({
+                where: { OR: [{ customDomain: hostHeader }, { customDomain: `www.${hostHeader}` }] },
+              }).catch(() => null)
+            : null;
+
+        if (tenant) {
+          branding = {
+            siteTitle: tenant.name || tenant.nameLocal || "",
+            logoUrl: tenant.logoUrl || "",
+            brandColor: tenant.primaryColor || "",
+          };
+        } else {
+          const configs = await prisma.siteConfig.findMany({
+            where: {
+              tenantId: null,
+              key: { in: ["site_title", "site_title_local", "logo_url", "brand_color"] },
+            },
+          });
+          const map: Record<string, string> = {};
+          configs.forEach((c) => (map[c.key] = c.value));
+          branding = {
+            siteTitle: map.site_title || map.site_title_local || "",
+            logoUrl: map.logo_url || "",
+            brandColor: map.brand_color || "",
+          };
+        }
       } catch {}
     }
 

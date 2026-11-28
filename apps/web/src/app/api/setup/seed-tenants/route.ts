@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
 
 export const dynamic = "force-dynamic";
 
@@ -144,6 +145,13 @@ export async function GET(req: NextRequest) {
       where: { tenantId: null },
       data: { tenantId: primaryTenantId },
     }).catch(() => null);
+
+    // Seed starter categories and sample articles for any tenant that has zero content
+    for (const t of seededTenants) {
+      await seedTenantStarterData(t).catch((err) =>
+        console.warn(`[Seed Tenants] Starter seed warning for ${t.slug}:`, err?.message),
+      );
+    }
 
     return NextResponse.json({
       success: true,

@@ -55,11 +55,16 @@ export default function LoginPage() {
   // Check if system setup has already been completed. Once setup is done,
   // the setup wizard link is completely hidden from the login screen.
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
+  const [tenantSlug, setTenantSlug] = useState<string>("");
   const [siteBranding, setSiteBranding] = useState<{ siteTitle?: string; logoUrl?: string; brandColor?: string }>({});
 
   useEffect(() => {
     let active = true;
-    fetch("/api/setup")
+    const match = typeof window !== "undefined" ? window.location.pathname.match(/^\/([^/]+)\/admin(?:\/|$)/) : null;
+    const detectedSlug = match?.[1] && match[1] !== "admin" ? match[1] : "";
+    if (detectedSlug) setTenantSlug(detectedSlug);
+
+    fetch(`/api/setup${detectedSlug ? `?tenant=${encodeURIComponent(detectedSlug)}` : ""}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active) return;
@@ -130,8 +135,8 @@ export default function LoginPage() {
         }
         setLoading(false);
       } else if (result?.ok) {
-        // Direct authenticated staff to /admin dashboard
-        window.location.href = "/admin";
+        // Direct authenticated staff to tenant-scoped or root /admin dashboard
+        window.location.href = tenantSlug ? `/${tenantSlug}/admin` : "/admin";
       } else {
         toast.error("Login failed", { description: "Please try again." });
         setLoading(false);
