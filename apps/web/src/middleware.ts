@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveTenantSlug } from "@/lib/tenant-resolver";
+import { SUPERADMIN_COOKIE_NAME, verifySuperAdminToken } from "@/lib/superadmin-auth";
 
 // Admin-managed URL redirects (DB-backed). On each page request we look up the
 // path in the redirect map and 308/307 to the target. The map is fetched from
@@ -9,6 +10,23 @@ import { resolveTenantSlug } from "@/lib/tenant-resolver";
 type RedirectMap = Record<string, { to: string; status: number }>;
 
 let cache: { map: RedirectMap; ts: number } | null = null;
+const tenantStatusCache = new Map<string, { status: string | null; ts: number }>();
+
+async function getTenantStatus(origin: string, slug: string): Promise<string | null> {
+  const cached = tenantStatusCache.get(slug);
+  if (cached && Date.now() - cached.ts < 30_000) return cached.status;
+  try {
+    const res = await fetch(`${origin}/api/saas/tenant-status?slug=${encodeURIComponent(slug)}`, {
+      cache: "no-store",
+    });
+    const data = res.ok ? ((await res.json()) as { status?: string | null }) : {};
+    const status = data.status ?? null;
+    tenantStatusCache.set(slug, { status, ts: Date.now() });
+    return status;
+  } catch {
+    return cached?.status ?? null;
+  }
+}
 
 async function getRedirectMap(origin: string): Promise<RedirectMap> {
   if (cache && Date.now() - cache.ts < 60_000) return cache.map;
@@ -61,12 +79,32 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/install") ||
     isSuperAdminPath;
 
-  // On the main SaaS platform domain (newslinks.in), allow the landing page and superadmin without license lock
-  if (isPlatformHost && (pathname === "/" || isSuperAdminPath)) {
-    const requestHeaders = new Headers(req.headers);
-    if (pathname === "/") {
-      requestHeaders.set("x-is-platform-landing", "true");
+  // ---- 0a. SUPERADMIN AUTH GATE -----------------------------------------
+  if (isSuperAdminPath) {
+    if (pathname === "/superadmin/login") {
+      return NextResponse.next();
     }
+    const token = req.cookies.get(SUPERADMIN_COOKIE_NAME)?.value;
+    const isValid = await verifySuperAdminToken(token);
+    if (!isValid) {
+      return NextResponse.redirect(new URL("/superadmin/login", origin));
+    }
+    return NextResponse.next();
+  }
+
+  if (pathname.startsWith("/api/superadmin") && pathname !== "/api/superadmin/auth") {
+    const token = req.cookies.get(SUPERADMIN_COOKIE_NAME)?.value;
+    const isValid = await verifySuperAdminToken(token);
+    if (!isValid) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.next();
+  }
+
+  // On the main SaaS platform domain (newslinks.in), allow the landing page without license lock
+  if (isPlatformHost && pathname === "/") {
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-is-platform-landing", "true");
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
@@ -74,6 +112,14 @@ export async function middleware(req: NextRequest) {
   const { tenantSlug, isCustomDomain } = resolveTenantSlug(host, pathname);
 
   if (tenantSlug) {
+    // Enforce tenant suspension across both public portal and tenant admin
+    if (pathname !== "/suspended" && !pathname.startsWith("/api/saas/")) {
+      const tenantStatus = await getTenantStatus(origin, tenantSlug);
+      if (tenantStatus === "SUSPENDED") {
+        return NextResponse.rewrite(new URL("/suspended", origin));
+      }
+    }
+
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-tenant-slug", tenantSlug);
     if (isCustomDomain) {

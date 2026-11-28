@@ -8,7 +8,9 @@ export async function GET() {
   const session = await requireAuth(["ADMIN"]);
   if (isAuthError(session)) return session;
   try {
-    const configs = await prisma.siteConfig.findMany();
+    const configs = await prisma.siteConfig.findMany({
+      where: session.user.tenantId ? { tenantId: session.user.tenantId } : {},
+    });
     const map: Record<string, string> = {};
     configs.forEach((c) => (map[c.key] = c.value));
     return NextResponse.json(map);
@@ -52,11 +54,13 @@ export async function PUT(req: NextRequest) {
     // Sync BYOK Storage & API Keys to Tenant model if running in a tenant context
     const tenantSlug = req.headers.get("x-tenant-slug");
     const tenantCustomDomain = req.headers.get("x-tenant-custom-domain");
+    const sessionTenantId = session.user.tenantId;
 
-    if (tenantSlug || tenantCustomDomain) {
+    if (sessionTenantId || tenantSlug || tenantCustomDomain) {
       const tenant = await prisma.tenant.findFirst({
         where: {
           OR: [
+            ...(sessionTenantId ? [{ id: sessionTenantId }] : []),
             ...(tenantSlug ? [{ slug: tenantSlug }] : []),
             ...(tenantCustomDomain ? [{ customDomain: tenantCustomDomain }] : []),
           ],

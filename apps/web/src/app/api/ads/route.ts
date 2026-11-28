@@ -11,13 +11,16 @@ export async function GET(req: NextRequest) {
     const validLimit = Math.min(Math.max(1, limit), 100); // 1-100 ads per page
     const offset = (Math.max(1, page) - 1) * validLimit;
 
+    const where = session.user.tenantId ? { tenantId: session.user.tenantId } : {};
+
     const [ads, total] = await Promise.all([
       prisma.ad.findMany({
+        where,
         orderBy: { createdAt: "desc" },
         take: validLimit,
         skip: offset,
       }),
-      prisma.ad.count(),
+      prisma.ad.count({ where }),
     ]);
     return NextResponse.json({ ads, total, page: Math.max(1, page), limit: validLimit });
   } catch (error) {
@@ -53,6 +56,7 @@ export async function POST(req: NextRequest) {
       active: b.active ?? true,
       startDate: b.startDate ? new Date(b.startDate) : null,
       endDate: b.endDate ? new Date(b.endDate) : null,
+      tenantId: session.user.tenantId ?? null,
     };
     const created = await prisma.$transaction(
       positions.map((position) => prisma.ad.create({ data: { ...shared, position: position as AdPosition } })),

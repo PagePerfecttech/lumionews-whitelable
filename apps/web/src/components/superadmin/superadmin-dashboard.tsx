@@ -562,6 +562,15 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           >
             <span>+</span> Onboard New Publication
           </button>
+          <button
+            onClick={async () => {
+              await fetch("/api/superadmin/auth", { method: "DELETE" });
+              window.location.href = "/superadmin/login";
+            }}
+            className="px-3.5 py-2 text-xs font-semibold text-rose-300 hover:text-white bg-rose-950/50 hover:bg-rose-900/70 border border-rose-800/60 rounded-lg transition-all"
+          >
+            Sign Out
+          </button>
         </div>
       </header>
 

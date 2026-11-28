@@ -43,9 +43,12 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "500"), 1), 500);
     const includeTotal = url.searchParams.get("includeTotal") === "1" || !cursor;
     const VALID_ROLES = ["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER", "USER"] as const;
-    const where = roleParam && VALID_ROLES.includes(roleParam as any)
+    const where: any = roleParam && VALID_ROLES.includes(roleParam as any)
       ? { role: roleParam as any }
       : {};
+    if (session.user.tenantId) {
+      where.tenantId = session.user.tenantId;
+    }
 
     // Newest-first ordering - admins want recently-created accounts at
     // the top of the list. id tiebreaker (also desc) keeps two rows
@@ -144,6 +147,7 @@ export async function POST(req: NextRequest) {
           email: cleanEmail, name: b.name, passwordHash,
           role: role as any, bio: b.bio, phone: b.phone,
           userCode,
+          tenantId: session.user.tenantId ?? null,
           // Force-change-on-first-login flag: admin-set when creating an
           // account with a temporary password the user should rotate.
           mustChangePassword: !!b.mustChangePassword,

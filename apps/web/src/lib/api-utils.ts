@@ -7,7 +7,7 @@ import { validateActiveSession } from "@/lib/session-guard";
 type Role = "ADMIN" | "EDITOR" | "SUB_EDITOR" | "REPORTER" | "USER";
 
 interface AuthSession {
-  user: { id: string; email: string; name: string; role: Role };
+  user: { id: string; email: string; name: string; role: Role; tenantId: string | null };
 }
 
 // Resolve the current session into either AuthSession or an error response.
@@ -39,6 +39,7 @@ async function resolveSession(): Promise<AuthSession | NextResponse> {
         email: session.user.email!,
         name: session.user.name!,
         role: state.role as Role,
+        tenantId: ((session.user as any).tenantId as string | null) ?? null,
       },
     };
   } catch {

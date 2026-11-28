@@ -148,15 +148,18 @@ export async function GET(req: NextRequest) {
       where.deletedAt = null;
     }
 
-    // Tenant Isolation
+    // Tenant Isolation: tenant-scoped users only see their own tenant's content
+    const sessionTenantId = session.user.tenantId || null;
     const tenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
-    let resolvedTenantId = (session.user as any).tenantId || null;
+    let resolvedTenantId = sessionTenantId;
     if (!resolvedTenantId && tenantSlug) {
       const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
       if (t) resolvedTenantId = t.id;
     }
 
-    if (resolvedTenantId || tenantSlug) {
+    if (sessionTenantId) {
+      where.tenantId = sessionTenantId;
+    } else if (resolvedTenantId || tenantSlug) {
       const tenantClause = resolvedTenantId
         ? [{ tenantId: resolvedTenantId }, { tenantId: null }]
         : [{ tenant: { slug: tenantSlug! } }, { tenantId: null }];

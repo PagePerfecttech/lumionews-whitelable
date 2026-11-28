@@ -24,6 +24,7 @@ interface ExtendedUser {
   // Cached on the JWT so the proxy doesn't hit the DB on every request.
   // `null` means "no profile row yet" - treated as PENDING by the gate.
   kycStatus: string | null;
+  tenantId: string | null;
 }
 
 const BUILD_DUMMY_DB_URL = "postgresql://build:build@localhost:5432/build";
@@ -132,6 +133,7 @@ const nextAuth = NextAuth({
             role: user.role,
             mustChangePassword: user.mustChangePassword,
             kycStatus: user.reporterProfile?.kycStatus ?? null,
+            tenantId: user.tenantId ?? null,
           };
         } catch (error) {
           if (error instanceof AccountDeactivatedError) {
@@ -150,6 +152,7 @@ const nextAuth = NextAuth({
         token.id = user.id;
         token.mustChangePassword = (user as ExtendedUser).mustChangePassword;
         token.kycStatus = (user as ExtendedUser).kycStatus;
+        token.tenantId = (user as ExtendedUser).tenantId ?? null;
       }
       // Client calls `session.update()` after a successful password change
       // OR after the admin verifies the user's KYC, so the gate clears
@@ -161,12 +164,14 @@ const nextAuth = NextAuth({
           select: {
             role: true,
             mustChangePassword: true,
+            tenantId: true,
             reporterProfile: { select: { kycStatus: true } },
           },
         });
         if (fresh) {
           token.role = fresh.role;
           token.mustChangePassword = fresh.mustChangePassword;
+          token.tenantId = fresh.tenantId ?? null;
           token.kycStatus = fresh.reporterProfile?.kycStatus ?? null;
         }
       } else if (token.id && token.role !== "ADMIN" && token.kycStatus !== "VERIFIED") {
@@ -194,6 +199,7 @@ const nextAuth = NextAuth({
         extendedUser.id = (token.id as string) || "";
         extendedUser.mustChangePassword = (token.mustChangePassword as boolean) || false;
         extendedUser.kycStatus = (token.kycStatus as string | null) || null;
+        extendedUser.tenantId = (token.tenantId as string | null) ?? null;
       }
       return session;
     },

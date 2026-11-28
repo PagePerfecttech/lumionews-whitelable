@@ -28,6 +28,11 @@ export function NewsLinksLandingPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [credentials, setCredentials] = useState<{
+    email: string;
+    tempPassword: string;
+    loginCode: string;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSlugChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -56,6 +61,9 @@ export function NewsLinksLandingPage() {
         throw new Error(data.error || "Failed to register publication. Please try again.");
       }
 
+      if (data.credentials) {
+        setCredentials(data.credentials);
+      }
       setSubmitted(true);
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to register publication.");
@@ -296,20 +304,44 @@ export function NewsLinksLandingPage() {
                 </div>
                 <h3 className="text-2xl font-bold text-white">Publication Registered Successfully!</h3>
                 <p className="text-slate-300 text-sm mt-2 max-w-md mx-auto">
-                  Your news portal <strong className="text-emerald-400">newslinks.in/{formData.slug}</strong> is queued for activation. Our Super Admin has been notified and your account credentials will be sent to <strong>{formData.ownerEmail}</strong>.
+                  Your news portal <strong className="text-emerald-400">newslinks.in/{formData.slug}</strong> is live with a 14-day free trial.
                 </p>
-                <div className="mt-6 flex justify-center gap-4">
+
+                {credentials && (
+                  <div className="mt-6 max-w-md mx-auto text-left p-5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 text-xs">
+                    <div className="text-amber-400 font-bold uppercase tracking-wider text-[11px]">
+                      Save Your Admin Login Credentials
+                    </div>
+                    <div className="flex justify-between items-center py-1 border-b border-slate-800/80">
+                      <span className="text-slate-400">Admin Email</span>
+                      <span className="font-mono text-white font-semibold">{credentials.email}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-1 border-b border-slate-800/80">
+                      <span className="text-slate-400">Temporary Password</span>
+                      <span className="font-mono text-emerald-400 font-bold select-all">{credentials.tempPassword}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-1">
+                      <span className="text-slate-400">Staff Login Code</span>
+                      <span className="font-mono text-white font-semibold">{credentials.loginCode}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 pt-1">
+                      You will be asked to set a new password on your first sign-in.
+                    </p>
+                  </div>
+                )}
+
+                <div className="mt-6 flex flex-wrap justify-center gap-4">
                   <a
                     href={`/${formData.slug}`}
                     className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-sm transition-all"
                   >
-                    View Portal
+                    View News Portal
                   </a>
                   <a
-                    href="/superadmin"
-                    className="px-6 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg text-sm transition-all"
+                    href={`/${formData.slug}/admin/login`}
+                    className="px-6 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-lg text-sm transition-all"
                   >
-                    Super Admin Console
+                    Sign In to Admin CMS →
                   </a>
                 </div>
               </div>
