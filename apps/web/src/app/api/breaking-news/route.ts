@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 
@@ -10,17 +10,19 @@ import { articleHref } from "@/lib/article-href";
 //      separate row). These auto-expire 24h after publish and link to the
 //      article.
 // Articles first (they carry links), then flashes, each newest-first.
-export async function GET() {
+export async function GET(req: NextRequest) {
   const now = new Date();
   const dayAgo = new Date(now.getTime() - 24 * 3600 * 1000);
+  const tenantSlug = req.nextUrl?.searchParams?.get("tenant") || req.headers.get("x-tenant-slug");
+  const tenantWhere = tenantSlug ? { OR: [{ tenant: { slug: tenantSlug } }, { tenantId: null }] } : {};
 
   let [flashes, breakingArticles] = await Promise.all([
     prisma.content.findMany({
-      where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+      where: { type: "BREAKING_NEWS", status: "PUBLISHED", ...tenantWhere },
       orderBy: { createdAt: "desc" },
     }),
     prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED", breaking: true, publishedAt: { gte: dayAgo } },
+      where: { type: "ARTICLE", status: "PUBLISHED", breaking: true, publishedAt: { gte: dayAgo }, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       select: {
         id: true, title: true, slug: true,
@@ -33,7 +35,7 @@ export async function GET() {
   // Self-healing: if no breaking flashes exist, auto-promote the 10 most recent published articles
   if (flashes.length === 0 && breakingArticles.length === 0) {
     const recent = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       take: 10,
       select: {

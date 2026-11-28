@@ -148,6 +148,30 @@ export async function GET(req: NextRequest) {
       where.deletedAt = null;
     }
 
+    // Tenant Isolation
+    const tenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
+    let resolvedTenantId = (session.user as any).tenantId || null;
+    if (!resolvedTenantId && tenantSlug) {
+      const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
+      if (t) resolvedTenantId = t.id;
+    }
+
+    if (resolvedTenantId || tenantSlug) {
+      const tenantClause = resolvedTenantId
+        ? [{ tenantId: resolvedTenantId }, { tenantId: null }]
+        : [{ tenant: { slug: tenantSlug! } }, { tenantId: null }];
+
+      if (where.OR) {
+        const existingOr = where.OR;
+        delete where.OR;
+        where.AND = [{ OR: existingOr }, { OR: tenantClause }];
+      } else if (where.AND) {
+        where.AND.push({ OR: tenantClause });
+      } else {
+        where.OR = tenantClause;
+      }
+    }
+
     // Stable ordering for cursor pagination - createdAt alone isn't unique
     // enough (two rows can share a timestamp), so we add `id` as the secondary
     // key. Both columns indexed together is the right shape for the composite
@@ -331,6 +355,14 @@ export async function POST(req: NextRequest) {
     // 2026-06-05.
     const safeFeaturedImage = await ensureBlobHosted(featuredImage?.trim() || null);
 
+    // Resolve tenant assignment
+    const tenantSlug = req.headers.get("x-tenant-slug");
+    let resolvedTenantId = (rawBody as any).tenantId || (session.user as any).tenantId || null;
+    if (!resolvedTenantId && tenantSlug) {
+      const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
+      if (t) resolvedTenantId = t.id;
+    }
+
     // Atomic write: Content row + cross-listed categories + tags all land
     // together or none of them do. Without the transaction, an N+1 .catch()
     // loop could leave a half-tagged article on disk if the DB blipped
@@ -350,6 +382,7 @@ export async function POST(req: NextRequest) {
           authorId,
           deskId: resolvedDeskId,
           constituencyId: constituencyId || null,
+          tenantId: resolvedTenantId,
           status: finalStatus as any,
           featured: featured ?? false,
           breaking: breaking ?? false,

@@ -13,7 +13,22 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const limit = Math.min(Math.max(Number(searchParams.get("limit")) || 60, 1), 200);
 
+    const tenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
+    const userTenantId = (session.user as any).tenantId;
+
+    let tenantFilter: any = {};
+    if (tenantSlug || userTenantId) {
+      tenantFilter = {
+        OR: [
+          ...(tenantSlug ? [{ tenant: { slug: tenantSlug } }] : []),
+          ...(userTenantId ? [{ tenantId: userTenantId }] : []),
+          { tenantId: null },
+        ],
+      };
+    }
+
     const rows = await prisma.epaperEdition.findMany({
+      where: tenantFilter,
       select: {
         id: true,
         date: true,
@@ -33,7 +48,7 @@ export async function GET(req: NextRequest) {
       // @db.Date → serialize as YYYY-MM-DD (UTC slice matches how the editor
       // keys editions by date everywhere else).
       date: r.date.toISOString().slice(0, 10),
-      edition: r.edition,
+      edition: r.edition.includes("_") ? r.edition.split("_").slice(1).join("_") : r.edition,
       status: r.status,
       workflowState: r.workflowState,
       pageCount: r.pageCount,

@@ -83,6 +83,18 @@ const DOMAIN_MAP: Record<string, string> = {
 };
 
 /**
+ * Reserved platform routes that should never be interpreted as tenant path slugs.
+ */
+const RESERVED_PATHS = new Set([
+  "api", "admin", "superadmin", "setup", "install", "unlicensed",
+  "_next", "favicon.ico", "robots.txt", "sitemap.xml", "news-sitemap.xml",
+  "terms", "privacy", "contact", "about", "refund-policy", "shipping-policy",
+  "branding", "fonts", "uploads", "invoice", "epaper", "article", "video",
+  "reel", "gallery", "cartoon", "story", "tag", "category", "search", "cricket",
+  "cinema", "gold-rate", "mandi-prices", "weather", "results", "author", "verify"
+]);
+
+/**
  * Resolves tenant slug from domain or path
  */
 export function resolveTenantSlug(host: string, pathname: string): {
@@ -122,8 +134,8 @@ export function resolveTenantSlug(host: string, pathname: string): {
     const segments = pathname.split("/").filter(Boolean);
     const firstSegment = segments[0]?.toLowerCase();
 
-    // Check if first segment is a tenant slug
-    if (firstSegment && DEFAULT_TENANTS[firstSegment]) {
+    // Check if first segment is a tenant slug (static seed or any non-reserved path)
+    if (firstSegment && !RESERVED_PATHS.has(firstSegment)) {
       return {
         tenantSlug: firstSegment,
         isCustomDomain: false,
@@ -138,9 +150,9 @@ export function resolveTenantSlug(host: string, pathname: string): {
     };
   }
 
-  // Fallback to default tenant (ACPS)
+  // Case 4: Any other custom domain pointing to the server
   return {
-    tenantSlug: "acps",
+    tenantSlug: null,
     isCustomDomain: true,
     isPlatformRoot: false,
   };
@@ -153,14 +165,73 @@ export async function getActiveTenant(): Promise<TenantData> {
   try {
     const headerList = await headers();
     const slugHeader = headerList.get("x-tenant-slug");
-    if (slugHeader && DEFAULT_TENANTS[slugHeader]) {
-      return DEFAULT_TENANTS[slugHeader];
+    if (slugHeader) {
+      if (DEFAULT_TENANTS[slugHeader]) {
+        return DEFAULT_TENANTS[slugHeader];
+      }
+
+      // Query database for custom-created tenant
+      const dbTenant = await prisma.tenant.findUnique({
+        where: { slug: slugHeader },
+      }).catch(() => null);
+
+      if (dbTenant) {
+        return {
+          id: dbTenant.id,
+          name: dbTenant.name,
+          nameLocal: dbTenant.nameLocal || undefined,
+          slug: dbTenant.slug,
+          customDomain: dbTenant.customDomain,
+          logoUrl: dbTenant.logoUrl || undefined,
+          faviconUrl: dbTenant.faviconUrl || undefined,
+          primaryColor: dbTenant.primaryColor,
+          themeColor: dbTenant.themeColor,
+          accentColor: dbTenant.accentColor,
+          status: (dbTenant.status as any) || "ACTIVE",
+          planId: dbTenant.planId,
+          features: (dbTenant.features as any) || undefined,
+          onesignalAppId: dbTenant.onesignalAppId || undefined,
+          googleAdsenseId: dbTenant.googleAdsenseId || undefined,
+        };
+      }
     }
 
     const host = headerList.get("host") || "";
     const cleanHost = host.toLowerCase().split(":")[0].replace(/^www\./, "");
     if (DOMAIN_MAP[cleanHost] && DEFAULT_TENANTS[DOMAIN_MAP[cleanHost]]) {
       return DEFAULT_TENANTS[DOMAIN_MAP[cleanHost]];
+    }
+
+    // Check database by custom domain
+    if (cleanHost && !cleanHost.includes("newslinks.in") && cleanHost !== "localhost") {
+      const dbTenant = await prisma.tenant.findFirst({
+        where: {
+          OR: [
+            { customDomain: cleanHost },
+            { customDomain: `www.${cleanHost}` },
+          ],
+        },
+      }).catch(() => null);
+
+      if (dbTenant) {
+        return {
+          id: dbTenant.id,
+          name: dbTenant.name,
+          nameLocal: dbTenant.nameLocal || undefined,
+          slug: dbTenant.slug,
+          customDomain: dbTenant.customDomain,
+          logoUrl: dbTenant.logoUrl || undefined,
+          faviconUrl: dbTenant.faviconUrl || undefined,
+          primaryColor: dbTenant.primaryColor,
+          themeColor: dbTenant.themeColor,
+          accentColor: dbTenant.accentColor,
+          status: (dbTenant.status as any) || "ACTIVE",
+          planId: dbTenant.planId,
+          features: (dbTenant.features as any) || undefined,
+          onesignalAppId: dbTenant.onesignalAppId || undefined,
+          googleAdsenseId: dbTenant.googleAdsenseId || undefined,
+        };
+      }
     }
   } catch {
     // If called outside request context (e.g. build time), return default

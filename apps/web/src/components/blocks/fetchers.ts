@@ -134,6 +134,24 @@ export async function fetchAdInFeedBanner(config: z.infer<typeof adInFeedBannerC
   return { ads: await fetchAds(config.position) };
 }
 
+// --- Tenant Filter Helper ---
+async function resolveBlockTenantFilter(): Promise<{ OR?: any[] }> {
+  try {
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    const slug = h.get("x-tenant-slug");
+    if (slug) {
+      return {
+        OR: [
+          { tenant: { slug } },
+          { tenantId: null },
+        ],
+      };
+    }
+  } catch {}
+  return {};
+}
+
 // --- AboveFold ---
 
 export async function fetchAboveFold(
@@ -141,13 +159,14 @@ export async function fetchAboveFold(
   _ctx: PageContext,
 ) {
   const exclude = new Set(config.excludeCategories);
+  const tFilter = await resolveBlockTenantFilter();
 
   // Homepage freshness window (owner 2026-08-10): stories older than 24h are
   // hidden from the homepage instead of showing as stale news.
   const freshCutoff = new Date(Date.now() - 24 * 3600 * 1000);
 
   const pool = await prisma.content.findMany({
-    where: { type: "ARTICLE", status: "PUBLISHED", publishedAt: { gte: freshCutoff } },
+    where: { type: "ARTICLE", status: "PUBLISHED", publishedAt: { gte: freshCutoff }, ...tFilter },
     orderBy: { publishedAt: "desc" },
     take: 80,
     select: {
@@ -170,7 +189,7 @@ export async function fetchAboveFold(
   // published in the last 24h, fall back to the most recent stories.
   if (filtered.length === 0) {
     const older = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED" },
+      where: { type: "ARTICLE", status: "PUBLISHED", ...tFilter },
       orderBy: { publishedAt: "desc" },
       take: 30,
       select: {

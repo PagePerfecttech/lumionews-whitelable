@@ -10,6 +10,7 @@ import {
   createR2PresignedUpload,
   uploadBufferToR2,
   isStorageConfigured,
+  type TenantStorageOverrides,
 } from "@rayalaseema/config";
 import { processImageBuffer } from "./image-process";
 
@@ -97,10 +98,21 @@ export function videoUploadSas(
 
 /**
  * Upload a raw buffer to Cloudflare R2 or Azure Blob, returning its public URL.
+ * Supports per-tenant BYOK Cloudflare R2 bucket overrides.
  */
-export async function uploadBuffer(buffer: Buffer, ext: string, contentType: string): Promise<string> {
-  if (isR2Configured()) {
-    return uploadBufferToR2(buffer, ext, contentType);
+export async function uploadBuffer(
+  buffer: Buffer,
+  ext: string,
+  contentType: string,
+  tenantOverrides?: TenantStorageOverrides
+): Promise<string> {
+  const isR2Ready = isR2Configured() || Boolean(tenantOverrides?.r2AccountId && tenantOverrides?.r2AccessKeyId);
+  if (isR2Ready) {
+    try {
+      return await uploadBufferToR2(buffer, ext, contentType, "", tenantOverrides);
+    } catch (r2Err) {
+      console.warn("[uploadBuffer] Cloudflare R2 upload failed:", r2Err);
+    }
   }
 
   if (CONN) {

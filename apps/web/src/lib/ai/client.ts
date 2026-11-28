@@ -139,6 +139,17 @@ export async function chat(opts: ChatOpts): Promise<ChatResult> {
       if (cfg?.value) geminiKey = cfg.value;
     } catch {}
   }
+  if (!geminiKey) {
+    try {
+      const { headers } = await import("next/headers");
+      const h = await headers();
+      const slug = h.get("x-tenant-slug");
+      if (slug) {
+        const t = await prisma.tenant.findUnique({ where: { slug }, select: { aiApiKey: true } });
+        if (t?.aiApiKey) geminiKey = t.aiApiKey;
+      }
+    } catch {}
+  }
   const k = opts.key || KEY;
 
   // 1. Google Gemini via OpenAI-compatible endpoint

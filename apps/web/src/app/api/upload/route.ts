@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@rayalaseema/db";
+import type { TenantStorageOverrides } from "@rayalaseema/config";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { uploadBuffer, blobConfigured } from "@/lib/blob";
 import { processImageBuffer } from "@/lib/image-process";
@@ -54,7 +56,33 @@ export async function POST(req: NextRequest) {
         console.warn("[upload] processImageBuffer failed, uploading raw:", e);
       }
     }
-    const url = await uploadBuffer(outBuf, outExt, outCt);
+    // Resolve tenant BYOK R2 overrides if configured
+    const tenantSlug = req.headers.get("x-tenant-slug");
+    const userTenantId = (session.user as any).tenantId;
+    let tenantOverrides: TenantStorageOverrides | undefined = undefined;
+
+    if (tenantSlug || userTenantId) {
+      const tenant = await prisma.tenant.findFirst({
+        where: {
+          OR: [
+            ...(tenantSlug ? [{ slug: tenantSlug }] : []),
+            ...(userTenantId ? [{ id: userTenantId }] : []),
+          ],
+        },
+      }).catch(() => null);
+
+      if (tenant?.r2AccountId && tenant?.r2AccessKeyId && tenant?.r2SecretAccessKey) {
+        tenantOverrides = {
+          r2AccountId: tenant.r2AccountId,
+          r2AccessKeyId: tenant.r2AccessKeyId,
+          r2SecretAccessKey: tenant.r2SecretAccessKey,
+          r2BucketName: tenant.r2BucketName || undefined,
+          r2PublicUrl: tenant.r2PublicUrl || undefined,
+        };
+      }
+    }
+
+    const url = await uploadBuffer(outBuf, outExt, outCt, tenantOverrides);
 
     // Mirror to SharePoint (fire-and-forget). Pulls optional contentId +
     // role from the form so the file lands under the right article +

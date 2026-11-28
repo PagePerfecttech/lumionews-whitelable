@@ -67,6 +67,7 @@ export async function GET(req: NextRequest) {
   const category = searchParams.get("category");
   const featured = searchParams.get("featured");
   const breaking = searchParams.get("breaking");
+  const tenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
   const limit = parseInt(searchParams.get("limit") || "20");
   const offset = parseInt(searchParams.get("offset") || "0");
 
@@ -76,6 +77,12 @@ export async function GET(req: NextRequest) {
   if (breaking === "1" || breaking === "true") {
     where.breaking = true;
     where.publishedAt = { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) };
+  }
+  if (tenantSlug) {
+    where.OR = [
+      { tenant: { slug: tenantSlug } },
+      { tenantId: null },
+    ];
   }
 
   const [rows, total] = await Promise.all([
@@ -138,6 +145,14 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Resolve tenant assignment
+    const tenantSlug = req.headers.get("x-tenant-slug");
+    let resolvedTenantId = body.tenantId || null;
+    if (!resolvedTenantId && tenantSlug) {
+      const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
+      if (t) resolvedTenantId = t.id;
+    }
+
     const article = await prisma.content.create({
       data: {
         type: "ARTICLE",
@@ -153,6 +168,7 @@ export async function POST(req: NextRequest) {
         deskId: resolvedDeskId,
         language: "TELUGU",
         authorId,
+        tenantId: resolvedTenantId,
         publishedAt: finalStatus === "PUBLISHED" ? new Date() : null,
         scheduledAt: scheduledDate,
       },

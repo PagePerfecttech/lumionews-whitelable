@@ -46,10 +46,26 @@ class ApiService {
   factory ApiService() => _instance;
   ApiService._internal();
 
-  // Web deploy endpoints
-  static const String webHost = 'https://acps.smsinfotek.in';
-  final String baseUrl = '$webHost/api';
-  final String epaperUrl = '$webHost/epaper';
+  // Web deploy endpoints & Multi-Tenant Configuration
+  String _webHost = 'https://newslinks.in';
+  String _tenantSlug = 'acps';
+
+  void configureTenant({required String tenantSlug, String? webHost}) {
+    _tenantSlug = tenantSlug;
+    if (webHost != null && webHost.isNotEmpty) {
+      _webHost = webHost;
+    }
+  }
+
+  String get webHost => _webHost;
+  String get tenantSlug => _tenantSlug;
+  String get baseUrl => '$_webHost/api';
+  String get epaperUrl => '$_webHost/epaper';
+
+  Map<String, String> get headers => {
+    'Content-Type': 'application/json',
+    'x-tenant-slug': _tenantSlug,
+  };
 
   List<NewsCategory> _cachedCategories = [];
 
@@ -73,7 +89,7 @@ class ApiService {
 
     try {
       final uri = Uri.parse('$baseUrl/categories');
-      final response = await http.get(uri).timeout(const Duration(seconds: 4));
+      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 4));
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (decoded is List) {
@@ -98,11 +114,11 @@ class ApiService {
   Future<List<Article>> fetchArticles({String? categorySlug, int page = 1, int limit = 25}) async {
     final offset = (page - 1) * limit;
     final catParam = categorySlug != null && categorySlug != 'all' ? '&category=$categorySlug' : '';
-    final url = '$baseUrl/articles?limit=$limit&offset=$offset$catParam';
+    final url = '$baseUrl/articles?limit=$limit&offset=$offset$catParam&tenant=$_tenantSlug';
 
     try {
       final uri = Uri.parse(url);
-      final response = await http.get(uri).timeout(const Duration(seconds: 5));
+      final response = await http.get(uri, headers: headers).timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data is Map && data['articles'] is List) {

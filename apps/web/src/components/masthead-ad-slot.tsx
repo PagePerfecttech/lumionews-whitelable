@@ -13,6 +13,7 @@
 
 import Image from "next/image";
 import { getAdsByPosition } from "@/lib/db-queries";
+import { getSaaSAdsConfig } from "@/lib/saas-ads";
 
 /**
  * Server-side rewrite: replace every <img src="X"> in an HTML snippet
@@ -111,6 +112,69 @@ export async function MastheadAdSlot({
         />
       </div>
     );
+  }
+
+  // 3. Super Admin Network Fallback Monetization (if tenant ad is unfilled)
+  try {
+    const saasAds = await getSaaSAdsConfig();
+    if (saasAds.enabled && saasAds.fallbackEnabled) {
+      // Check for Super Admin Network Ad
+      const networkAd = saasAds.ads.find(
+        (a) => a.active && (a.position === "LEADERBOARD" || a.position === "HEADER_LEADERBOARD")
+      );
+      if (networkAd) {
+        if (networkAd.htmlContent) {
+          return (
+            <div
+              className="masthead-ad-slot"
+              dangerouslySetInnerHTML={{ __html: rewriteHtmlImgs(networkAd.htmlContent, 750, 90) }}
+            />
+          );
+        }
+        if (networkAd.imageUrl) {
+          const img = (
+            <Image
+              src={networkAd.imageUrl}
+              alt={networkAd.name}
+              width={728}
+              height={90}
+              sizes="(max-width: 768px) 100vw, 728px"
+              quality={60}
+              style={{ maxWidth: "100%", height: "auto", maxHeight: 90, display: "block", borderRadius: 4 }}
+            />
+          );
+          return (
+            <div className="masthead-ad-slot">
+              {networkAd.linkUrl ? (
+                <a href={networkAd.linkUrl} target="_blank" rel="noopener noreferrer">
+                  {img}
+                </a>
+              ) : (
+                img
+              )}
+            </div>
+          );
+        }
+      }
+
+      // Check for Super Admin Global Google AdSense
+      if (saasAds.globalAdSense?.enabled && saasAds.globalAdSense.publisherId) {
+        return (
+          <div className="masthead-ad-slot">
+            <ins
+              className="adsbygoogle"
+              style={{ display: "block", width: 728, height: 90 }}
+              data-ad-client={saasAds.globalAdSense.publisherId}
+              data-ad-slot={saasAds.globalAdSense.headerSlotId || "1234567890"}
+              data-ad-format="horizontal"
+              data-full-width-responsive="false"
+            />
+          </div>
+        );
+      }
+    }
+  } catch (err) {
+    console.warn("[MastheadAdSlot] SaaS ads fallback note:", err);
   }
 
   return (

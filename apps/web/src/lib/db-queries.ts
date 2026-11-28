@@ -163,9 +163,26 @@ function projectBreakingNews<T extends { title: string; payload?: unknown }>(row
   };
 }
 
-// ---------- Site config ----------
+// ---------- Site config & Tenant Helper ----------
 
-export async function getSiteConfig(): Promise<Record<string, string>> {
+async function resolveTenantFilter(): Promise<{ OR?: any[] }> {
+  try {
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    const slug = h.get("x-tenant-slug");
+    if (slug) {
+      return {
+        OR: [
+          { tenant: { slug } },
+          { tenantId: null },
+        ],
+      };
+    }
+  } catch {}
+  return {};
+}
+
+export async function getSiteConfig(tenantSlug?: string): Promise<Record<string, string>> {
   try {
     if (!process.env.DATABASE_URL || process.env.DATABASE_URL.includes("build:build@localhost:5432/build")) {
       return {};
@@ -173,6 +190,36 @@ export async function getSiteConfig(): Promise<Record<string, string>> {
     const configs = await prisma.siteConfig.findMany();
     const map: Record<string, string> = {};
     configs.forEach((c) => (map[c.key] = c.value));
+
+    // Resolve tenant dynamically
+    let slug = tenantSlug;
+    if (!slug) {
+      try {
+        const { headers } = await import("next/headers");
+        const headerList = await headers();
+        slug = headerList.get("x-tenant-slug") || undefined;
+      } catch {}
+    }
+
+    if (slug) {
+      const tenant = await prisma.tenant.findUnique({
+        where: { slug },
+      }).catch(() => null);
+
+      if (tenant) {
+        if (tenant.name) map.site_title = tenant.name;
+        if (tenant.nameLocal) map.site_title_local = tenant.nameLocal;
+        if (tenant.logoUrl) map.logo_url = tenant.logoUrl;
+        if (tenant.primaryColor) map.primary_color = tenant.primaryColor;
+        if (tenant.themeColor) map.theme_color = tenant.themeColor;
+        if (tenant.accentColor) map.accent_color = tenant.accentColor;
+        if (tenant.tagline) map.tagline = tenant.tagline;
+        if (tenant.taglineLocal) map.tagline_local = tenant.taglineLocal;
+        if (tenant.googleAdsenseId) map.google_adsense_client = tenant.googleAdsenseId;
+        if (tenant.googleAnalyticsId) map.google_analytics_id = tenant.googleAnalyticsId;
+      }
+    }
+
     return map;
   } catch {
     return {};
@@ -183,11 +230,13 @@ export async function getSiteConfig(): Promise<Record<string, string>> {
 
 export async function getFeaturedArticles(limit = 6, freshOnly = false) {
   await lazyPublishDueScheduledContent();
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.content.findMany({
     where: {
       type: "ARTICLE", status: "PUBLISHED", featured: true,
       createdAt: { gte: NEW_TEMPLATE_ARTICLE_CUTOFF },
       ...(freshOnly ? { publishedAt: { gte: homepageFreshCutoff() } } : {}),
+      ...tFilter,
     },
     include: {
       category: { select: { name: true, nameEn: true, slug: true, color: true } },
@@ -204,11 +253,13 @@ export async function getFeaturedArticles(limit = 6, freshOnly = false) {
 
 export async function getLatestArticles(limit = 12, freshOnly = false) {
   await lazyPublishDueScheduledContent();
+  const tFilter = await resolveTenantFilter();
   return prisma.content.findMany({
     where: {
       type: "ARTICLE", status: "PUBLISHED",
       createdAt: { gte: NEW_TEMPLATE_ARTICLE_CUTOFF },
       ...(freshOnly ? { publishedAt: { gte: homepageFreshCutoff() } } : {}),
+      ...tFilter,
     },
     select: {
       id: true, title: true, slug: true, publishedAt: true,
@@ -224,8 +275,13 @@ export async function getLatestArticles(limit = 12, freshOnly = false) {
 }
 
 export async function getArticlesByCategory(categorySlug: string, limit = 5) {
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.content.findMany({
-    where: { type: "ARTICLE", status: "PUBLISHED", category: { slug: categorySlug }, createdAt: { gte: NEW_TEMPLATE_ARTICLE_CUTOFF } },
+    where: {
+      type: "ARTICLE", status: "PUBLISHED", category: { slug: categorySlug },
+      createdAt: { gte: NEW_TEMPLATE_ARTICLE_CUTOFF },
+      ...tFilter,
+    },
     include: {
       category: { select: { name: true, nameEn: true, slug: true, color: true } },
       author: { select: { name: true } },
@@ -241,6 +297,7 @@ export async function getArticlesByCategory(categorySlug: string, limit = 5) {
 // Homepage articles grouped by category. Returns all-Article window since
 // homepage layout assumes each category has its own rail.
 export async function getHomepageData() {
+  const tFilter = await resolveTenantFilter();
   const [
     featured,
     latest,
@@ -260,18 +317,18 @@ export async function getHomepageData() {
     // the editor (24h window) - same union as /api/breaking-news.
     Promise.all([
       prisma.content.findMany({
-        where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+        where: { type: "BREAKING_NEWS", status: "PUBLISHED", ...tFilter },
         orderBy: { createdAt: "desc" },
       }),
       prisma.content.findMany({
-        where: { type: "ARTICLE", status: "PUBLISHED", breaking: true, publishedAt: { gte: homepageFreshCutoff() } },
+        where: { type: "ARTICLE", status: "PUBLISHED", breaking: true, publishedAt: { gte: homepageFreshCutoff() }, ...tFilter },
         orderBy: { publishedAt: "desc" },
       }),
     ]).then(async ([flashes, brk]) => {
       let brkRowsList = brk;
       if (flashes.length === 0 && brk.length === 0) {
         const recent = await prisma.content.findMany({
-          where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
+          where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tFilter },
           orderBy: { publishedAt: "desc" },
           take: 10,
         });
@@ -305,6 +362,7 @@ export async function getHomepageData() {
         createdAt: { gte: NEW_TEMPLATE_ARTICLE_CUTOFF },
         // Homepage bands hide >24h-old stories (owner 2026-08-10).
         publishedAt: { gte: homepageFreshCutoff() },
+        ...tFilter,
       },
       include: {
         category: { select: { name: true, nameEn: true, slug: true, color: true } },

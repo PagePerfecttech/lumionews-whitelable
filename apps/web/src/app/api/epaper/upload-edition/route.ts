@@ -148,12 +148,36 @@ export async function POST(req: NextRequest) {
 
     const editionDate = new Date(`${dateStr}T00:00:00.000Z`);
 
+    // Resolve tenant assignment and namespace edition
+    const tenantSlug = req.headers.get("x-tenant-slug");
+    const userTenantId = (session.user as any).tenantId;
+    let resolvedTenantId: string | null = null;
+    let namespacedEditionKey = editionKey;
+
+    if (tenantSlug || userTenantId) {
+      const tenant = await prisma.tenant.findFirst({
+        where: {
+          OR: [
+            ...(tenantSlug ? [{ slug: tenantSlug }] : []),
+            ...(userTenantId ? [{ id: userTenantId }] : []),
+          ],
+        },
+      }).catch(() => null);
+
+      if (tenant) {
+        resolvedTenantId = tenant.id;
+        if (!editionKey.startsWith(`${tenant.slug}_`)) {
+          namespacedEditionKey = `${tenant.slug}_${editionKey}`;
+        }
+      }
+    }
+
     // Upsert EpaperEdition
     const edition = await prisma.epaperEdition.upsert({
       where: {
         date_edition: {
           date: editionDate,
-          edition: editionKey,
+          edition: namespacedEditionKey,
         },
       },
       update: {
@@ -164,10 +188,11 @@ export async function POST(req: NextRequest) {
         status: "ready",
         workflowState: "PUBLISHED",
         active: true,
+        tenantId: resolvedTenantId,
       },
       create: {
         date: editionDate,
-        edition: editionKey,
+        edition: namespacedEditionKey,
         title: title || `${dateStr} Edition`,
         pdfUrl: pdfUrl || pages[0]?.imageUrl || "",
         thumbnailUrl: pages[0]?.imageUrl || "",
@@ -175,6 +200,7 @@ export async function POST(req: NextRequest) {
         status: "ready",
         workflowState: "PUBLISHED",
         active: true,
+        tenantId: resolvedTenantId,
       },
     });
 

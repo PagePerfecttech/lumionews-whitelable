@@ -42,6 +42,7 @@ import { cleanHeadline } from "@/lib/slug";
 export default async function HomePage() {
   const headerList = await headers();
   const host = (headerList.get("host") || "").toLowerCase();
+  const tenantSlug = headerList.get("x-tenant-slug");
   const isPlatformLanding =
     headerList.get("x-is-platform-landing") === "true" ||
     host === "newslinks.in" ||
@@ -55,10 +56,14 @@ export default async function HomePage() {
   }
 
   const [config, breakingRows, headerItems, mobileItems] = await Promise.all([
-    getSiteConfig(),
+    getSiteConfig(tenantSlug || undefined),
     prisma.content
       .findMany({
-        where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+        where: {
+          type: "BREAKING_NEWS",
+          status: "PUBLISHED",
+          ...(tenantSlug ? { OR: [{ tenant: { slug: tenantSlug } }, { tenantId: null }] } : {}),
+        },
         orderBy: { createdAt: "desc" },
         take: 6,
         select: { id: true, title: true },
