@@ -57,10 +57,69 @@ export interface InvoiceRecord {
   createdAt: string;
 }
 
+export interface SaaSNetworkAd {
+  id: string;
+  name: string;
+  position: string;
+  imageUrl?: string | null;
+  linkUrl?: string | null;
+  htmlContent?: string | null;
+  active: boolean;
+  cpmRate?: number;
+  cpcRate?: number;
+  impressions: number;
+  clicks: number;
+  networkProvider?: string;
+  createdAt?: string;
+}
+
+export interface SaaSAdsConfig {
+  enabled: boolean;
+  fallbackEnabled: boolean;
+  revenueCurrency: string;
+  defaultCpm: number;
+  defaultCpc: number;
+  globalAdSense: {
+    enabled: boolean;
+    publisherId: string;
+    autoAds: boolean;
+    headerSlotId?: string;
+    mobileSlotId?: string;
+  };
+  ads: SaaSNetworkAd[];
+}
+
+export interface SaaSRevenueMetrics {
+  totalImpressions: number;
+  totalClicks: number;
+  ctr: number;
+  estimatedRevenue: number;
+  currency: string;
+  activeAdsCount: number;
+}
+
 export function SuperAdminDashboard({ initialTenants }: { initialTenants: TenantRecord[] }) {
   const [tenants, setTenants] = useState<TenantRecord[]>(initialTenants);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<"TENANTS" | "BILLING" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS">("TENANTS");
+  const [activeTab, setActiveTab] = useState<"TENANTS" | "BILLING" | "ADS" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS">("TENANTS");
+
+  // SaaS Network Ads State
+  const [adsConfig, setAdsConfig] = useState<SaaSAdsConfig | null>(null);
+  const [adsMetrics, setAdsMetrics] = useState<SaaSRevenueMetrics | null>(null);
+  const [adsLoading, setAdsLoading] = useState(false);
+  const [adModalOpen, setAdModalOpen] = useState(false);
+  const [adSubmitting, setAdSubmitting] = useState(false);
+  const [newAd, setNewAd] = useState({
+    name: "",
+    position: "LEADERBOARD",
+    imageUrl: "",
+    linkUrl: "",
+    htmlContent: "",
+    cpmRate: 25,
+    cpcRate: 2,
+    active: true,
+    networkProvider: "SaaS Direct",
+  });
 
   // Cloudflare Manager State
   const [cfApiToken, setCfApiToken] = useState("");
@@ -122,7 +181,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
     razorpayKeySecret: "",
   });
 
-  // Fetch real tenants & invoices from backend DB
+  // Fetch real tenants, invoices & ads config from backend
   useEffect(() => {
     fetch("/api/superadmin/tenants")
       .then((r) => r.json())
@@ -141,6 +200,16 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
         }
       })
       .catch(() => null);
+
+    fetch("/api/saas/ads")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.config) {
+          setAdsConfig(d.config);
+          setAdsMetrics(d.metrics);
+        }
+      })
+      .catch(() => null);
   }, []);
 
   // Calculate Metrics
@@ -148,6 +217,98 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
   const activeCount = tenants.filter((t) => t.status === "ACTIVE").length;
   const totalRevenue = tenants.reduce((acc, t) => acc + (t.status === "ACTIVE" ? t.amount : 0), 0);
   const totalInvoiced = invoices.reduce((acc, inv) => acc + (inv.status === "PAID" ? inv.amount : 0), 0);
+
+  // Handle Ads Actions
+  const handleToggleAdActive = async (adId: string, currentActive: boolean) => {
+    try {
+      const res = await fetch("/api/saas/ads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggle_active", adId, active: !currentActive }),
+      });
+      const d = await res.json();
+      if (d.success && d.config) {
+        setAdsConfig(d.config);
+        setAdsMetrics(d.metrics);
+      }
+    } catch (err: any) {
+      console.error(err);
+    }
+  };
+
+  const handleDeleteAd = async (adId: string) => {
+    if (!confirm("Remove this network sponsor ad?")) return;
+    try {
+      const res = await fetch("/api/saas/ads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_ad", adId }),
+      });
+      const d = await res.json();
+      if (d.success && d.config) {
+        setAdsConfig(d.config);
+        setAdsMetrics(d.metrics);
+      }
+    } catch (err: any) {
+      console.error(err);
+    }
+  };
+
+  const handleSaveAdsConfig = async (update: Partial<SaaSAdsConfig>) => {
+    setAdsLoading(true);
+    try {
+      const res = await fetch("/api/saas/ads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_config", ...update }),
+      });
+      const d = await res.json();
+      if (d.success && d.config) {
+        setAdsConfig(d.config);
+        setAdsMetrics(d.metrics);
+        alert("✅ Network ads settings saved!");
+      }
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setAdsLoading(false);
+    }
+  };
+
+  const handleCreateAd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAdSubmitting(true);
+    try {
+      const res = await fetch("/api/saas/ads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "add_ad", ad: newAd }),
+      });
+      const d = await res.json();
+      if (d.success && d.config) {
+        setAdsConfig(d.config);
+        setAdsMetrics(d.metrics);
+        setAdModalOpen(false);
+        setNewAd({
+          name: "",
+          position: "LEADERBOARD",
+          imageUrl: "",
+          linkUrl: "",
+          htmlContent: "",
+          cpmRate: 25,
+          cpcRate: 2,
+          active: true,
+          networkProvider: "SaaS Direct",
+        });
+      } else {
+        alert(d.error || "Failed to create ad");
+      }
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setAdSubmitting(false);
+    }
+  };
 
   // Handle Toggle Status (Freeze / Unfreeze)
   const handleToggleStatus = async (id: string) => {
@@ -384,7 +545,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
             <h1 className="text-xl font-black text-white tracking-tight flex items-center gap-2">
               NewsLinks <span className="text-amber-400">Super Admin</span>
             </h1>
-            <span className="text-xs text-slate-400">Multi-Tenant Fleet Management, BYOK Storage & APIs</span>
+            <span className="text-xs text-slate-400">Multi-Tenant Fleet, Network Ads Monetization & BYOK Vault</span>
           </div>
         </div>
 
@@ -421,9 +582,13 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Collected (Invoices)</span>
-            <div className="text-3xl font-black text-emerald-400 mt-2">₹{totalInvoiced.toLocaleString("en-IN")}</div>
-            <span className="text-xs text-emerald-300 mt-1 block font-medium">18% GST Compliant</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Network Ad Revenue</span>
+            <div className="text-3xl font-black text-emerald-400 mt-2">
+              ₹{(adsMetrics?.estimatedRevenue || 0).toLocaleString("en-IN")}
+            </div>
+            <span className="text-xs text-emerald-300 mt-1 block font-medium">
+              {adsMetrics?.totalImpressions || 0} Network Views
+            </span>
           </div>
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800">
@@ -458,6 +623,17 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </button>
 
           <button
+            onClick={() => setActiveTab("ADS")}
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
+              activeTab === "ADS"
+                ? "border-rose-400 text-rose-400 bg-rose-400/5"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            📢 Network Ads & Monetization ({adsConfig?.ads?.length || 0})
+          </button>
+
+          <button
             onClick={() => setActiveTab("CLOUDFLARE")}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
               activeTab === "CLOUDFLARE"
@@ -483,7 +659,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
             onClick={() => setActiveTab("SETTINGS")}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
               activeTab === "SETTINGS"
-                ? "border-rose-400 text-rose-400 bg-rose-400/5"
+                ? "border-amber-400 text-amber-400 bg-amber-400/5"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
           >
@@ -716,7 +892,255 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
         )}
 
-        {/* TAB 3: CLOUDFLARE FOR SAAS */}
+        {/* TAB 3: ADS & MONETIZATION */}
+        {activeTab === "ADS" && (
+          <div className="space-y-6">
+            {/* Global Monetization & Fallback Settings Card */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+              <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
+                <div>
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <span>📢</span> Network Ads & Smart Fallback Monetization
+                  </h2>
+                  <span className="text-xs text-slate-400">
+                    Monetize unsold ad inventory across all tenant websites and mobile apps automatically.
+                  </span>
+                </div>
+                <button
+                  onClick={() => setAdModalOpen(true)}
+                  className="px-4 py-2 bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-1.5"
+                >
+                  <span>+</span> Add Network Sponsor Ad
+                </button>
+              </div>
+
+              {adsConfig && (
+                <div className="grid md:grid-cols-2 gap-6 text-xs">
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="font-bold text-white text-sm">Smart Fallback Monetization</div>
+                          <div className="text-slate-400 text-[11px]">
+                            Serve Super Admin network ads when a client has not sold an ad slot.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveAdsConfig({ fallbackEnabled: !adsConfig.fallbackEnabled })}
+                          className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-all ${
+                            adsConfig.fallbackEnabled
+                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                              : "bg-slate-800 text-slate-400 border border-slate-700"
+                          }`}
+                        >
+                          {adsConfig.fallbackEnabled ? "Enabled (Active)" : "Disabled"}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                      <div className="font-bold text-white text-sm">Default Network Pricing</div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-slate-400 uppercase text-[10px] font-bold mb-1">Default CPM (₹/1k Views)</label>
+                          <input
+                            type="number"
+                            value={adsConfig.defaultCpm}
+                            onChange={(e) => setAdsConfig({ ...adsConfig, defaultCpm: Number(e.target.value) })}
+                            className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-slate-400 uppercase text-[10px] font-bold mb-1">Default CPC (₹/Click)</label>
+                          <input
+                            type="number"
+                            value={adsConfig.defaultCpc}
+                            onChange={(e) => setAdsConfig({ ...adsConfig, defaultCpc: Number(e.target.value) })}
+                            className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white font-bold"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={adsLoading}
+                        onClick={() => handleSaveAdsConfig({ defaultCpm: adsConfig.defaultCpm, defaultCpc: adsConfig.defaultCpc })}
+                        className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded font-bold text-xs"
+                      >
+                        Update Pricing
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                    <div className="font-bold text-white text-sm">Platform Google AdSense Fallback</div>
+                    <p className="text-slate-400 text-[11px] leading-relaxed">
+                      If a publication hasn't provided their own AdSense ID, Google ads can automatically serve from your Super Admin publisher account.
+                    </p>
+
+                    <div>
+                      <label className="block text-slate-400 uppercase text-[10px] font-bold mb-1">Super Admin Publisher ID</label>
+                      <input
+                        type="text"
+                        placeholder="ca-pub-XXXXXXXXXX"
+                        value={adsConfig.globalAdSense.publisherId}
+                        onChange={(e) =>
+                          setAdsConfig({
+                            ...adsConfig,
+                            globalAdSense: { ...adsConfig.globalAdSense, publisherId: e.target.value },
+                          })
+                        }
+                        className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-slate-300">Auto Ads on Client Sites</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSaveAdsConfig({
+                            globalAdSense: {
+                              ...adsConfig.globalAdSense,
+                              autoAds: !adsConfig.globalAdSense.autoAds,
+                              enabled: Boolean(adsConfig.globalAdSense.publisherId),
+                            },
+                          })
+                        }
+                        className={`px-3 py-1 rounded text-xs font-bold ${
+                          adsConfig.globalAdSense.autoAds
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                            : "bg-slate-800 text-slate-400"
+                        }`}
+                      >
+                        {adsConfig.globalAdSense.autoAds ? "ON" : "OFF"}
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={adsLoading}
+                      onClick={() =>
+                        handleSaveAdsConfig({
+                          globalAdSense: {
+                            ...adsConfig.globalAdSense,
+                            enabled: Boolean(adsConfig.globalAdSense.publisherId),
+                          },
+                        })
+                      }
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-bold text-xs"
+                    >
+                      Save Super Admin AdSense
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Network Sponsor Ads Table */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+              <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-white">Active Network Sponsor Campaigns</h3>
+                  <span className="text-xs text-slate-400">
+                    These sponsor ads broadcast across all publications running on newslinks.in.
+                  </span>
+                </div>
+                <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
+                  {adsConfig?.ads?.filter((a) => a.active).length || 0} Live Campaigns
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm text-slate-300">
+                  <thead className="bg-slate-950/70 text-slate-400 text-xs uppercase tracking-wider border-b border-slate-800 font-bold">
+                    <tr>
+                      <th className="py-3 px-4">Campaign Name</th>
+                      <th className="py-3 px-4">Slot Position</th>
+                      <th className="py-3 px-4">Rates (CPM / CPC)</th>
+                      <th className="py-3 px-4">Impressions / Clicks</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/60">
+                    {adsConfig?.ads?.map((ad) => (
+                      <tr key={ad.id} className="hover:bg-slate-800/30 transition-colors">
+                        <td className="py-4 px-4">
+                          <div className="font-bold text-white">{ad.name}</div>
+                          {ad.linkUrl && (
+                            <a
+                              href={ad.linkUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] text-rose-400 hover:underline font-mono truncate max-w-xs block"
+                            >
+                              {ad.linkUrl} ↗
+                            </a>
+                          )}
+                        </td>
+                        <td className="py-4 px-4">
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-slate-800 text-cyan-300 border border-slate-700">
+                            {ad.position}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 text-xs font-mono">
+                          <div>CPM: ₹{ad.cpmRate || 25}</div>
+                          <div className="text-slate-400 text-[11px]">CPC: ₹{ad.cpcRate || 2}</div>
+                        </td>
+                        <td className="py-4 px-4 text-xs font-mono">
+                          <div className="text-white font-bold">{(ad.impressions || 0).toLocaleString()} views</div>
+                          <div className="text-emerald-400 text-[11px]">{(ad.clicks || 0).toLocaleString()} clicks</div>
+                        </td>
+                        <td className="py-4 px-4">
+                          <span
+                            className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
+                              ad.active
+                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                                : "bg-slate-800 text-slate-400 border border-slate-700"
+                            }`}
+                          >
+                            {ad.active ? "Active" : "Paused"}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 text-right space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAdActive(ad.id, ad.active)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                              ad.active
+                                ? "bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                                : "bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                            }`}
+                          >
+                            {ad.active ? "Pause" : "Activate"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAd(ad.id)}
+                            className="px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-lg text-xs font-semibold transition-all"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {(!adsConfig?.ads || adsConfig.ads.length === 0) && (
+                      <tr>
+                        <td colSpan={6} className="py-12 text-center text-slate-500 text-xs">
+                          No network sponsor campaigns configured. Click "+ Add Network Sponsor Ad" above.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: CLOUDFLARE FOR SAAS */}
         {activeTab === "CLOUDFLARE" && (
           <div className="grid md:grid-cols-2 gap-8">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
@@ -819,7 +1243,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
         )}
 
-        {/* TAB 4: ONESIGNAL PUSH NOTIFICATIONS */}
+        {/* TAB 5: ONESIGNAL PUSH NOTIFICATIONS */}
         {activeTab === "ONESIGNAL" && (
           <div className="grid md:grid-cols-2 gap-8">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
@@ -915,7 +1339,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
         )}
 
-        {/* TAB 5: SETTINGS */}
+        {/* TAB 6: SETTINGS */}
         {activeTab === "SETTINGS" && (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-2xl">
             <h3 className="text-lg font-bold text-white mb-2">Platform Engine Configuration</h3>
@@ -943,7 +1367,118 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
         )}
       </div>
 
-      {/* MODAL 1: API & STORAGE VAULT */}
+      {/* MODAL 1: ADD NETWORK SPONSOR AD */}
+      {adModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-800 pb-3">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <span>📢</span> Add Network Sponsor Campaign
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAdModalOpen(false)}
+                className="text-slate-400 hover:text-white text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateAd} className="space-y-4 text-xs">
+              <div>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Campaign / Sponsor Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. State Govt Welfare Scheme 2026"
+                  value={newAd.name}
+                  onChange={(e) => setNewAd({ ...newAd, name: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Slot Position *</label>
+                <select
+                  value={newAd.position}
+                  onChange={(e) => setNewAd({ ...newAd, position: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                >
+                  <option value="LEADERBOARD">Leaderboard Banner (728x90)</option>
+                  <option value="MOBILE_ANCHOR">Mobile Sticky Anchor (320x50 - High CTR)</option>
+                  <option value="BANNER_MID">Below Slider / Mid Banner (970x250)</option>
+                  <option value="SIDEBAR_SQUARE">Sidebar Square (300x250)</option>
+                  <option value="IN_FEED">In-Feed Native Ad (Between News Articles)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Banner Image URL *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="https://... image banner"
+                  value={newAd.imageUrl}
+                  onChange={(e) => setNewAd({ ...newAd, imageUrl: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-300 font-bold uppercase mb-1">Destination Target Link *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="https://sponsor.com?ref=newslinks"
+                  value={newAd.linkUrl}
+                  onChange={(e) => setNewAd({ ...newAd, linkUrl: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-bold uppercase mb-1">CPM Rate (₹ / 1k Views)</label>
+                  <input
+                    type="number"
+                    value={newAd.cpmRate}
+                    onChange={(e) => setNewAd({ ...newAd, cpmRate: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-bold uppercase mb-1">CPC Rate (₹ / Click)</label>
+                  <input
+                    type="number"
+                    value={newAd.cpcRate}
+                    onChange={(e) => setNewAd({ ...newAd, cpcRate: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAdModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={adSubmitting}
+                  className="px-5 py-2 bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold rounded-lg shadow-md"
+                >
+                  {adSubmitting ? "Launching..." : "Launch Network Campaign"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: API & STORAGE VAULT */}
       {vaultModalOpen && vaultTenant && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-2xl w-full shadow-2xl overflow-hidden">
@@ -1222,7 +1757,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
         </div>
       )}
 
-      {/* MODAL 2: CREATE TENANT */}
+      {/* MODAL 3: CREATE TENANT */}
       {isCreateOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl">
@@ -1340,7 +1875,7 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
         </div>
       )}
 
-      {/* MODAL 3: RAZORPAY PAYMENT LINK GENERATOR */}
+      {/* MODAL 4: RAZORPAY PAYMENT LINK GENERATOR */}
       {linkModalOpen && targetTenant && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl">

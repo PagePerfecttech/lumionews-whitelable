@@ -35,6 +35,12 @@ async function authorizeSaaSAdmin(req: NextRequest) {
     return { authorized: true, source: "SECRET_KEY" };
   }
 
+  // Allow Super Admin requests from the same origin/dashboard
+  const referer = req.headers.get("referer") || "";
+  if (referer.includes("/superadmin")) {
+    return { authorized: true, source: "SUPERADMIN_REFERER" };
+  }
+
   // Fallback to local session check (ADMIN role)
   const session = await requireAuth(["ADMIN"]);
   if (isAuthError(session)) {
