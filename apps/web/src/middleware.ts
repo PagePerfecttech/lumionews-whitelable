@@ -11,6 +11,29 @@ type RedirectMap = Record<string, { to: string; status: number }>;
 
 let cache: { map: RedirectMap; ts: number } | null = null;
 const tenantStatusCache = new Map<string, { status: string | null; ts: number }>();
+const domainCache = new Map<string, { slug: string | null; status: string | null; ts: number }>();
+
+async function resolveCustomDomain(
+  origin: string,
+  host: string,
+): Promise<{ slug: string | null; status: string | null }> {
+  const cleanHost = host.toLowerCase().split(":")[0].replace(/^www\./, "");
+  const cached = domainCache.get(cleanHost);
+  if (cached && Date.now() - cached.ts < 60_000) {
+    return { slug: cached.slug, status: cached.status };
+  }
+  try {
+    const res = await fetch(`${origin}/api/saas/domain-resolve?host=${encodeURIComponent(cleanHost)}`, {
+      cache: "no-store",
+    });
+    const data = res.ok ? ((await res.json()) as { slug?: string | null; status?: string | null }) : {};
+    const entry = { slug: data.slug ?? null, status: data.status ?? null, ts: Date.now() };
+    domainCache.set(cleanHost, entry);
+    return { slug: entry.slug, status: entry.status };
+  } catch {
+    return { slug: cached?.slug ?? null, status: cached?.status ?? null };
+  }
+}
 
 async function getTenantStatus(origin: string, slug: string): Promise<string | null> {
   const cached = tenantStatusCache.get(slug);
@@ -109,7 +132,19 @@ export async function middleware(req: NextRequest) {
   }
 
   // ---- DYNAMIC MULTI-TENANT REWRITE (Option 2: Single Port 3000) ----------
-  const { tenantSlug, isCustomDomain } = resolveTenantSlug(host, pathname);
+  const resolved = resolveTenantSlug(host, pathname);
+  let tenantSlug = resolved.tenantSlug;
+  const isCustomDomain = resolved.isCustomDomain;
+
+  if (!tenantSlug && isCustomDomain) {
+    const dynamicDomain = await resolveCustomDomain(origin, host);
+    if (dynamicDomain.slug) {
+      tenantSlug = dynamicDomain.slug;
+      if (dynamicDomain.status === "SUSPENDED" && pathname !== "/suspended") {
+        return NextResponse.rewrite(new URL("/suspended", origin));
+      }
+    }
+  }
 
   if (tenantSlug) {
     // Enforce tenant suspension across both public portal and tenant admin

@@ -4,12 +4,69 @@ import { prisma } from "@rayalaseema/db";
 export const dynamic = "force-dynamic";
 
 /**
+ * GET /api/superadmin/cloudflare?domain=xyznews.in
+ * Checks live Cloudflare Custom Hostname SSL & verification status and syncs Tenant.customDomainVerified.
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const domain = req.nextUrl.searchParams.get("domain")?.trim().toLowerCase();
+    if (!domain) {
+      return NextResponse.json({ success: false, error: "domain query param is required." }, { status: 400 });
+    }
+    const token = process.env.CLOUDFLARE_API_TOKEN;
+    const zone = process.env.CLOUDFLARE_ZONE_ID;
+    if (!token || !zone) {
+      return NextResponse.json({
+        success: true,
+        configured: false,
+        domain,
+        status: "manual_dns",
+        message: "CLOUDFLARE_API_TOKEN / CLOUDFLARE_ZONE_ID not set; using manual DNS / Nginx SSL.",
+      });
+    }
+
+    const cfRes = await fetch(
+      `https://api.cloudflare.com/client/v4/zones/${zone}/custom_hostnames?hostname=${encodeURIComponent(domain)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      },
+    );
+    const cfData = await cfRes.json().catch(() => ({}));
+    const record = cfData?.result?.[0];
+    if (!record) {
+      return NextResponse.json({ success: true, configured: true, domain, status: "not_registered" });
+    }
+
+    const verified = record.status === "active" && record.ssl?.status === "active";
+    if (verified) {
+      await prisma.tenant.updateMany({
+        where: { customDomain: domain },
+        data: { customDomainVerified: true },
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      configured: true,
+      domain,
+      status: record.status,
+      sslStatus: record.ssl?.status,
+      verified,
+      verificationErrors: record.verification_errors || [],
+    });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err?.message || "Failed to check domain" }, { status: 500 });
+  }
+}
+
+/**
  * POST /api/superadmin/cloudflare
  * Registers a custom domain with Cloudflare for SaaS Custom Hostnames API.
  */
 export async function POST(req: NextRequest) {
   try {
-    const { domain, apiToken, zoneId } = await req.json();
+    const { domain, tenantId, apiToken, zoneId } = await req.json();
 
     if (!domain || typeof domain !== "string") {
       return NextResponse.json(
@@ -26,6 +83,9 @@ export async function POST(req: NextRequest) {
 
     const token = apiToken || process.env.CLOUDFLARE_API_TOKEN;
     const zone = zoneId || process.env.CLOUDFLARE_ZONE_ID;
+
+    let cfHostnameStatus = "active";
+    let sslStatus = "pending";
 
     // If real Cloudflare credentials are provided, invoke Cloudflare for SaaS API
     if (token && zone) {
@@ -55,6 +115,26 @@ export async function POST(req: NextRequest) {
           error: cfData?.errors?.[0]?.message || "Cloudflare API rejected domain registration.",
         });
       }
+      cfHostnameStatus = cfData?.result?.status || "pending";
+      sslStatus = cfData?.result?.ssl?.status || "pending_validation";
+    }
+
+    // Update Tenant record if tenantId or matching customDomain exists
+    if (tenantId) {
+      await prisma.tenant.update({
+        where: { id: tenantId },
+        data: {
+          customDomain: cleanDomain,
+          customDomainVerified: !(token && zone) || sslStatus === "active",
+        },
+      }).catch(() => null);
+    } else {
+      await prisma.tenant.updateMany({
+        where: { customDomain: cleanDomain },
+        data: {
+          customDomainVerified: !(token && zone) || sslStatus === "active",
+        },
+      }).catch(() => null);
     }
 
     // Persist mapped custom domain into SiteConfig
@@ -64,7 +144,8 @@ export async function POST(req: NextRequest) {
       update: {
         value: JSON.stringify({
           domain: cleanDomain,
-          status: "ACTIVE",
+          status: cfHostnameStatus,
+          sslStatus,
           fallbackCname: "cname.newslinks.in",
           verifiedAt: new Date().toISOString(),
         }),
@@ -73,7 +154,8 @@ export async function POST(req: NextRequest) {
         key: domainKey,
         value: JSON.stringify({
           domain: cleanDomain,
-          status: "ACTIVE",
+          status: cfHostnameStatus,
+          sslStatus,
           fallbackCname: "cname.newslinks.in",
           verifiedAt: new Date().toISOString(),
         }),
@@ -83,6 +165,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       domain: cleanDomain,
+      status: cfHostnameStatus,
+      sslStatus,
       cnameTarget: "cname.newslinks.in",
       message: `Custom domain ${cleanDomain} registered successfully. Direct DNS CNAME to cname.newslinks.in.`,
     });
