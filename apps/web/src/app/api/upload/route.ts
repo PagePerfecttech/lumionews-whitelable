@@ -73,11 +73,11 @@ export async function POST(req: NextRequest) {
 
       if (tenant?.r2AccountId && tenant?.r2AccessKeyId && tenant?.r2SecretAccessKey) {
         tenantOverrides = {
-          r2AccountId: tenant.r2AccountId,
-          r2AccessKeyId: tenant.r2AccessKeyId,
-          r2SecretAccessKey: tenant.r2SecretAccessKey,
-          r2BucketName: tenant.r2BucketName || undefined,
-          r2PublicUrl: tenant.r2PublicUrl || undefined,
+          accountId: tenant.r2AccountId,
+          accessKeyId: tenant.r2AccessKeyId,
+          secretAccessKey: tenant.r2SecretAccessKey,
+          bucketName: tenant.r2BucketName || undefined,
+          publicUrl: tenant.r2PublicUrl || undefined,
         };
       }
     }

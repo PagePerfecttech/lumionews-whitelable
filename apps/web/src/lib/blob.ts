@@ -106,7 +106,7 @@ export async function uploadBuffer(
   contentType: string,
   tenantOverrides?: TenantStorageOverrides
 ): Promise<string> {
-  const isR2Ready = isR2Configured() || Boolean(tenantOverrides?.r2AccountId && tenantOverrides?.r2AccessKeyId);
+  const isR2Ready = isR2Configured() || Boolean(tenantOverrides?.accountId && tenantOverrides?.accessKeyId);
   if (isR2Ready) {
     try {
       return await uploadBufferToR2(buffer, ext, contentType, "", tenantOverrides);
