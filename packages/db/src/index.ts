@@ -1,4 +1,60 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { PrismaClient } from "@prisma/client";
+
+const tenantStorage = new AsyncLocalStorage<string | null>();
+
+/**
+ * Execute a callback with an active tenantId bound to AsyncLocalStorage.
+ * Every Prisma query on TENANT_SCOPED_MODELS inside `fn` automatically
+ * injects `tenantId` into reads, counts, updates, deletes, and creates.
+ */
+export function runWithTenant<T>(tenantId: string | null, fn: () => T): T {
+  return tenantStorage.run(tenantId, fn);
+}
+
+/** Returns the active AsyncLocalStorage tenantId, or null if unscoped. */
+export function getCurrentTenantId(): string | null {
+  return tenantStorage.getStore() ?? null;
+}
+
+const TENANT_SCOPED_MODELS = new Set([
+  "Content",
+  "Category",
+  "Ad",
+  "EpaperEdition",
+  "User",
+  "SiteConfig",
+  "Media",
+  "Comment",
+  "Poll",
+  "Menu",
+  "Template",
+  "VisualPage",
+  "Redirect",
+  "AuditLog",
+  "Invoice",
+]);
+
+function injectTenantScope(model: string | undefined, operation: string, args: any): any {
+  const tenantId = getCurrentTenantId();
+  if (!tenantId || !model || !TENANT_SCOPED_MODELS.has(model)) return args;
+
+  const next = args ? { ...args } : {};
+  if (["findMany", "findFirst", "count", "aggregate", "groupBy", "updateMany", "deleteMany"].includes(operation)) {
+    const where = next.where ?? {};
+    if (where.tenantId === undefined) {
+      next.where = { ...where, tenantId };
+    }
+  } else if (operation === "create") {
+    const data = next.data ?? {};
+    if (data.tenantId === undefined) {
+      next.data = { ...data, tenantId };
+    }
+  } else if (operation === "createMany" && Array.isArray(next.data)) {
+    next.data = next.data.map((row: any) => (row?.tenantId === undefined ? { ...row, tenantId } : row));
+  }
+  return next;
+}
 
 // Ensure DATABASE_URL is set so PrismaClient does not crash on instantiation during build prerendering
 if (!process.env.DATABASE_URL) {
@@ -85,8 +141,11 @@ function buildClient() {
             if (operation === "aggregate") return { _count: 0 };
           }
 
+          // Automatically enforce tenantId scope when executing inside runWithTenant(tenantId, ...)
+          const scopedArgs = injectTenantScope(model, operation, args);
+
           // In all runtime, development, and production operations, execute query directly and allow real errors to surface
-          return await query(args);
+          return await query(scopedArgs);
         },
       },
       content: {

@@ -243,6 +243,8 @@ model AuditLog {
 
   createdAt DateTime @default(now())
 
+  tenantId   String?
+  @@index([tenantId])
   @@index([actorId, createdAt])
   @@index([resource, resourceId])
   @@index([action])
@@ -436,8 +438,10 @@ model Media {
   height       Int?
   uploadedById String
   uploadedBy   User      @relation(fields: [uploadedById], references: [id])
+  tenantId     String?
   createdAt    DateTime  @default(now())
 
+  @@index([tenantId])
   @@map("media")
 }
 
@@ -1085,8 +1089,10 @@ model Comment {
   email     String?
   content   String   @db.Text
   approved  Boolean  @default(false)
+  tenantId  String?
   createdAt DateTime @default(now())
 
+  @@index([tenantId])
   @@index([contentId, approved])
   @@index([approved, createdAt])
   @@map("comments")
@@ -1122,9 +1128,11 @@ model Poll {
   allowMultiple Boolean      @default(false)
   options       PollOption[]
   voteLog       PollVote[]
+  tenantId      String?
   createdAt     DateTime     @default(now())
   expiresAt     DateTime?
 
+  @@index([tenantId])
   @@map("polls")
 }
 
@@ -1608,7 +1616,9 @@ model Template {
   updatedAt   DateTime             @updatedAt
   assignments TemplateAssignment[]
   versions    TemplateVersion[]
+  tenantId    String?
 
+  @@index([tenantId])
   @@index([slug])
   @@map("templates")
 }
@@ -1670,9 +1680,11 @@ model VisualPage {
   css         String?   @db.Text
   isPublished Boolean   @default(false)
   publishedAt DateTime?
+  tenantId    String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  @@index([tenantId])
   @@map("visual_pages")
 }
 
@@ -1728,10 +1740,12 @@ model Menu {
   draftItems  Json? // in-progress edits; promoted on publish
   isPublished Boolean       @default(false)
   publishedAt DateTime?
+  tenantId    String?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   versions    MenuVersion[]
 
+  @@index([tenantId])
   @@map("menus")
 }
 
@@ -1763,9 +1777,11 @@ model Redirect {
   statusCode Int      @default(308)
   // Optional note + provenance so auto-created (menu) vs hand-added are clear.
   note       String?
+  tenantId   String?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  @@index([tenantId])
   @@index([createdAt])
   @@map("redirects")
 }

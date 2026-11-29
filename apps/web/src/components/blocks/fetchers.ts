@@ -135,18 +135,13 @@ export async function fetchAdInFeedBanner(config: z.infer<typeof adInFeedBannerC
 }
 
 // --- Tenant Filter Helper ---
-async function resolveBlockTenantFilter(): Promise<{ OR?: any[] }> {
+async function resolveBlockTenantFilter(): Promise<{ tenant?: { slug: string } }> {
   try {
     const { headers } = await import("next/headers");
     const h = await headers();
     const slug = h.get("x-tenant-slug");
     if (slug) {
-      return {
-        OR: [
-          { tenant: { slug } },
-          { tenantId: null },
-        ],
-      };
+      return { tenant: { slug } };
     }
   } catch {}
   return {};
@@ -277,7 +272,7 @@ export async function fetchAboveFold(
   );
 
   const breakingRows = await prisma.content.findMany({
-    where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+    where: { type: "BREAKING_NEWS", status: "PUBLISHED", ...tFilter },
     orderBy: { publishedAt: "desc" },
     take: 6,
     select: { id: true, title: true },
