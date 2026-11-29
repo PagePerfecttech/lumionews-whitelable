@@ -20,6 +20,8 @@
     "db:seed:competitors": "bun packages/db/prisma/seed-competitors.ts",
     "admin:provision": "bun packages/db/scripts/provision-admin.ts",
     "setup:local": "bun install && bun run db:push && cd packages/db && bunx tsx scripts/setup-local.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:report": "playwright show-report",
     "clean": "turbo clean"
   },
   "devDependencies": {

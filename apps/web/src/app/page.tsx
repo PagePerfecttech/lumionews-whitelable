@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { FEED_ALTERNATE_TYPES } from "@/lib/feed-alternates";
 import { getTenantConfig } from "@rayalaseema/config";
 
@@ -19,14 +20,24 @@ const tenant = getTenantConfig();
 // tracking-parameter variants (?utm_*, ?fbclid) Google may crawl.
 // types: re-declared because this alternates object REPLACES the root
 // layout's (shallow merge) - see lib/feed-alternates.ts.
-export const metadata: Metadata = {
-  alternates: {
-    canonical: tenant.siteUrl,
-    types: FEED_ALTERNATE_TYPES,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const headerList = await headers();
+  if (headerList.get("x-is-platform-landing") === "true") {
+    return {
+      title: "NewsLinks.in | Multi-Tenant Digital Newsroom & e-Paper SaaS (LumioNews)",
+      description:
+        "Launch your own branded white-label news portal, editorial CMS, digital e-Paper studio, and BYOK cloud infrastructure in 60 seconds.",
+      alternates: { canonical: "https://newslinks.in/" },
+    };
+  }
+  return {
+    alternates: {
+      canonical: tenant.siteUrl,
+      types: FEED_ALTERNATE_TYPES,
+    },
+  };
+}
 
-import { headers } from "next/headers";
 import { NewsLinksLandingPage } from "@/components/saas/landing-page";
 import { Header } from "@/components/header";
 import { SiteFooter } from "@/components/site-footer";

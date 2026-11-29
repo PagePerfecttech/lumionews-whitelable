@@ -89,3 +89,9 @@ mobile_app/build/
 mobile_app/.dart_tool/
 cloned_app_assets/sakshi_apk/
 
+# Playwright E2E artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+

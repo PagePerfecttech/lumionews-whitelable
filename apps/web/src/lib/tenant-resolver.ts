@@ -86,12 +86,20 @@ const DOMAIN_MAP: Record<string, string> = {
  * Reserved platform routes that should never be interpreted as tenant path slugs.
  */
 const RESERVED_PATHS = new Set([
-  "api", "admin", "superadmin", "setup", "install", "unlicensed",
+  "api", "admin", "superadmin", "setup", "install", "unlicensed", "suspended",
   "_next", "favicon.ico", "robots.txt", "sitemap.xml", "news-sitemap.xml",
-  "terms", "privacy", "contact", "about", "refund-policy", "shipping-policy",
-  "branding", "fonts", "uploads", "invoice", "epaper", "article", "video",
-  "reel", "gallery", "cartoon", "story", "tag", "category", "search", "cricket",
-  "cinema", "gold-rate", "mandi-prices", "weather", "results", "author", "verify"
+  "sitemap-index.xml", "sitemap-sections.xml", "story-sitemap.xml", "video-sitemap.xml",
+  "llms.txt", "manifest.json", "opengraph-image.png",
+  "pricing", "terms", "privacy", "contact", "about", "refund-policy", "shipping-policy",
+  "editorial-standards", "ethics-policy", "corrections-policy", "feedback-policy",
+  "diversity-policy", "ownership", "grievance", "masthead", "mission",
+  "login", "logout", "change-password", "profile", "reporter", "onboarding",
+  "branding", "fonts", "uploads", "invoice", "epaper", "article", "video", "videos",
+  "reel", "gallery", "cartoon", "story", "web-stories", "telugu-news", "news",
+  "breaking-news", "latest-news-list", "tag", "category", "search", "district",
+  "constituency", "archive", "page", "page-builder", "content", "rss",
+  "cricket", "cinema", "gold-rate", "mandi-prices", "weather", "devotional",
+  "horoscope", "results", "author", "verify"
 ]);
 
 /**
