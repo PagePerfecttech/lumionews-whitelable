@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { requireSuperAdmin } from "@/lib/superadmin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
  * Lists all generated GST Tax Invoices across all client publications.
  */
 export async function GET(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     const invoices = await prisma.invoice.findMany({
       orderBy: { createdAt: "desc" },

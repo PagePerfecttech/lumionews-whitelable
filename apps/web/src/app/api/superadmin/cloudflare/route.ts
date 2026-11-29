@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { requireSuperAdmin } from "@/lib/superadmin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
  * Checks live Cloudflare Custom Hostname SSL & verification status and syncs Tenant.customDomainVerified.
  */
 export async function GET(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     const domain = req.nextUrl.searchParams.get("domain")?.trim().toLowerCase();
     if (!domain) {
@@ -65,6 +69,9 @@ export async function GET(req: NextRequest) {
  * Registers a custom domain with Cloudflare for SaaS Custom Hostnames API.
  */
 export async function POST(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     const { domain, tenantId, apiToken, zoneId } = await req.json();
 

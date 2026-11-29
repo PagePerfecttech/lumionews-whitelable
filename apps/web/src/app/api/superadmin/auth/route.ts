@@ -39,13 +39,12 @@ export async function POST(req: NextRequest) {
 
     let authenticated = false;
 
-    // 1. Check platform env master email + password
-    if (expectedPass && email === expectedEmail && constantTimeEqual(password, expectedPass)) {
-      authenticated = true;
-    }
+    // 1. Check platform-level DB ADMIN (tenantId === null) first so password/email changes take effect
+    const platformAdminCount = await prisma.user
+      .count({ where: { role: "ADMIN", tenantId: null, active: true } })
+      .catch(() => 0);
 
-    // 2. Fallback: allow platform-level DB ADMIN (tenantId === null)
-    if (!authenticated) {
+    if (platformAdminCount > 0) {
       const platformAdmin = await prisma.user
         .findFirst({
           where: { email, role: "ADMIN", tenantId: null, active: true },
@@ -55,6 +54,9 @@ export async function POST(req: NextRequest) {
       if (platformAdmin?.passwordHash && (await compare(password, platformAdmin.passwordHash))) {
         authenticated = true;
       }
+    } else if (expectedPass && email === expectedEmail && constantTimeEqual(password, expectedPass)) {
+      // 2. Bootstrap fallback before a DB platform admin is created
+      authenticated = true;
     }
 
     if (!authenticated) {

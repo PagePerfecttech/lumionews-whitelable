@@ -61,42 +61,93 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      // Idempotency check: prevent duplicate invoice & +30d extension on webhook retries
+      if (paymentId) {
+        const existingInv = await prisma.invoice.findFirst({
+          where: { razorpayPaymentId: paymentId },
+          select: { invoiceNumber: true },
+        });
+        if (existingInv) {
+          return NextResponse.json({
+            success: true,
+            duplicate: true,
+            invoiceNumber: existingInv.invoiceNumber,
+            message: "Webhook already processed.",
+          });
+        }
+      }
+
       const targetTenantId = existingTenant.id;
       const baseDate = existingTenant.validUntil && existingTenant.validUntil > new Date()
         ? existingTenant.validUntil.getTime()
         : Date.now();
 
-      await prisma.tenant.update({
-        where: { id: targetTenantId },
-        data: {
-          status: "ACTIVE",
-          validUntil: new Date(baseDate + 30 * 24 * 60 * 60 * 1000),
-        },
-      });
-
       const invoiceNumber = `NL-2026-${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 90)}`;
 
-      // Create Invoice record in DB
-      await prisma.invoice.create({
-        data: {
-          invoiceNumber,
-          tenantId: targetTenantId,
-          amount: amountRupees,
-          gstAmount,
-          currency: "INR",
-          status: "PAID",
-          planName: amountRupees >= 2500 ? "Mobile Bundle Plan" : amountRupees >= 1000 ? "Pro Publisher Plan" : "Basic Portal Plan",
-          billingPeriod: "Monthly (30 Days)",
-          paymentMethod: "RAZORPAY_UPI",
-          razorpayPaymentId: paymentId,
-        },
-      }).catch((e) => console.warn("[Razorpay Webhook] Invoice creation warning:", e.message));
+      await prisma.$transaction([
+        prisma.tenant.update({
+          where: { id: targetTenantId },
+          data: {
+            status: "ACTIVE",
+            validUntil: new Date(baseDate + 30 * 24 * 60 * 60 * 1000),
+          },
+        }),
+        prisma.invoice.create({
+          data: {
+            invoiceNumber,
+            tenantId: targetTenantId,
+            amount: amountRupees,
+            gstAmount,
+            currency: "INR",
+            status: "PAID",
+            planName: amountRupees >= 2500 ? "Mobile Bundle Plan" : amountRupees >= 1000 ? "Pro Publisher Plan" : "Basic Portal Plan",
+            billingPeriod: "Monthly (30 Days)",
+            paymentMethod: "RAZORPAY_UPI",
+            razorpayPaymentId: paymentId || null,
+          },
+        }),
+      ]);
 
       return NextResponse.json({
         success: true,
         message: "Payment confirmed, subscription extended +30 days, invoice generated.",
         invoiceNumber,
       });
+    }
+
+    if (eventType === "payment.failed" || eventType === "payment_link.expired") {
+      const payment = event.payload?.payment?.entity || event.payload?.payment_link?.entity;
+      const paymentId = payment?.id ? String(payment.id) : null;
+      const amountPaise = Number(payment?.amount || 0);
+      const amountRupees = Math.round(amountPaise / 100);
+      const customerEmail = payment?.email || payment?.customer?.email || null;
+      const referenceId = payment?.reference_id || "";
+      const refSlug = referenceId.includes("_") ? referenceId.split("_")[0] : null;
+
+      const existingTenant = refSlug
+        ? await prisma.tenant.findUnique({ where: { slug: refSlug }, select: { id: true } })
+        : customerEmail
+          ? await prisma.tenant.findFirst({ where: { ownerEmail: customerEmail }, select: { id: true } })
+          : null;
+
+      if (existingTenant && (!paymentId || !(await prisma.invoice.findFirst({ where: { razorpayPaymentId: paymentId }, select: { id: true } })))) {
+        const gstAmount = amountRupees - Math.round(amountRupees / 1.18);
+        await prisma.invoice.create({
+          data: {
+            invoiceNumber: `NL-FAIL-${Date.now().toString().slice(-6)}`,
+            tenantId: existingTenant.id,
+            amount: amountRupees,
+            gstAmount,
+            currency: "INR",
+            status: "FAILED",
+            planName: amountRupees >= 2500 ? "Mobile Bundle Plan" : amountRupees >= 1000 ? "Pro Publisher Plan" : "Basic Portal Plan",
+            billingPeriod: "Failed Payment Attempt",
+            paymentMethod: "RAZORPAY",
+            razorpayPaymentId: paymentId,
+          },
+        }).catch(() => {});
+      }
+      return NextResponse.json({ success: true, recordedFailure: true });
     }
 
     return NextResponse.json({ success: true, received: true });

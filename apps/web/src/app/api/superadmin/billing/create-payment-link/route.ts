@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createRazorpayPaymentLink } from "@/lib/razorpay";
+import { requireSuperAdmin } from "@/lib/superadmin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +9,9 @@ export const dynamic = "force-dynamic";
  * Generates an instant Razorpay renewal payment link for any client publication.
  */
 export async function POST(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     const { tenantSlug, customerName, customerEmail, customerPhone, amount, planName } =
       await req.json();

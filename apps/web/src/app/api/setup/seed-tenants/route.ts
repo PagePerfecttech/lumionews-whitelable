@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
+import { requireSuperAdmin } from "@/lib/superadmin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -90,6 +91,9 @@ const DEFAULT_TENANTS = [
 ];
 
 export async function GET(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     const seededTenants = [];
 

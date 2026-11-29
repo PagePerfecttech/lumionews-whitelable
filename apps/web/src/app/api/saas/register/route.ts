@@ -173,7 +173,7 @@ export async function POST(req: NextRequest) {
           invoiceNumber: `NL-2026-${Math.floor(1000 + Math.random() * 9000)}`,
           tenantId: createdTenant.id,
           amount,
-          gstAmount: Math.round(amount * 0.18),
+          gstAmount: amount - Math.round(amount / 1.18),
           currency: "INR",
           status: "PAID",
           planName: plan === "bundle" ? "Mobile Bundle Plan" : plan === "basic" ? "Basic Portal Plan" : "Pro Publisher Plan",

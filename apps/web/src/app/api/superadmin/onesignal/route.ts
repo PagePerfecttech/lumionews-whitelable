@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSuperAdmin } from "@/lib/superadmin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -7,6 +8,9 @@ export const dynamic = "force-dynamic";
  * Triggers a live or test push notification via OneSignal REST API.
  */
 export async function POST(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     const { appId, apiKey, title, message, url } = await req.json();
 

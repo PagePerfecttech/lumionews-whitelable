@@ -2,11 +2,9 @@ import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-// E4 (#223) - `revalidate` keeps news-sitemap fresh at the edge (60s)
-// without hitting the DB on every Googlebot crawl.
-
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 // Spec #4 D2 (#215) - Google News sitemap with the 48-hour freshness
 // filter the Google News protocol expects. Articles older than 48h drop
@@ -18,39 +16,35 @@ export const revalidate = 60;
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
 export async function GET() {
+  const reqTenant = await resolveRequestTenant();
   const fortyEightHoursAgo = new Date(Date.now() - FORTY_EIGHT_HOURS_MS);
   let articles: any[] = [];
-  try {
-    articles = await prisma.content.findMany({
-      where: {
-        type: "ARTICLE",
-        status: "PUBLISHED",
-        publishedAt: { gte: fortyEightHoursAgo },
-        // Only index-competing tiers. BRIEF diary items are noindex and must
-        // not be pitched to Google News.
-        indexTier: { not: "BRIEF" },
-      },
-      select: {
-        id: true, slug: true, title: true, publishedAt: true, featuredImage: true,
-        category: { select: { nameEn: true, slug: true } },
-        constituency: { select: { slug: true, district: { select: { slug: true } } } },
-      },
-      // FLAGSHIP first (enum declaration order), then newest - Google News
-      // reads top-down, so the researched originals get seen even if it
-      // truncates.
-      orderBy: [{ indexTier: "asc" }, { publishedAt: "desc" }],
-      // Google News sitemap spec hard-caps at 1000 entries. At our publish
-      // volume the 48h window is well under that; the take is defence in
-      // depth in case of a publish-burst.
-      take: 1000,
-    });
-  } catch {
-    articles = [];
+  if (!reqTenant.isPlatformHost) {
+    try {
+      articles = await prisma.content.findMany({
+        where: {
+          type: "ARTICLE",
+          status: "PUBLISHED",
+          publishedAt: { gte: fortyEightHoursAgo },
+          indexTier: { not: "BRIEF" },
+          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+        },
+        select: {
+          id: true, slug: true, title: true, publishedAt: true, featuredImage: true,
+          category: { select: { nameEn: true, slug: true } },
+          constituency: { select: { slug: true, district: { select: { slug: true } } } },
+        },
+        orderBy: [{ indexTier: "asc" }, { publishedAt: "desc" }],
+        take: 1000,
+      });
+    } catch {
+      articles = [];
+    }
   }
 
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
   const tenant = getTenantConfig();
-  const siteUrl = config.site_url || process.env.SITE_URL || tenant.siteUrl || "https://example.com";
+  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || process.env.SITE_URL || tenant.siteUrl || "https://newslinks.in");
   const brand = config.site_title || tenant.name;
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

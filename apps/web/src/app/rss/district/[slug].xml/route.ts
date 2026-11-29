@@ -32,6 +32,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
   // dynamic segment value including the extension.
   const slug = rawSlug.endsWith(".xml") ? rawSlug.slice(0, -4) : rawSlug;
 
+  const reqTenant = await (await import("@/lib/request-tenant")).resolveRequestTenant();
+  if (reqTenant.isPlatformHost) return notFound();
+
   const district = await prisma.district.findUnique({
     where: { slug },
     select: { id: true, name: true, nameEn: true, slug: true, constituencies: { select: { id: true } } },
@@ -39,16 +42,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
   if (!district) return notFound();
 
   const [config, tenant] = await Promise.all([
-    getSiteConfig().catch(() => ({} as any)),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
     Promise.resolve(getTenantConfig()),
   ]);
-  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
+  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || tenant.siteUrl || "https://newslinks.in");
   const brand = config.site_title || tenant.name || "News";
   const articles = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
       constituencyId: { in: district.constituencies.map((c) => c.id) },
+      ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
     },
     select: {
       id: true, slug: true, title: true, summary: true, publishedAt: true,

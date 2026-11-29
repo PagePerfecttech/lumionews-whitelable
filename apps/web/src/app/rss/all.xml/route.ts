@@ -1,18 +1,12 @@
 // E4 (#223) - 5-min ISR matches Cache-Control header.
 
-export const revalidate = 300;
-
-// Spec #4 D6 (#219) - site-wide RSS 2.0 feed.
-//
-// 50 most-recent published articles across all districts + categories.
-// Aggregator pickup (Feedly, InoReader, NewsBlur) routes traffic from
-// power-readers + indirectly improves discoverability via aggregator-
-// driven crawls.
+export const dynamic = "force-dynamic";
 
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 function escXml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -23,19 +17,24 @@ function cdata(s: string): string {
 }
 
 export async function GET() {
+  const reqTenant = await resolveRequestTenant();
   const [config, tenant] = await Promise.all([
-    getSiteConfig().catch(() => ({} as any)),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
     Promise.resolve(getTenantConfig()),
   ]);
-  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
+  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || tenant.siteUrl || "https://newslinks.in");
   const brand = config.site_title || tenant.name || "News";
   const desc = config.site_description || tenant.description || "Latest Telugu News";
 
-  const articles = await prisma.content.findMany({
-    // BRIEF tier stays out: sitemap-index.xml references this feed as a
-    // sitemap, so listing noindex diary items here would re-enter them into
-    // the submitted inventory the tiering work just removed.
-    where: { type: "ARTICLE", status: "PUBLISHED", indexTier: { not: "BRIEF" } },
+  const articles = reqTenant.isPlatformHost
+    ? []
+    : await prisma.content.findMany({
+        where: {
+          type: "ARTICLE",
+          status: "PUBLISHED",
+          indexTier: { not: "BRIEF" },
+          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+        },
     select: {
       id: true, slug: true, title: true, summary: true, publishedAt: true,
       category: { select: { slug: true } },

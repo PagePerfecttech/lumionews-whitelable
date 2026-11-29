@@ -34,6 +34,7 @@ export async function withTenantTransaction<T>(
 
 const TENANT_SCOPED_MODELS = new Set([
   "Content",
+  "Category",
   "Ad",
   "EpaperEdition",
   "User",
@@ -42,6 +43,7 @@ const TENANT_SCOPED_MODELS = new Set([
   "Comment",
   "Poll",
   "Menu",
+  "Template",
   "VisualPage",
   "Redirect",
   "AuditLog",

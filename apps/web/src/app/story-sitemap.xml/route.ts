@@ -3,28 +3,32 @@
 // story route serves. Referenced from sitemap-index.xml.
 
 import { prisma } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 const THIRTY_DAYS_MS = 30 * 24 * 3600e3;
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
-  const rows = await prisma.content.findMany({
-    where: {
-      type: "ARTICLE",
-      status: "PUBLISHED",
-      deletedAt: null,
-      indexTier: { not: "BRIEF" },
-      featuredImage: { not: null },
-      slug: { not: null },
-      publishedAt: { gte: new Date(Date.now() - THIRTY_DAYS_MS) },
-    },
-    select: { slug: true, updatedAt: true },
-    orderBy: { publishedAt: "desc" },
-    take: 1000,
-  });
+  const reqTenant = await resolveRequestTenant();
+  const siteUrl = reqTenant.siteUrl;
+  const rows = reqTenant.isPlatformHost
+    ? []
+    : await prisma.content.findMany({
+        where: {
+          type: "ARTICLE",
+          status: "PUBLISHED",
+          deletedAt: null,
+          indexTier: { not: "BRIEF" },
+          featuredImage: { not: null },
+          slug: { not: null },
+          publishedAt: { gte: new Date(Date.now() - THIRTY_DAYS_MS) },
+          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+        },
+        select: { slug: true, updatedAt: true },
+        orderBy: { publishedAt: "desc" },
+        take: 1000,
+      });
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

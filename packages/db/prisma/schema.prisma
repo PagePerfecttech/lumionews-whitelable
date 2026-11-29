@@ -88,6 +88,30 @@ model Invoice {
   @@index([invoiceNumber])
 }
 
+model Lead {
+  id                String    @id @default(cuid())
+  name              String
+  organization      String
+  email             String
+  phone             String
+  website           String?
+  city              String?
+  publisherType     String    @default("REGIONAL_NEWS")
+  requirements      String?
+  message           String    @db.Text
+  status            String    @default("NEW") // NEW, CONTACTED, QUALIFIED, DEMO_SCHEDULED, PROPOSAL_SENT, NEGOTIATION, CONVERTED, REJECTED
+  notes             String?   @db.Text
+  followUpDate      DateTime?
+  source            String    @default("CONTACT_FORM")
+  convertedTenantId String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status])
+  @@index([email])
+  @@index([createdAt])
+}
+
 // ============ USER & AUTH ============
 
 enum Role {

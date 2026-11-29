@@ -13,52 +13,47 @@ import { articleHref } from "@/lib/article-href";
 import { MONTH_PATTERN, currentMonth, escXml, monthRangeUtc } from "@/lib/sitemap-months";
 import { getTenantConfig } from "@rayalaseema/config";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ month: string }> }) {
   const { month } = await params;
 
-  // The rewrite already constrains the shape, but this route is reachable
-  // directly too - reject anything that is not a real YYYY-MM before it
-  // reaches monthRangeUtc(), which would otherwise build an Invalid Date range
-  // and quietly return an empty sitemap.
   if (!MONTH_PATTERN.test(month)) {
     return new Response("Not found", { status: 404 });
   }
 
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+  const reqTenant = await (await import("@/lib/request-tenant")).resolveRequestTenant();
+  const siteUrl = reqTenant.siteUrl;
   const { start, end } = monthRangeUtc(month);
 
-  const articles = await prisma.content.findMany({
-    where: {
-      type: "ARTICLE",
-      status: "PUBLISHED",
-      deletedAt: null,
-      // BRIEF-tier items are noindex - listing them in the sitemap would
-      // contradict the robots meta and re-bloat the submitted inventory.
-      indexTier: { not: "BRIEF" },
-      // Mirrors the COALESCE(publishedAt, createdAt) bucketing in
-      // listArticleMonths(): a published row with no publishedAt is bucketed
-      // by createdAt, so it lands in exactly one shard rather than none.
-      OR: [
-        { publishedAt: { gte: start, lt: end } },
-        { publishedAt: null, createdAt: { gte: start, lt: end } },
-      ],
-    },
-    select: {
-      id: true,
-      slug: true,
-      title: true,
-      featuredImage: true,
-      updatedAt: true,
-      // Required: articleHref() without a category emits the /telugu-news/<slug>
-      // fallback, which 301s to the real URL. A sitemap of redirecting URLs is
-      // what produced the "Crawled - currently not indexed" pile.
-      category: { select: { slug: true } },
-      constituency: { select: { slug: true, district: { select: { slug: true } } } },
-    },
-    orderBy: { publishedAt: "desc" },
-  });
+  const articles = reqTenant.isPlatformHost
+    ? []
+    : await prisma.content.findMany({
+      where: {
+        type: "ARTICLE",
+        status: "PUBLISHED",
+        deletedAt: null,
+        indexTier: { not: "BRIEF" },
+        ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+        OR: [
+          { publishedAt: { gte: start, lt: end } },
+          { publishedAt: null, createdAt: { gte: start, lt: end } },
+        ],
+      },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        featuredImage: true,
+        updatedAt: true,
+        // Required: articleHref() without a category emits the /telugu-news/<slug>
+        // fallback, which 301s to the real URL. A sitemap of redirecting URLs is
+        // what produced the "Crawled - currently not indexed" pile.
+        category: { select: { slug: true } },
+        constituency: { select: { slug: true, district: { select: { slug: true } } } },
+      },
+      orderBy: { publishedAt: "desc" },
+    });
 
   const urls = articles
     // An article with neither category nor constituency has no canonical home -

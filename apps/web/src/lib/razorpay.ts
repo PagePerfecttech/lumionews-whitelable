@@ -17,6 +17,15 @@ export interface PaymentLinkResult {
   error?: string;
 }
 
+export function calculateInclusiveGst(totalAmountInr: number, ratePercent = 18) {
+  const total = Math.max(0, Math.round(totalAmountInr));
+  const baseAmount = Math.round(total / (1 + ratePercent / 100));
+  const gstAmount = total - baseAmount;
+  const cgst = Math.round(gstAmount / 2);
+  const sgst = gstAmount - cgst;
+  return { totalAmount: total, baseAmount, gstAmount, cgst, sgst };
+}
+
 /**
  * Creates an instant Razorpay Payment Link using Razorpay REST API
  */
@@ -26,8 +35,13 @@ export async function createRazorpayPaymentLink(
   const keyId = process.env.RAZORPAY_KEY_ID?.trim();
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
 
-  // If Razorpay keys are not yet configured in production .env, return a graceful preview link
   if (!keyId || !keySecret) {
+    if (process.env.NODE_ENV === "production") {
+      return {
+        success: false,
+        error: "Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured.",
+      };
+    }
     const mockId = `plink_test_${Date.now()}`;
     return {
       success: true,

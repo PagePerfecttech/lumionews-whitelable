@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
         tenantOverrides = {
           accountId: tenant.r2AccountId,
           accessKeyId: tenant.r2AccessKeyId,
-          secretAccessKey: tenant.r2SecretAccessKey,
+          secretAccessKey: (await import("@/lib/crypto/secrets")).decryptSecret(tenant.r2SecretAccessKey) || tenant.r2SecretAccessKey,
           bucketName: tenant.r2BucketName || undefined,
           publicUrl: tenant.r2PublicUrl || undefined,
         };

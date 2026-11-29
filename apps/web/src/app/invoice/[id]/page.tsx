@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@rayalaseema/db";
 import Link from "next/link";
+import { isSuperAdminAuthenticated } from "@/lib/superadmin-guard";
+import { auth } from "@/lib/auth";
+import { calculateInclusiveGst } from "@/lib/razorpay";
 
 export const dynamic = "force-dynamic";
 
@@ -13,39 +16,33 @@ export const metadata: Metadata = {
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  // Find invoice in DB or synthesize a valid demonstration record
-  let invoice: any = await prisma.invoice.findFirst({
+  const [isSuperAdmin, session] = await Promise.all([
+    isSuperAdminAuthenticated().catch(() => false),
+    auth().catch(() => null),
+  ]);
+
+  if (!isSuperAdmin && !session?.user) {
+    redirect("/admin/login");
+  }
+
+  const invoice = await prisma.invoice.findFirst({
     where: { OR: [{ id }, { invoiceNumber: id }] },
     include: { tenant: true },
   }).catch(() => null);
 
   if (!invoice) {
-    // Demo fallback invoice for direct testing
-    invoice = {
-      id: id || "inv_sample",
-      invoiceNumber: id.startsWith("NL-") ? id : `NL-2026-0042`,
-      amount: 1499,
-      gstAmount: 228,
-      currency: "INR",
-      status: "PAID",
-      planName: "Pro Publisher Plan",
-      billingPeriod: "Monthly Subscription (30 Days)",
-      paymentMethod: "RAZORPAY_UPI",
-      razorpayPaymentId: "pay_Rzp91823746",
-      createdAt: new Date().toISOString(),
-      tenant: {
-        name: "ACPS News",
-        slug: "acps",
-        ownerName: "Editorial Director",
-        ownerEmail: "editor@acps.smsinfotek.in",
-        ownerPhone: "+91 94400 12345",
-      },
-    };
+    notFound();
   }
 
-  const baseAmount = invoice.amount - (invoice.gstAmount || Math.round(invoice.amount * 0.18));
-  const cgst = Math.round((invoice.gstAmount || (invoice.amount - baseAmount)) / 2);
-  const sgst = (invoice.gstAmount || (invoice.amount - baseAmount)) - cgst;
+  const sessionTenantId = (session?.user as any)?.tenantId as string | null | undefined;
+  if (!isSuperAdmin && (!sessionTenantId || sessionTenantId !== invoice.tenantId)) {
+    notFound();
+  }
+
+  const gst = calculateInclusiveGst(invoice.amount);
+  const baseAmount = invoice.gstAmount ? invoice.amount - invoice.gstAmount : gst.baseAmount;
+  const cgst = Math.round((invoice.gstAmount || gst.gstAmount) / 2);
+  const sgst = (invoice.gstAmount || gst.gstAmount) - cgst;
 
   return (
     <div className="min-h-screen bg-slate-100 py-10 px-4 print:bg-white print:py-0 print:px-0 font-sans text-slate-800">

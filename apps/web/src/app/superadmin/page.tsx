@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { SuperAdminDashboard, type TenantRecord } from "@/components/superadmin/superadmin-dashboard";
+import { SuperAdminDashboard, type LeadRecord, type PlatformMetrics, type TenantRecord } from "@/components/superadmin/superadmin-dashboard";
 import { prisma } from "@rayalaseema/db";
 import { getPlanMeta, normalizeTenantFeatures } from "@/lib/saas-license";
 
@@ -12,22 +12,45 @@ export const metadata: Metadata = {
 
 export default async function SuperAdminPage() {
   const tenantsList: TenantRecord[] = [];
+  let leadsList: LeadRecord[] = [];
+  let platformMetrics: PlatformMetrics = {
+    totalArticles: 0,
+    totalUsers: 0,
+    failedInvoices: 0,
+    expiringSoon: 0,
+    leadCount: 0,
+    mediaBytes: 0,
+  };
 
   try {
-    const dbTenants = await prisma.tenant.findMany({
-      orderBy: { createdAt: "desc" },
-      include: {
-        _count: {
-          select: {
-            contents: true,
-            invoices: true,
+    const [dbTenants, dbLeads, failedInvoices, mediaAgg, userCount] = await Promise.all([
+      prisma.tenant.findMany({
+        orderBy: { createdAt: "desc" },
+        include: {
+          _count: {
+            select: {
+              contents: true,
+              invoices: true,
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.lead.findMany({ orderBy: { createdAt: "desc" }, take: 100 }).catch(() => []),
+      prisma.invoice.count({ where: { status: "FAILED" } }).catch(() => 0),
+      prisma.media.aggregate({ _sum: { size: true } }).catch(() => ({ _sum: { size: 0 } })),
+      prisma.user.count().catch(() => 0),
+    ]);
+
+    const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    let totalArticles = 0;
+    let expiringSoon = 0;
 
     for (const t of dbTenants) {
       const meta = getPlanMeta(t.planId);
+      totalArticles += t._count.contents;
+      if (t.status === "ACTIVE" && t.validUntil && t.validUntil <= sevenDaysFromNow) {
+        expiringSoon += 1;
+      }
       tenantsList.push({
         id: t.id,
         name: t.name,
@@ -49,9 +72,40 @@ export default async function SuperAdminPage() {
         createdAt: t.createdAt.toISOString(),
       });
     }
+
+    leadsList = dbLeads.map((l) => ({
+      id: l.id,
+      name: l.name,
+      organization: l.organization,
+      email: l.email,
+      phone: l.phone,
+      website: l.website,
+      city: l.city,
+      publisherType: l.publisherType,
+      requirements: l.requirements,
+      message: l.message,
+      status: l.status,
+      notes: l.notes,
+      createdAt: l.createdAt.toISOString(),
+    }));
+
+    platformMetrics = {
+      totalArticles,
+      totalUsers: userCount,
+      failedInvoices,
+      expiringSoon,
+      leadCount: leadsList.length,
+      mediaBytes: mediaAgg._sum?.size || 0,
+    };
   } catch (err: any) {
     console.warn("[SuperAdminPage] DB query warning:", err?.message);
   }
 
-  return <SuperAdminDashboard initialTenants={tenantsList} />;
+  return (
+    <SuperAdminDashboard
+      initialTenants={tenantsList}
+      initialLeads={leadsList}
+      platformMetrics={platformMetrics}
+    />
+  );
 }

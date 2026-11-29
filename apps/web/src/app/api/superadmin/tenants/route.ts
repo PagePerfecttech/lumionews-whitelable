@@ -10,6 +10,8 @@ import {
   getPlanMeta,
   normalizeTenantFeatures,
 } from "@/lib/saas-license";
+import { requireSuperAdmin } from "@/lib/superadmin-guard";
+import { encryptSecret, maskSecret } from "@/lib/crypto/secrets";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,9 @@ export const dynamic = "force-dynamic";
  * Lists all registered tenant publications, their stats, storage, and API settings.
  */
 export async function GET(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     let tenants = await prisma.tenant.findMany({
       orderBy: { createdAt: "desc" },
@@ -70,18 +75,18 @@ export async function GET(req: NextRequest) {
         invoiceCount: t._count.invoices,
         // API & Storage Vault Fields
         onesignalAppId: t.onesignalAppId,
-        onesignalApiKey: t.onesignalApiKey,
+        onesignalApiKey: maskSecret(t.onesignalApiKey),
         googleAdsenseId: t.googleAdsenseId,
         googleAnalyticsId: t.googleAnalyticsId,
         r2AccountId: t.r2AccountId,
         r2AccessKeyId: t.r2AccessKeyId,
-        r2SecretAccessKey: t.r2SecretAccessKey ? "••••••••••••••••" : null,
+        r2SecretAccessKey: maskSecret(t.r2SecretAccessKey),
         r2BucketName: t.r2BucketName,
         r2PublicUrl: t.r2PublicUrl,
-        aiApiKey: t.aiApiKey ? "••••••••••••••••" : null,
+        aiApiKey: maskSecret(t.aiApiKey),
         aiProvider: t.aiProvider || "gemini",
         razorpayKeyId: t.razorpayKeyId,
-        razorpayKeySecret: t.razorpayKeySecret ? "••••••••••••••••" : null,
+        razorpayKeySecret: maskSecret(t.razorpayKeySecret),
         createdAt: t.createdAt.toISOString(),
       })),
     });
@@ -96,6 +101,9 @@ export async function GET(req: NextRequest) {
  * Handles tenant onboarding, status toggling, and API/Storage Vault updates.
  */
 export async function POST(req: NextRequest) {
+  const denied = await requireSuperAdmin(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const { action, id } = body;
@@ -147,6 +155,31 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 1c. Edit Publisher Details
+    if (action === "update-tenant" && id) {
+      const existing = await prisma.tenant.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+      }
+      const { name: nextName, ownerName: nextOwnerName, ownerEmail: nextOwnerEmail, ownerPhone: nextOwnerPhone, customDomain: nextDomain, validUntil: nextValidUntil } = body;
+      const updated = await prisma.tenant.update({
+        where: { id },
+        data: {
+          ...(nextName !== undefined ? { name: String(nextName).trim() || existing.name } : {}),
+          ...(nextOwnerName !== undefined ? { ownerName: nextOwnerName || null } : {}),
+          ...(nextOwnerEmail !== undefined ? { ownerEmail: nextOwnerEmail ? normalizeEmail(String(nextOwnerEmail)) : null } : {}),
+          ...(nextOwnerPhone !== undefined ? { ownerPhone: nextOwnerPhone || null } : {}),
+          ...(nextDomain !== undefined ? { customDomain: nextDomain ? String(nextDomain).toLowerCase().trim() : null } : {}),
+          ...(nextValidUntil !== undefined ? { validUntil: nextValidUntil ? new Date(nextValidUntil) : null } : {}),
+        },
+      });
+      return NextResponse.json({
+        success: true,
+        tenant: updated,
+        message: `Updated details for ${updated.name}.`,
+      });
+    }
+
     // 2. Update API & Storage Vault for a Tenant
     if (action === "update-vault" && id) {
       const {
@@ -169,18 +202,18 @@ export async function POST(req: NextRequest) {
       if (r2AccountId !== undefined) updateData.r2AccountId = r2AccountId || null;
       if (r2AccessKeyId !== undefined) updateData.r2AccessKeyId = r2AccessKeyId || null;
       if (r2SecretAccessKey && !r2SecretAccessKey.startsWith("••••")) {
-        updateData.r2SecretAccessKey = r2SecretAccessKey;
+        updateData.r2SecretAccessKey = encryptSecret(r2SecretAccessKey);
       }
       if (r2BucketName !== undefined) updateData.r2BucketName = r2BucketName || null;
       if (r2PublicUrl !== undefined) updateData.r2PublicUrl = r2PublicUrl || null;
 
       if (onesignalAppId !== undefined) updateData.onesignalAppId = onesignalAppId || null;
       if (onesignalApiKey !== undefined && !onesignalApiKey.startsWith("••••")) {
-        updateData.onesignalApiKey = onesignalApiKey || null;
+        updateData.onesignalApiKey = encryptSecret(onesignalApiKey);
       }
 
       if (aiApiKey !== undefined && !aiApiKey.startsWith("••••")) {
-        updateData.aiApiKey = aiApiKey || null;
+        updateData.aiApiKey = encryptSecret(aiApiKey);
       }
       if (aiProvider !== undefined) updateData.aiProvider = aiProvider || "gemini";
 
@@ -189,7 +222,7 @@ export async function POST(req: NextRequest) {
 
       if (razorpayKeyId !== undefined) updateData.razorpayKeyId = razorpayKeyId || null;
       if (razorpayKeySecret !== undefined && !razorpayKeySecret.startsWith("••••")) {
-        updateData.razorpayKeySecret = razorpayKeySecret || null;
+        updateData.razorpayKeySecret = encryptSecret(razorpayKeySecret);
       }
 
       const updated = await prisma.tenant.update({

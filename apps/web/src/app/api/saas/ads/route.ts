@@ -8,6 +8,7 @@ import {
   type SaaSAdsConfig,
 } from "@/lib/saas-ads";
 import { sanitizeHubUrl, verifyHubSignature } from "@/lib/saas-license";
+import { isSuperAdminAuthenticated } from "@/lib/superadmin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +36,9 @@ async function authorizeSaaSAdmin(req: NextRequest) {
     return { authorized: true, source: "SECRET_KEY" };
   }
 
-  // Allow Super Admin requests from the same origin/dashboard
-  const referer = req.headers.get("referer") || "";
-  if (referer.includes("/superadmin")) {
-    return { authorized: true, source: "SUPERADMIN_REFERER" };
+  // Verify signed Super Admin session cookie (never trust Referer header)
+  if (await isSuperAdminAuthenticated(req)) {
+    return { authorized: true, source: "SUPERADMIN_SESSION" };
   }
 
   // Fallback to local session check (ADMIN role)

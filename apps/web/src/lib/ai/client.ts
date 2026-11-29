@@ -146,7 +146,10 @@ export async function chat(opts: ChatOpts): Promise<ChatResult> {
       const slug = h.get("x-tenant-slug");
       if (slug) {
         const t = await prisma.tenant.findUnique({ where: { slug }, select: { aiApiKey: true } });
-        if (t?.aiApiKey) geminiKey = t.aiApiKey;
+        if (t?.aiApiKey) {
+          const { decryptSecret } = await import("@/lib/crypto/secrets");
+          geminiKey = decryptSecret(t.aiApiKey) || undefined;
+        }
       }
     } catch {}
   }

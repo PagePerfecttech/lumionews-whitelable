@@ -4,13 +4,35 @@
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+import { headers } from "next/headers";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { SaasPageShell } from "@/components/saas/saas-shell";
+import { SaasContactForm } from "@/components/saas/contact-form";
 import { getSiteConfig } from "@/lib/db-queries";
 import Link from "next/link";
 import type { Metadata } from "next";
 
+async function isSaasPlatformRequest(): Promise<boolean> {
+  const h = await headers();
+  const slug = h.get("x-tenant-slug");
+  const host = (h.get("host") || "").toLowerCase().split(":")[0];
+  return (
+    !slug &&
+    (h.get("x-is-platform-landing") === "true" ||
+      ["newslinks.in", "www.newslinks.in", "newslink.in", "www.newslink.in"].includes(host))
+  );
+}
+
 export async function generateMetadata(): Promise<Metadata> {
+  const isPlatform = await isSaasPlatformRequest();
+  if (isPlatform) {
+    return {
+      title: "Contact & Request Demo | NewsLinks.in SaaS",
+      description: "Book a live demo or contact the NewsLinks.in team for regional newsroom SaaS onboarding.",
+      alternates: { canonical: "/contact" },
+    };
+  }
   const config = await getSiteConfig();
   const brand = config.site_title || config.publisher_brand_name || "News Portal";
   const brandLocal = config.site_title_local || brand;
@@ -29,6 +51,26 @@ const card: React.CSSProperties = {
 };
 
 export default async function ContactPage() {
+  const isPlatform = await isSaasPlatformRequest();
+  if (isPlatform) {
+    return (
+      <SaasPageShell>
+        <div className="not-prose space-y-6">
+          <div>
+            <div className="text-xs font-bold uppercase tracking-widest text-rose-400 mb-1.5">
+              Sales &amp; Onboarding
+            </div>
+            <h1 className="text-3xl font-black text-white">Contact NewsLinks.in &amp; Request a Demo</h1>
+            <p className="text-sm text-slate-300 mt-2">
+              Share your publication details below. Every enquiry is saved directly to our CRM for a fast walkthrough.
+            </p>
+          </div>
+          <SaasContactForm />
+        </div>
+      </SaasPageShell>
+    );
+  }
+
   const config = await getSiteConfig();
   const brand = config.site_title || config.publisher_brand_name || "News Portal";
   const brandLocal = config.site_title_local || brand;

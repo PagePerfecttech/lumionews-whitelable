@@ -10,10 +10,10 @@
 
 // 300s, matching sitemap.xml. At 900 the copy Next prerendered at build time
 // (when no videos existed yet) stayed served long enough to look broken.
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 import { prisma } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 function escXml(s: string): string {
   return s
@@ -25,14 +25,19 @@ function escXml(s: string): string {
 }
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+  const reqTenant = await resolveRequestTenant();
+  const siteUrl = reqTenant.siteUrl;
 
-  const rows = await prisma.content.findMany({
-    where: {
-      type: { in: ["VIDEO", "REEL"] },
-      status: "PUBLISHED",
-      slug: { not: null },
-    },
+  const rows = reqTenant.isPlatformHost
+    ? []
+    : await prisma.content.findMany({
+        where: {
+          type: { in: ["VIDEO", "REEL"] },
+          status: "PUBLISHED",
+          deletedAt: null,
+          slug: { not: null },
+          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+        },
     orderBy: { publishedAt: "desc" },
     take: 1000,
     select: {

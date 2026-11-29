@@ -104,21 +104,22 @@ export async function PUT(req: NextRequest) {
         if (body.r2_bucket_name !== undefined) updateData.r2BucketName = body.r2_bucket_name || null;
         if (body.r2_account_id !== undefined) updateData.r2AccountId = body.r2_account_id || null;
         if (body.r2_access_key_id !== undefined) updateData.r2AccessKeyId = body.r2_access_key_id || null;
+        const { encryptSecret } = await import("@/lib/crypto/secrets");
         if (body.r2_secret_access_key !== undefined && !String(body.r2_secret_access_key).startsWith("••••")) {
-          updateData.r2SecretAccessKey = body.r2_secret_access_key || null;
+          updateData.r2SecretAccessKey = encryptSecret(body.r2_secret_access_key);
         }
         if (body.r2_public_url !== undefined) updateData.r2PublicUrl = body.r2_public_url || null;
 
         if (body.onesignal_app_id !== undefined) updateData.onesignalAppId = body.onesignal_app_id || null;
         if (body.onesignal_api_key !== undefined && !String(body.onesignal_api_key).startsWith("••••")) {
-          updateData.onesignalApiKey = body.onesignal_api_key || null;
+          updateData.onesignalApiKey = encryptSecret(body.onesignal_api_key);
         }
 
         if (body.gemini_api_key !== undefined && !String(body.gemini_api_key).startsWith("••••")) {
-          updateData.aiApiKey = body.gemini_api_key || null;
+          updateData.aiApiKey = encryptSecret(body.gemini_api_key);
           updateData.aiProvider = "gemini";
         } else if (body.openai_api_key !== undefined && !String(body.openai_api_key).startsWith("••••")) {
-          updateData.aiApiKey = body.openai_api_key || null;
+          updateData.aiApiKey = encryptSecret(body.openai_api_key);
           updateData.aiProvider = "openai";
         }
 
@@ -127,7 +128,7 @@ export async function PUT(req: NextRequest) {
 
         if (body.razorpay_key_id !== undefined) updateData.razorpayKeyId = body.razorpay_key_id || null;
         if (body.razorpay_key_secret !== undefined && !String(body.razorpay_key_secret).startsWith("••••")) {
-          updateData.razorpayKeySecret = body.razorpay_key_secret || null;
+          updateData.razorpayKeySecret = encryptSecret(body.razorpay_key_secret);
         }
 
         if (Object.keys(updateData).length > 0) {

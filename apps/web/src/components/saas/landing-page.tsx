@@ -125,7 +125,8 @@ export function NewsLinksLandingPage() {
             <a href="#features" className="hover:text-white transition-colors">Modules</a>
             <a href="#byok" className="hover:text-white transition-colors">BYOK Architecture</a>
             <a href="#demos" className="hover:text-white transition-colors">Live Portals</a>
-            <a href="#pricing" className="hover:text-white transition-colors">Packages</a>
+            <Link href="/pricing" className="hover:text-white transition-colors">Pricing</Link>
+            <Link href="/contact" className="hover:text-white transition-colors">Contact</Link>
           </nav>
 
           <div className="flex items-center gap-2.5">

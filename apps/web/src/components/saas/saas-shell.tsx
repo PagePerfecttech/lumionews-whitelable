@@ -22,6 +22,12 @@ export function SaasPageShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <div className="flex items-center gap-2.5">
+            <Link href="/pricing" className="hidden sm:inline-block px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white transition-colors">
+              Pricing
+            </Link>
+            <Link href="/contact" className="hidden sm:inline-block px-3 py-2 text-xs font-semibold text-slate-300 hover:text-white transition-colors">
+              Contact
+            </Link>
             <Link
               href="/admin/login"
               className="px-3.5 py-2 text-xs font-semibold text-slate-200 hover:text-white border border-slate-700 hover:border-slate-500 rounded-lg transition-colors"

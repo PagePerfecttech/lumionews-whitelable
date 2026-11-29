@@ -99,10 +99,186 @@ export interface SaaSRevenueMetrics {
   activeAdsCount: number;
 }
 
-export function SuperAdminDashboard({ initialTenants }: { initialTenants: TenantRecord[] }) {
+export interface LeadRecord {
+  id: string;
+  name: string;
+  organization: string;
+  email: string;
+  phone: string;
+  website?: string | null;
+  city?: string | null;
+  publisherType?: string | null;
+  requirements?: string | null;
+  message: string;
+  status: string;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface PlatformMetrics {
+  totalArticles: number;
+  totalUsers: number;
+  failedInvoices: number;
+  expiringSoon: number;
+  leadCount: number;
+  mediaBytes: number;
+}
+
+export function SuperAdminDashboard({
+  initialTenants,
+  initialLeads = [],
+  platformMetrics,
+}: {
+  initialTenants: TenantRecord[];
+  initialLeads?: LeadRecord[];
+  platformMetrics?: PlatformMetrics;
+}) {
   const [tenants, setTenants] = useState<TenantRecord[]>(initialTenants);
+  const [leads, setLeads] = useState<LeadRecord[]>(initialLeads);
+  const [tenantSearch, setTenantSearch] = useState("");
+  const [tenantStatusFilter, setTenantStatusFilter] = useState<string>("ALL");
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<"TENANTS" | "PACKAGES" | "BILLING" | "ADS" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS">("TENANTS");
+  const [activeTab, setActiveTab] = useState<"TENANTS" | "PACKAGES" | "LEADS" | "BILLING" | "ADS" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS" | "PROFILE">("TENANTS");
+
+  // Super Admin Profile & Password State
+  const [saProfile, setSaProfile] = useState({ name: "", email: "", phone: "" });
+  const [saProfileSaving, setSaProfileSaving] = useState(false);
+  const [saProfileMsg, setSaProfileMsg] = useState<string | null>(null);
+  const [saPasswords, setSaPasswords] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [saPassSaving, setSaPassSaving] = useState(false);
+  const [saPassMsg, setSaPassMsg] = useState<string | null>(null);
+
+  // Edit Publisher Modal State
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editTargetTenant, setEditTargetTenant] = useState<TenantRecord | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    ownerName: "",
+    ownerEmail: "",
+    ownerPhone: "",
+    customDomain: "",
+    validUntil: "",
+  });
+  const [editSaving, setEditSaving] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/superadmin/profile")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && d.profile) {
+          setSaProfile({
+            name: d.profile.name || "",
+            email: d.profile.email || "",
+            phone: d.profile.phone || "",
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const openEditModal = (t: TenantRecord) => {
+    setEditTargetTenant(t);
+    setEditForm({
+      name: t.name || "",
+      ownerName: t.ownerName || "",
+      ownerEmail: t.ownerEmail || "",
+      ownerPhone: t.ownerPhone || "",
+      customDomain: t.customDomain || "",
+      validUntil: t.validUntil ? t.validUntil.slice(0, 10) : "",
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleSaveEditTenant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTargetTenant) return;
+    setEditSaving(true);
+    try {
+      const res = await fetch("/api/superadmin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update-tenant",
+          id: editTargetTenant.id,
+          ...editForm,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to update publisher");
+      setTenants((prev) =>
+        prev.map((item) =>
+          item.id === editTargetTenant.id
+            ? {
+                ...item,
+                name: editForm.name || item.name,
+                ownerName: editForm.ownerName || null,
+                ownerEmail: editForm.ownerEmail || null,
+                ownerPhone: editForm.ownerPhone || null,
+                customDomain: editForm.customDomain || null,
+                validUntil: editForm.validUntil ? new Date(editForm.validUntil).toISOString() : null,
+              }
+            : item,
+        ),
+      );
+      setEditModalOpen(false);
+    } catch (err: any) {
+      alert(err?.message || "Failed to update publisher");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleSaveSaProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaProfileSaving(true);
+    setSaProfileMsg(null);
+    try {
+      const res = await fetch("/api/superadmin/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(saProfile),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Update failed");
+      setSaProfileMsg("Profile updated successfully.");
+    } catch (err: any) {
+      setSaProfileMsg(`Error: ${err?.message}`);
+    } finally {
+      setSaProfileSaving(false);
+    }
+  };
+
+  const handleSaveSaPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaPassMsg(null);
+    if (saPasswords.newPassword.length < 8) {
+      setSaPassMsg("Error: New password must be at least 8 characters.");
+      return;
+    }
+    if (saPasswords.newPassword !== saPasswords.confirmPassword) {
+      setSaPassMsg("Error: Passwords do not match.");
+      return;
+    }
+    setSaPassSaving(true);
+    try {
+      const res = await fetch("/api/superadmin/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: saPasswords.currentPassword,
+          newPassword: saPasswords.newPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Password update failed");
+      setSaPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setSaPassMsg("Password changed successfully. Use the new password on your next login.");
+    } catch (err: any) {
+      setSaPassMsg(`Error: ${err?.message}`);
+    } finally {
+      setSaPassSaving(false);
+    }
+  };
 
   // Plan & Module Override Modal State
   const [planModalOpen, setPlanModalOpen] = useState(false);
@@ -692,9 +868,11 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
 
           <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Cloud Platform Health</span>
-            <div className="text-3xl font-black text-cyan-400 mt-2">100%</div>
-            <span className="text-xs text-cyan-300 mt-1 block font-medium">aaPanel VPS · Port 3000 Engine</span>
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Platform ARR &amp; Scale</span>
+            <div className="text-3xl font-black text-cyan-400 mt-2">₹{(totalRevenue * 12).toLocaleString("en-IN")}</div>
+            <span className="text-xs text-cyan-300 mt-1 block font-medium">
+              {platformMetrics?.totalArticles ?? 0} Articles · {platformMetrics?.totalUsers ?? 0} Users · {platformMetrics?.failedInvoices ?? 0} Failed
+            </span>
           </div>
         </div>
 
@@ -720,6 +898,17 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
             }`}
           >
             📦 Packages &amp; Modules
+          </button>
+
+          <button
+            onClick={() => setActiveTab("LEADS")}
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
+              activeTab === "LEADS"
+                ? "border-pink-400 text-pink-400 bg-pink-400/5"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            🎯 Leads &amp; Enquiries ({leads.length})
           </button>
 
           <button
@@ -776,21 +965,48 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           >
             ⚙️ Platform Engine Settings
           </button>
+
+          <button
+            onClick={() => setActiveTab("PROFILE")}
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
+              activeTab === "PROFILE"
+                ? "border-rose-400 text-rose-400 bg-rose-400/5"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            👤 Profile &amp; Password
+          </button>
         </div>
 
         {/* TAB 1: TENANTS LIST */}
         {activeTab === "TENANTS" && (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-            <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+            <div className="p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-white">Active News Publications Fleet</h2>
                 <span className="text-xs text-slate-400">
                   Each publication has its own isolated CMS, custom domains, R2 storage bucket, and API credentials.
                 </span>
               </div>
-              <span className="text-xs font-mono text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full border border-amber-400/20">
-                Single Port 3000 Engine
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={tenantSearch}
+                  onChange={(e) => setTenantSearch(e.target.value)}
+                  placeholder="Search name, slug, email..."
+                  className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:border-amber-400 focus:outline-none"
+                />
+                <select
+                  value={tenantStatusFilter}
+                  onChange={(e) => setTenantStatusFilter(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                >
+                  <option value="ALL">All Status</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="SUSPENDED">Suspended</option>
+                  <option value="TRIAL">Trial</option>
+                </select>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -806,7 +1022,19 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {tenants.map((t) => (
+                  {tenants
+                    .filter((t) => {
+                      const q = tenantSearch.trim().toLowerCase();
+                      const matchQ =
+                        !q ||
+                        t.name.toLowerCase().includes(q) ||
+                        t.slug.toLowerCase().includes(q) ||
+                        (t.ownerEmail || "").toLowerCase().includes(q) ||
+                        (t.customDomain || "").toLowerCase().includes(q);
+                      const matchS = tenantStatusFilter === "ALL" || t.status === tenantStatusFilter;
+                      return matchQ && matchS;
+                    })
+                    .map((t) => (
                     <tr key={t.id} className="hover:bg-slate-800/30 transition-colors">
                       <td className="py-4 px-4">
                         <div className="font-bold text-white">{t.name}</div>
@@ -867,6 +1095,13 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                         </span>
                       </td>
                       <td className="py-4 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => openEditModal(t)}
+                          className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-semibold transition-all inline-block"
+                          title="Edit Publisher Details"
+                        >
+                          ✏️ Edit
+                        </button>
                         <button
                           onClick={() => openPlanModal(t)}
                           className="px-2.5 py-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 rounded-lg text-xs font-semibold transition-all inline-block"
@@ -998,6 +1233,76 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                   </ul>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2B: LEADS & ENQUIRIES CRM */}
+        {activeTab === "LEADS" && (
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold text-white">Incoming Publisher Leads &amp; Demo Enquiries</h2>
+                <span className="text-xs text-slate-400">Submitted from newslinks.in/contact</span>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="bg-slate-950/60 border-b border-slate-800 text-xs font-bold uppercase text-slate-400">
+                    <th className="py-3.5 px-4">Contact</th>
+                    <th className="py-3.5 px-4">Publication &amp; City</th>
+                    <th className="py-3.5 px-4">Interest</th>
+                    <th className="py-3.5 px-4">Message</th>
+                    <th className="py-3.5 px-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {leads.map((lead) => (
+                    <tr key={lead.id} className="hover:bg-slate-800/30">
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-white text-xs">{lead.name}</div>
+                        <div className="text-xs text-slate-400">{lead.email}</div>
+                        <div className="text-[11px] text-slate-500">{lead.phone}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-200 text-xs">{lead.organization}</div>
+                        <div className="text-[11px] text-slate-400">{lead.city || "—"}</div>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-amber-300">{lead.requirements || "General"}</td>
+                      <td className="py-3.5 px-4 text-xs text-slate-300 max-w-xs truncate">{lead.message}</td>
+                      <td className="py-3.5 px-4">
+                        <select
+                          value={lead.status}
+                          onChange={async (e) => {
+                            const nextStatus = e.target.value;
+                            setLeads((prev) =>
+                              prev.map((x) => (x.id === lead.id ? { ...x, status: nextStatus } : x)),
+                            );
+                            await fetch("/api/superadmin/leads", {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ id: lead.id, status: nextStatus }),
+                            }).catch(() => {});
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        >
+                          {["NEW", "CONTACTED", "QUALIFIED", "DEMO_SCHEDULED", "PROPOSAL_SENT", "NEGOTIATION", "CONVERTED", "REJECTED"].map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                  {leads.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-xs text-slate-500">
+                        No enquiries yet. Submissions from /contact will appear here.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         )}
@@ -1432,8 +1737,14 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                       <div className="font-bold text-white text-sm">{t.customDomain}</div>
                       <div className="text-xs text-slate-400">Tenant: {t.name} (newslinks.in/{t.slug})</div>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                      SSL Active
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase border ${
+                        t.customDomainVerified
+                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                          : "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                      }`}
+                    >
+                      {t.customDomainVerified ? "Verified SSL" : "Pending DNS"}
                     </span>
                   </div>
                 ))}
@@ -2261,6 +2572,202 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                   className="px-5 py-2 bg-purple-600 hover:bg-purple-500 font-bold text-white rounded-lg text-sm shadow-md"
                 >
                   {planSaving ? "Saving..." : "Save Plan & Modules"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SUPER ADMIN PROFILE & PASSWORD */}
+      {activeTab === "PROFILE" && (
+        <div className="max-w-7xl mx-auto px-6 pb-12 grid md:grid-cols-2 gap-6">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <h2 className="text-base font-bold text-white mb-1">Super Admin Profile</h2>
+            <p className="text-xs text-slate-400 mb-4">Update your platform administrator name, login email, and phone.</p>
+            <form onSubmit={handleSaveSaProfile} className="space-y-4">
+              {saProfileMsg && (
+                <div className={`p-3 rounded-xl text-xs ${saProfileMsg.startsWith("Error") ? "bg-rose-500/10 border border-rose-500/30 text-rose-300" : "bg-emerald-500/10 border border-emerald-500/30 text-emerald-300"}`}>
+                  {saProfileMsg}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  value={saProfile.name}
+                  onChange={(e) => setSaProfile({ ...saProfile, name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Login Email</label>
+                <input
+                  type="email"
+                  required
+                  value={saProfile.email}
+                  onChange={(e) => setSaProfile({ ...saProfile, email: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Phone</label>
+                <input
+                  type="text"
+                  value={saProfile.phone}
+                  onChange={(e) => setSaProfile({ ...saProfile, phone: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={saProfileSaving}
+                className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm rounded-xl"
+              >
+                {saProfileSaving ? "Saving..." : "Save Profile"}
+              </button>
+            </form>
+          </div>
+
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <h2 className="text-base font-bold text-white mb-1">Change Super Admin Password</h2>
+            <p className="text-xs text-slate-400 mb-4">Rotate your master console password. Minimum 8 characters.</p>
+            <form onSubmit={handleSaveSaPassword} className="space-y-4">
+              {saPassMsg && (
+                <div className={`p-3 rounded-xl text-xs ${saPassMsg.startsWith("Error") ? "bg-rose-500/10 border border-rose-500/30 text-rose-300" : "bg-emerald-500/10 border border-emerald-500/30 text-emerald-300"}`}>
+                  {saPassMsg}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Current Password</label>
+                <input
+                  type="password"
+                  required
+                  value={saPasswords.currentPassword}
+                  onChange={(e) => setSaPasswords({ ...saPasswords, currentPassword: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">New Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={saPasswords.newPassword}
+                  onChange={(e) => setSaPasswords({ ...saPasswords, newPassword: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Confirm New Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={saPasswords.confirmPassword}
+                  onChange={(e) => setSaPasswords({ ...saPasswords, confirmPassword: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={saPassSaving}
+                className="px-5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm rounded-xl"
+              >
+                {saPassSaving ? "Updating..." : "Update Password"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* EDIT PUBLISHER MODAL */}
+      {editModalOpen && editTargetTenant && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-6 shadow-2xl">
+            <h3 className="text-lg font-black text-white mb-1">
+              Edit Publisher — {editTargetTenant.name}
+            </h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Slug: <span className="font-mono text-amber-400">/{editTargetTenant.slug}</span>
+            </p>
+            <form onSubmit={handleSaveEditTenant} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Publication Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Owner Name</label>
+                  <input
+                    type="text"
+                    value={editForm.ownerName}
+                    onChange={(e) => setEditForm({ ...editForm, ownerName: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Owner Phone</label>
+                  <input
+                    type="text"
+                    value={editForm.ownerPhone}
+                    onChange={(e) => setEditForm({ ...editForm, ownerPhone: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Owner Email</label>
+                <input
+                  type="email"
+                  value={editForm.ownerEmail}
+                  onChange={(e) => setEditForm({ ...editForm, ownerEmail: e.target.value })}
+                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Custom Domain</label>
+                  <input
+                    type="text"
+                    value={editForm.customDomain}
+                    onChange={(e) => setEditForm({ ...editForm, customDomain: e.target.value })}
+                    placeholder="news.domain.in"
+                    className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">Valid Until</label>
+                  <input
+                    type="date"
+                    value={editForm.validUntil}
+                    onChange={(e) => setEditForm({ ...editForm, validUntil: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                  />
+                </div>
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="px-5 py-2 bg-amber-500 hover:bg-amber-400 font-bold text-slate-950 rounded-lg text-sm"
+                >
+                  {editSaving ? "Saving..." : "Save Changes"}
                 </button>
               </div>
             </form>
