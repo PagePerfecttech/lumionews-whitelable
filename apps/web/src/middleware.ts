@@ -142,6 +142,12 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // Never run page redirects or tenant rewrites on internal/public API routes
+  // (prevents middleware fetch recursion on /api/redirects and /api/saas/*).
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.next();
+  }
+
   // On the main SaaS platform domain (newslinks.in), allow the landing page without license lock
   if (isPlatformHost && pathname === "/") {
     const requestHeaders = new Headers(req.headers);
