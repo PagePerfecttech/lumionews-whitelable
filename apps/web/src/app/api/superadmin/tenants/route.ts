@@ -12,6 +12,7 @@ import {
 } from "@/lib/saas-license";
 import { requireSuperAdmin } from "@/lib/superadmin-guard";
 import { encryptSecret, maskSecret } from "@/lib/crypto/secrets";
+import { logSuperAdminAction } from "@/lib/superadmin-audit";
 
 export const dynamic = "force-dynamic";
 
@@ -119,6 +120,14 @@ export async function POST(req: NextRequest) {
       const updated = await prisma.tenant.update({
         where: { id },
         data: { status: nextStatus },
+      });
+
+      await logSuperAdminAction({
+        action: nextStatus === "SUSPENDED" ? "TENANT_SUSPENDED" : "TENANT_ACTIVATED",
+        entityType: "Tenant",
+        entityId: id,
+        tenantId: id,
+        details: { slug: existing.slug, nextStatus },
       });
 
       return NextResponse.json({
@@ -230,6 +239,14 @@ export async function POST(req: NextRequest) {
           },
         });
       }
+
+      await logSuperAdminAction({
+        action: "CLIENT_PASSWORD_RESET",
+        entityType: "User",
+        entityId: adminUser.id,
+        tenantId: tenant.id,
+        details: { email: adminUser.email, forceChange },
+      });
 
       return NextResponse.json({
         success: true,

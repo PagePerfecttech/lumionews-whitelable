@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { SuperAdminDashboard, type LeadRecord, type PlatformMetrics, type TenantRecord } from "@/components/superadmin/superadmin-dashboard";
+import { SuperAdminConsole } from "@/components/superadmin/superadmin-console";
+import type { LeadRecord, PlatformMetrics, TenantRecord } from "@/components/superadmin/types";
 import { prisma } from "@rayalaseema/db";
 import { getPlanMeta, normalizeTenantFeatures } from "@/lib/saas-license";
 
@@ -16,6 +17,7 @@ export default async function SuperAdminPage() {
   let platformMetrics: PlatformMetrics = {
     totalArticles: 0,
     totalUsers: 0,
+    totalReporters: 0,
     failedInvoices: 0,
     expiringSoon: 0,
     leadCount: 0,
@@ -23,7 +25,7 @@ export default async function SuperAdminPage() {
   };
 
   try {
-    const [dbTenants, dbLeads, failedInvoices, mediaAgg, userCount] = await Promise.all([
+    const [dbTenants, dbLeads, failedInvoices, mediaAgg, userCount, reporterCount] = await Promise.all([
       prisma.tenant.findMany({
         orderBy: { createdAt: "desc" },
         include: {
@@ -39,6 +41,7 @@ export default async function SuperAdminPage() {
       prisma.invoice.count({ where: { status: "FAILED" } }).catch(() => 0),
       prisma.media.aggregate({ _sum: { size: true } }).catch(() => ({ _sum: { size: 0 } })),
       prisma.user.count().catch(() => 0),
+      prisma.user.count({ where: { role: "REPORTER" } }).catch(() => 0),
     ]);
 
     const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -92,6 +95,7 @@ export default async function SuperAdminPage() {
     platformMetrics = {
       totalArticles,
       totalUsers: userCount,
+      totalReporters: reporterCount,
       failedInvoices,
       expiringSoon,
       leadCount: leadsList.length,
@@ -102,7 +106,7 @@ export default async function SuperAdminPage() {
   }
 
   return (
-    <SuperAdminDashboard
+    <SuperAdminConsole
       initialTenants={tenantsList}
       initialLeads={leadsList}
       platformMetrics={platformMetrics}
