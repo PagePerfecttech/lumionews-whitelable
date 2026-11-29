@@ -18,10 +18,13 @@ export const dynamic = "force-dynamic";
 // to the site-wide OG image (resolved via metadataBase) when nothing is
 // published yet.
 export async function generateMetadata(): Promise<Metadata> {
+  const tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
+  const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
   const [latest, config] = await Promise.all([
     prisma.epaperEdition.findFirst({
       where: {
         active: true,
+        ...tenantFilter,
         OR: [
           { status: "ready" },
           { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -31,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
       orderBy: { date: "desc" },
       select: { pages: { where: { pageNumber: 1 }, select: { imageUrl: true }, take: 1 } },
     }).catch(() => null),
-    getSiteConfig().catch(() => ({} as Record<string, string>)),
+    getSiteConfig(tenantSlug).catch(() => ({} as Record<string, string>)),
   ]);
   const front = latest?.pages[0]?.imageUrl;
   const brandTitle = config.site_title || getTenantConfig().name || "News";
@@ -63,11 +66,14 @@ export default async function EpaperPage({
   searchParams: Promise<{ date?: string; edition?: string }>;
 }) {
   const { date, edition } = await searchParams.catch(() => ({} as { date?: string; edition?: string }));
-  const config = await getSiteConfig().catch(() => ({}));
+  const headerList = await headers();
+  const tenantSlug = headerList.get("x-tenant-slug") || undefined;
+  const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
+  const config = await getSiteConfig(tenantSlug).catch(() => ({}));
   const editionKey = edition || "main";
 
   // SaaS Plan Feature Gate: Check if digital ePaper is enabled for this publication tier
-  const isEpaperAllowed = await isFeatureAllowed("enableEpaper");
+  const isEpaperAllowed = await isFeatureAllowed("enableEpaper", tenantSlug);
   if (!isEpaperAllowed) {
     return (
       <div style={{ minHeight: "100vh", background: "#f8fafc" }}>
@@ -92,10 +98,7 @@ export default async function EpaperPage({
 
   // On the epaper.* subdomain the /epaper subtree is served at the root, so
   // emit root-relative links instead of "/epaper..." to keep URLs clean.
-  let host = "";
-  try {
-    host = ((await headers()).get("host") || "").toLowerCase();
-  } catch { }
+  const host = (headerList.get("host") || "").toLowerCase();
   const onSub = host.startsWith("epaper.");
 
   // Ready editions, newest first. Explicitly exclude KILLED workflow state.
@@ -104,6 +107,7 @@ export default async function EpaperPage({
     editions = await prisma.epaperEdition.findMany({
       where: {
         active: true,
+        ...tenantFilter,
         OR: [
           { status: "ready" },
           { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -131,6 +135,7 @@ export default async function EpaperPage({
         where: {
           date: new Date(`${selDate}T00:00:00.000Z`),
           edition: editionKey,
+          ...tenantFilter,
           OR: [
             { status: "ready" },
             { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },

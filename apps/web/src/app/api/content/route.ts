@@ -159,20 +159,10 @@ export async function GET(req: NextRequest) {
 
     if (sessionTenantId) {
       where.tenantId = sessionTenantId;
-    } else if (resolvedTenantId || tenantSlug) {
-      const tenantClause = resolvedTenantId
-        ? [{ tenantId: resolvedTenantId }, { tenantId: null }]
-        : [{ tenant: { slug: tenantSlug! } }, { tenantId: null }];
-
-      if (where.OR) {
-        const existingOr = where.OR;
-        delete where.OR;
-        where.AND = [{ OR: existingOr }, { OR: tenantClause }];
-      } else if (where.AND) {
-        where.AND.push({ OR: tenantClause });
-      } else {
-        where.OR = tenantClause;
-      }
+    } else if (resolvedTenantId) {
+      where.tenantId = resolvedTenantId;
+    } else if (tenantSlug) {
+      where.tenant = { slug: tenantSlug };
     }
 
     // Stable ordering for cursor pagination - createdAt alone isn't unique

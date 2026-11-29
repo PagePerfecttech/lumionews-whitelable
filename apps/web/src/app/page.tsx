@@ -63,7 +63,7 @@ export default async function HomePage() {
         where: {
           type: "BREAKING_NEWS",
           status: "PUBLISHED",
-          ...(tenantSlug ? { OR: [{ tenant: { slug: tenantSlug } }, { tenantId: null }] } : {}),
+          ...(tenantSlug ? { tenant: { slug: tenantSlug } } : {}),
         },
         orderBy: { createdAt: "desc" },
         take: 6,
@@ -73,8 +73,8 @@ export default async function HomePage() {
         console.error("[HomePage] breakingNews error:", err);
         return [];
       }),
-    getMenuItems("HEADER").catch(() => []),
-    getMenuItems("MOBILE").catch(() => []),
+    getMenuItems("HEADER", tenantSlug || undefined).catch(() => []),
+    getMenuItems("MOBILE", tenantSlug || undefined).catch(() => []),
   ]);
   const breakingNews = (breakingRows || []).map((b) => ({ id: b.id, text: cleanHeadline(b.title) }));
   const activeLayout = ((config as any).homepage_layout || (config as any).theme_template || "broadsheet").toLowerCase().trim();

@@ -5,6 +5,11 @@ import { randomBytes } from "node:crypto";
 import { normalizeEmail } from "@/lib/email";
 import { generateUniqueUserCode } from "@/lib/user-code";
 import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
+import {
+  getDefaultFeaturesForPlan,
+  getPlanMeta,
+  normalizeTenantFeatures,
+} from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
@@ -56,14 +61,10 @@ export async function GET(req: NextRequest) {
         ownerEmail: t.ownerEmail,
         ownerPhone: t.ownerPhone,
         status: t.status,
-        planId: t.planId,
-        planName:
-          t.planId === "bundle"
-            ? "Mobile Bundle"
-            : t.planId === "pro"
-            ? "Pro Publisher"
-            : "Basic Portal",
-        amount: t.planId === "bundle" ? 2999 : t.planId === "pro" ? 1499 : 499,
+        planId: getPlanMeta(t.planId).id,
+        planName: getPlanMeta(t.planId).name,
+        amount: getPlanMeta(t.planId).amountInr,
+        features: normalizeTenantFeatures(t.planId, t.features),
         validUntil: t.validUntil ? t.validUntil.toISOString() : null,
         articleCount: t._count.contents,
         invoiceCount: t._count.invoices,
@@ -116,6 +117,33 @@ export async function POST(req: NextRequest) {
         success: true,
         tenant: updated,
         message: `Tenant status updated to ${nextStatus}.`,
+      });
+    }
+
+    // 1b. Update Plan & Module Features for a Tenant
+    if (action === "update-plan" && id) {
+      const existing = await prisma.tenant.findUnique({ where: { id } });
+      if (!existing) {
+        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+      }
+      const nextPlanMeta = getPlanMeta(body.planId || existing.planId);
+      const nextFeatures =
+        body.features && typeof body.features === "object"
+          ? normalizeTenantFeatures(nextPlanMeta.id, body.features)
+          : getDefaultFeaturesForPlan(nextPlanMeta.id);
+
+      const updated = await prisma.tenant.update({
+        where: { id },
+        data: {
+          planId: nextPlanMeta.id,
+          features: nextFeatures,
+          ...(body.status ? { status: body.status } : {}),
+        },
+      });
+      return NextResponse.json({
+        success: true,
+        tenant: updated,
+        message: `Updated ${existing.name} to ${nextPlanMeta.name}.`,
       });
     }
 
@@ -196,8 +224,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const plan = planId || "pro";
-    const amount = plan === "bundle" ? 2999 : plan === "pro" ? 1499 : 499;
+    const planMeta = getPlanMeta(planId);
+    const plan = planMeta.id;
+    const amount = planMeta.amountInr;
     const cleanEmail = ownerEmail ? normalizeEmail(String(ownerEmail)) : null;
 
     let credentials: { email: string; tempPassword: string; loginCode: string } | null = null;
@@ -214,14 +243,7 @@ export async function POST(req: NextRequest) {
           planId: plan,
           status: "ACTIVE",
           validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-          features: {
-            epaper: true,
-            mobileApi: true,
-            ads: true,
-            shortNews: true,
-            onesignal: true,
-            flutterApp: plan === "bundle",
-          },
+          features: getDefaultFeaturesForPlan(plan),
         },
       });
 

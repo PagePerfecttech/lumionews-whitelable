@@ -11,9 +11,20 @@ import { prisma, MenuLocation, resolveItemHref, type MenuItem } from "@rayalasee
 // menu in THIS app after publishing, which busts the tag instantly (admin's own
 // revalidateTag can't reach this separate process). The short 15s TTL is just a
 // safety net so the menu self-heals even if that ping is missed.
-async function getMenuImpl(location: MenuLocation): Promise<MenuItem[]> {
+async function getMenuImpl(location: MenuLocation, tenantSlug?: string): Promise<MenuItem[]> {
   try {
-    const menu = await prisma.menu.findUnique({ where: { location } });
+    let tenantId: string | null = null;
+    if (tenantSlug) {
+      const tenant = await prisma.tenant.findUnique({
+        where: { slug: tenantSlug },
+        select: { id: true },
+      });
+      if (!tenant) return [];
+      tenantId = tenant.id;
+    }
+    const menu = await prisma.menu.findFirst({
+      where: { location, tenantId },
+    });
     if (!menu || !menu.isPublished) return [];
     return (menu.items as unknown as MenuItem[]) ?? [];
   } catch {
@@ -21,25 +32,34 @@ async function getMenuImpl(location: MenuLocation): Promise<MenuItem[]> {
   }
 }
 
-const getHeader = unstable_cache(() => getMenuImpl(MenuLocation.HEADER), ["menu-header"], {
-  revalidate: 15,
-  tags: ["menu"],
-});
-const getFooter = unstable_cache(() => getMenuImpl(MenuLocation.FOOTER), ["menu-footer"], {
-  revalidate: 15,
-  tags: ["menu"],
-});
-const getMobile = unstable_cache(() => getMenuImpl(MenuLocation.MOBILE), ["menu-mobile"], {
-  revalidate: 15,
-  tags: ["menu"],
-});
-
-export async function getMenuItems(location: "HEADER" | "FOOTER" | "MOBILE"): Promise<MenuItem[]> {
-  switch (location) {
-    case "HEADER": return getHeader();
-    case "FOOTER": return getFooter();
-    case "MOBILE": return getMobile();
+export async function getMenuItems(
+  location: "HEADER" | "FOOTER" | "MOBILE",
+  tenantSlug?: string,
+): Promise<MenuItem[]> {
+  let slug = tenantSlug;
+  if (!slug) {
+    try {
+      const { headers } = await import("next/headers");
+      slug = (await headers()).get("x-tenant-slug") || undefined;
+    } catch {}
   }
+  const cacheScope = slug || "default";
+  const enumLoc =
+    location === "HEADER"
+      ? MenuLocation.HEADER
+      : location === "FOOTER"
+      ? MenuLocation.FOOTER
+      : MenuLocation.MOBILE;
+
+  const cachedFn = unstable_cache(
+    () => getMenuImpl(enumLoc, slug),
+    [`menu-${location.toLowerCase()}-${cacheScope}`],
+    {
+      revalidate: 15,
+      tags: ["menu", `menu-${cacheScope}`],
+    },
+  );
+  return cachedFn();
 }
 
 export { resolveItemHref };

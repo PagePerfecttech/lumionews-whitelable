@@ -18,7 +18,7 @@ import { Sidebar } from "@/components/sidebar";
 import { AdminProviders } from "@/components/admin-providers";
 import { canVisit, landingFor, type Role } from "@/lib/roles";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getLicenseStatus, type LicenseInfo } from "@/lib/saas-license";
+import { getLicenseStatus, getPlanMeta, normalizeTenantFeatures, type LicenseInfo } from "@/lib/saas-license";
 import { prisma } from "@rayalaseema/db";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -64,21 +64,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
         isManaged: true,
         status: tenantRecord.status as any,
         planId: tenantRecord.planId,
-        planName:
-          tenantRecord.planId === "bundle"
-            ? "Mobile Bundle"
-            : tenantRecord.planId === "basic"
-              ? "Basic Portal"
-              : "Pro Publisher",
+        planName: getPlanMeta(tenantRecord.planId).name,
         paymentUrl: null,
-        features: {
-          enableEpaper: (tenantRecord.features as any)?.epaper !== false,
-          enableMobileApi: (tenantRecord.features as any)?.mobileApi !== false,
-          enableYouTubeSync: (tenantRecord.features as any)?.youtubeSync !== false,
-          enableMandiRates: true,
-          enablePreciousMetals: true,
-          enablePolls: true,
-        },
+        features: normalizeTenantFeatures(tenantRecord.planId, tenantRecord.features),
       }
     : await getLicenseStatus();
   if (license.status === "UNLICENSED") {
@@ -137,27 +125,18 @@ export default async function DashboardLayout({ children }: { children: React.Re
     pathname.startsWith("/admin/onboarding") ||
     pathname.startsWith("/reporter") ||
     pathname.startsWith("/admin/reporter") ||
-    // Forced password change has the floor - KYC nudge would just be noise
-    // on top of "you can't navigate elsewhere until you set a password".
+    // Forced password change & first-time BYOK setup have the floor
     pathname === "/change-password" ||
-    pathname === "/admin/change-password";
+    pathname === "/admin/change-password" ||
+    pathname === "/admin/setup-portal";
 
-  // Reporter portal has its own chrome (ReporterShell: red header + bottom
-  // tab bar). The admin sidebar would just sit behind it as dead space -
-  // and worse, a REPORTER has nothing to click in the admin nav anyway.
-  // Same suppression for /change-password where the user is locked to a
-  // single screen.
   const suppressSidebar =
     pathname.startsWith("/reporter") ||
     pathname.startsWith("/admin/reporter") ||
     pathname === "/change-password" ||
-    pathname === "/admin/change-password";
+    pathname === "/admin/change-password" ||
+    pathname === "/admin/setup-portal";
 
-  // ADMINs are exempt from KYC server-side (see lib/kyc-guard.ts) - they
-  // can publish without verification, so nagging them with a banner that
-  // says "Complete your KYC to enable publishing" is factually wrong.
-  // Editors + sub-editors still see the banner because publish APIs gate
-  // them on VERIFIED.
   const suppressKycForRole = initialRole === "ADMIN";
 
   // Fetch client publication branding from DB (scoped to logged-in tenant when available)
@@ -165,6 +144,21 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const siteTitle = siteConfig.site_title || siteConfig.site_title_local || "";
   const logoUrl = siteConfig.logo_url || "";
   const brandColor = siteConfig.brand_color || "";
+
+  // First-time tenant admin onboarding gate: after changing temporary password,
+  // guide the admin through the BYOK & branding setup wizard once.
+  if (
+    tenantRecord &&
+    initialRole === "ADMIN" &&
+    !sessionState.mustChangePassword &&
+    siteConfig.portal_setup_completed !== "true" &&
+    pathname !== "/admin/setup-portal" &&
+    pathname !== "/admin/change-password" &&
+    pathname !== "/change-password" &&
+    !pathname.startsWith("/admin/subscription")
+  ) {
+    redirect("/admin/setup-portal");
+  }
 
   return (
     <AdminProviders session={session}>

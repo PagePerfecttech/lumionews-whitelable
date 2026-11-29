@@ -63,12 +63,13 @@ export default function ChangePasswordPage() {
         return;
       }
       toast.success("Password updated.");
-      // Hard navigation triggers a fresh server request. The root layout
-      // reads mustChangePassword from the DB (not the JWT), sees it's
-      // false now, and falls through to the regular role-based routing -
-      // REPORTERs land on /reporter, admins on /, etc. No JWT refresh
-      // needed.
-      window.location.assign("/");
+      // First-time tenant admins go straight into the BYOK & Branding Setup Wizard;
+      // reporters / editors return to their role landing page.
+      if (role === "ADMIN" && mustChange) {
+        window.location.assign("/admin/setup-portal");
+      } else {
+        window.location.assign("/admin");
+      }
     } catch (e: any) {
       toast.error(e?.message || "Could not change password");
       setSubmitting(false);

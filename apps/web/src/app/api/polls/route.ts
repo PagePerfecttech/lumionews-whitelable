@@ -45,8 +45,13 @@ function serialise(poll: PollWithOptions, votedOptionIds: Set<string>) {
 // answered.
 export async function GET(req: NextRequest) {
   try {
+    const tenantSlug = req.headers.get("x-tenant-slug");
     const polls = await prisma.poll.findMany({
-      where: { active: true, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      where: {
+        active: true,
+        ...(tenantSlug ? { tenant: { slug: tenantSlug } } : {}),
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       include: { options: { orderBy: { id: "asc" } } },
       orderBy: { createdAt: "desc" },
     });

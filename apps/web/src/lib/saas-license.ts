@@ -15,6 +15,8 @@ export type LicenseStatus =
 export type LockScope = "ADMIN_ONLY" | "FULL_SITE";
 
 export interface LicenseFeatures {
+  enableWebPortal?: boolean;
+  enableBreakingNews?: boolean;
   enableEpaper?: boolean;
   enableMobileApi?: boolean;
   enableYouTubeSync?: boolean;
@@ -23,7 +25,89 @@ export interface LicenseFeatures {
   enablePreciousMetals?: boolean;
   enablePolls?: boolean;
   enableStringers?: boolean;
+  enableCustomDomain?: boolean;
+  enableByokStorage?: boolean;
   [key: string]: boolean | undefined;
+}
+
+export type CanonicalPlanId = "basic" | "pro" | "bundle";
+
+export function normalizePlanId(planId?: string | null): CanonicalPlanId {
+  const raw = (planId || "pro").toLowerCase().trim();
+  if (raw === "basic" || raw === "website_basic") return "basic";
+  if (raw === "bundle" || raw === "web_app_bundle") return "bundle";
+  return "pro";
+}
+
+export function getPlanMeta(planId?: string | null): {
+  id: CanonicalPlanId;
+  name: string;
+  amountInr: number;
+  amountPaise: number;
+} {
+  const id = normalizePlanId(planId);
+  if (id === "basic") {
+    return { id: "basic", name: "Basic Portal", amountInr: 499, amountPaise: 49900 };
+  }
+  if (id === "bundle") {
+    return { id: "bundle", name: "Mobile Bundle", amountInr: 2999, amountPaise: 299900 };
+  }
+  return { id: "pro", name: "Pro Publisher", amountInr: 1499, amountPaise: 149900 };
+}
+
+export function getDefaultFeaturesForPlan(planId?: string | null): Required<Omit<LicenseFeatures, string>> & LicenseFeatures {
+  const id = normalizePlanId(planId);
+  const isProOrAbove = id === "pro" || id === "bundle";
+  const isBundle = id === "bundle";
+  return {
+    enableWebPortal: true,
+    enableBreakingNews: true,
+    enableLiveTv: true,
+    enablePolls: true,
+    enableEpaper: isProOrAbove,
+    enableYouTubeSync: isProOrAbove,
+    enableMandiRates: isProOrAbove,
+    enablePreciousMetals: isProOrAbove,
+    enableStringers: isProOrAbove,
+    enableCustomDomain: isProOrAbove,
+    enableByokStorage: true,
+    enableMobileApi: isBundle,
+  };
+}
+
+/**
+ * Normalizes a tenant's stored `features` JSON (handling both canonical `enable*`
+ * keys and legacy `epaper` / `mobileApi` / `flutterApp` keys) with plan defaults.
+ */
+export function normalizeTenantFeatures(
+  planId?: string | null,
+  rawFeatures?: unknown,
+): LicenseFeatures {
+  const defaults = getDefaultFeaturesForPlan(planId);
+  const raw = (rawFeatures && typeof rawFeatures === "object" ? rawFeatures : {}) as Record<string, unknown>;
+
+  const pick = (canonical: keyof LicenseFeatures, ...legacyKeys: string[]): boolean => {
+    if (typeof raw[canonical as string] === "boolean") return raw[canonical as string] as boolean;
+    for (const k of legacyKeys) {
+      if (typeof raw[k] === "boolean") return raw[k] as boolean;
+    }
+    return Boolean(defaults[canonical]);
+  };
+
+  return {
+    enableWebPortal: pick("enableWebPortal"),
+    enableBreakingNews: pick("enableBreakingNews"),
+    enableLiveTv: pick("enableLiveTv"),
+    enablePolls: pick("enablePolls"),
+    enableEpaper: pick("enableEpaper", "epaper"),
+    enableYouTubeSync: pick("enableYouTubeSync", "youtubeSync"),
+    enableMandiRates: pick("enableMandiRates", "mandiRates"),
+    enablePreciousMetals: pick("enablePreciousMetals", "preciousMetals"),
+    enableStringers: pick("enableStringers", "stringers"),
+    enableCustomDomain: pick("enableCustomDomain", "customDomain"),
+    enableByokStorage: pick("enableByokStorage", "byokStorage"),
+    enableMobileApi: pick("enableMobileApi", "mobileApi", "flutterApp"),
+  };
 }
 
 export interface LicenseInfo {
@@ -424,7 +508,10 @@ export function isLicenseLocked(license: LicenseInfo, area: "ADMIN" | "FRONTEND"
 /**
  * Checks whether a specific modular feature is unlocked for this client.
  */
-export async function isFeatureAllowed(feature: keyof LicenseFeatures): Promise<boolean> {
+export async function isFeatureAllowed(
+  feature: keyof LicenseFeatures,
+  explicitTenantSlug?: string,
+): Promise<boolean> {
   // Allow explicit override via environment variables (e.g. ENABLE_EPAPER=true)
   if (feature === "enableEpaper") {
     const envVal = process.env.ENABLE_EPAPER ?? process.env.NEXT_PUBLIC_ENABLE_EPAPER;
@@ -435,6 +522,34 @@ export async function isFeatureAllowed(feature: keyof LicenseFeatures): Promise<
     const envVal = process.env.ENABLE_MOBILE_API ?? process.env.NEXT_PUBLIC_ENABLE_MOBILE_API;
     if (envVal === "true" || envVal === "1") return true;
     if (envVal === "false" || envVal === "0") return false;
+  }
+
+  // Multi-tenant DB check: resolve current tenant from explicit slug or request headers
+  let slug = explicitTenantSlug;
+  if (!slug) {
+    try {
+      const { headers } = await import("next/headers");
+      slug = (await headers()).get("x-tenant-slug") || undefined;
+    } catch { }
+  }
+
+  if (slug) {
+    const tenant = await prisma.tenant
+      .findUnique({
+        where: { slug },
+        select: { status: true, planId: true, features: true },
+      })
+      .catch(() => null);
+    if (tenant) {
+      if (tenant.status === "SUSPENDED" || tenant.status === "EXPIRED" || tenant.status === "CANCELLED") {
+        return false;
+      }
+      const normalized = normalizeTenantFeatures(tenant.planId, tenant.features);
+      if (normalized[feature] !== undefined) {
+        return Boolean(normalized[feature]);
+      }
+      return true;
+    }
   }
 
   // Standalone / White-label mode: If no centralized SaaS license key is configured,
@@ -560,63 +675,63 @@ export async function fetchRenewalPaymentUrl(): Promise<{
 
 export const SAAS_CATALOG_PLANS = [
   {
-    code: "website_basic",
-    name: "Website Basic",
+    code: "basic",
+    name: "Basic Portal",
     priceFormatted: "₹499 / month",
     amount: 49900,
     currency: "INR",
     billingCycle: "Monthly",
-    description: "Standard white-label news portal with breaking news ticker, YouTube sync, 24x7 Live TV, Mandi rates, and Gold/Silver widgets.",
+    description: "White-label news portal with breaking news ticker, live TV player, reader polls, and BYOK Cloudflare R2 storage.",
     features: [
       { key: "enableWebPortal", name: "Responsive News Portal & Admin CMS", included: true },
       { key: "enableBreakingNews", name: "Live Breaking News Ticker", included: true },
-      { key: "enableYouTubeSync", name: "YouTube Channel Auto-Sync & Video IQ", included: true },
       { key: "enableLiveTv", name: "24x7 Live TV Stream Player", included: true },
-      { key: "enableMandiRates", name: "Mandi Market Rates Widget", included: true },
-      { key: "enablePreciousMetals", name: "Gold & Silver Live Rates", included: true },
       { key: "enablePolls", name: "Interactive Reader Polls", included: true },
-      { key: "enableEpaper", name: "Digital PDF ePaper Edition", included: false, note: "Requires Website Pro" },
-      { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: false, note: "Requires Newsroom Suite" },
+      { key: "enableByokStorage", name: "Cloudflare R2 & OneSignal BYOK", included: true },
+      { key: "enableEpaper", name: "Digital PDF ePaper Studio", included: false, note: "Requires Pro Publisher" },
+      { key: "enableYouTubeSync", name: "YouTube Auto-Sync & Video IQ", included: false, note: "Requires Pro Publisher" },
+      { key: "enableMandiRates", name: "Mandi & Gold/Silver Widgets", included: false, note: "Requires Pro Publisher" },
+      { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: false, note: "Requires Mobile Bundle" },
     ],
   },
   {
-    code: "website_pro",
-    name: "Website Pro + ePaper",
-    priceFormatted: "₹599 / month",
-    amount: 59900,
+    code: "pro",
+    name: "Pro Publisher + ePaper",
+    priceFormatted: "₹1,499 / month",
+    amount: 149900,
     currency: "INR",
     isPopular: true,
     billingCycle: "Monthly",
-    description: "Everything in Basic plus interactive digital PDF ePaper edition with crop & share, edition archive, and ePaper advertisement placements.",
+    description: "Everything in Basic plus digital PDF ePaper studio, YouTube Video IQ sync, Mandi & Gold/Silver rates, Stringers, and Custom Domain SSL.",
     features: [
       { key: "enableWebPortal", name: "Responsive News Portal & Admin CMS", included: true },
       { key: "enableBreakingNews", name: "Live Breaking News Ticker", included: true },
-      { key: "enableYouTubeSync", name: "YouTube Channel Auto-Sync & Video IQ", included: true },
       { key: "enableLiveTv", name: "24x7 Live TV Stream Player", included: true },
-      { key: "enableMandiRates", name: "Mandi Market Rates Widget", included: true },
-      { key: "enablePreciousMetals", name: "Gold & Silver Live Rates", included: true },
       { key: "enablePolls", name: "Interactive Reader Polls", included: true },
-      { key: "enableEpaper", name: "Digital PDF ePaper Edition", included: true, highlight: true },
-      { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: false, note: "Requires Newsroom Suite" },
+      { key: "enableByokStorage", name: "Cloudflare R2 & OneSignal BYOK", included: true },
+      { key: "enableEpaper", name: "Digital PDF ePaper Studio", included: true, highlight: true },
+      { key: "enableYouTubeSync", name: "YouTube Auto-Sync & Video IQ", included: true },
+      { key: "enableMandiRates", name: "Mandi & Gold/Silver Widgets", included: true },
+      { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: false, note: "Requires Mobile Bundle" },
     ],
   },
   {
-    code: "web_app_bundle",
-    name: "Newsroom Suite + Mobile Apps",
-    priceFormatted: "₹999 / month",
-    amount: 99900,
+    code: "bundle",
+    name: "Mobile Bundle Suite",
+    priceFormatted: "₹2,999 / month",
+    amount: 299900,
     currency: "INR",
     billingCycle: "Monthly",
-    description: "Complete media enterprise: Web Portal + ePaper + Journalist Mobile Field Reporting System + Consumer Mobile App (Android & iOS) with Push Notifications.",
+    description: "Complete media enterprise: Web Portal + ePaper + Journalist Field Reporting + Consumer Mobile App (Android & iOS) with Push Notifications.",
     features: [
       { key: "enableWebPortal", name: "Responsive News Portal & Admin CMS", included: true },
       { key: "enableBreakingNews", name: "Live Breaking News Ticker", included: true },
-      { key: "enableYouTubeSync", name: "YouTube Channel Auto-Sync & Video IQ", included: true },
       { key: "enableLiveTv", name: "24x7 Live TV Stream Player", included: true },
-      { key: "enableMandiRates", name: "Mandi Market Rates Widget", included: true },
-      { key: "enablePreciousMetals", name: "Gold & Silver Live Rates", included: true },
       { key: "enablePolls", name: "Interactive Reader Polls", included: true },
-      { key: "enableEpaper", name: "Digital PDF ePaper Edition", included: true },
+      { key: "enableByokStorage", name: "Cloudflare R2 & OneSignal BYOK", included: true },
+      { key: "enableEpaper", name: "Digital PDF ePaper Studio", included: true },
+      { key: "enableYouTubeSync", name: "YouTube Auto-Sync & Video IQ", included: true },
+      { key: "enableMandiRates", name: "Mandi & Gold/Silver Widgets", included: true },
       { key: "enableMobileApi", name: "Consumer Mobile App (Android/iOS)", included: true, highlight: true },
     ],
   },

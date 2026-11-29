@@ -62,15 +62,22 @@ export async function CategoryHubView({ slug }: { slug: string }) {
   const category = await prisma.category.findUnique({ where: { slug } });
   if (!category) return notFound();
 
+  let tenantSlug: string | undefined;
+  try {
+    const { headers } = await import("next/headers");
+    tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
+  } catch {}
+  const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
+
   const [config, articles, trending] = await Promise.all([
-    getSiteConfig(),
+    getSiteConfig(tenantSlug),
     prisma.content.findMany({
-      where: { categoryId: category.id, type: "ARTICLE", status: "PUBLISHED" },
+      where: { categoryId: category.id, type: "ARTICLE", status: "PUBLISHED", ...tenantFilter },
       orderBy: { publishedAt: "desc" },
       take: 30,
       select: { id: true, title: true, slug: true, summary: true, featuredImage: true, category: { select: { name: true, slug: true } } },
     }),
-    // Trending scoped to THIS category only (not site-wide).
+    // Trending scoped to THIS category only (and active tenant).
     getCategoryTrending(category.id, 8),
   ]);
 

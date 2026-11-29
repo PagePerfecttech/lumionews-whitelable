@@ -62,7 +62,7 @@ export async function lazyPublishDueScheduledContent() {
         status: "PUBLISHED",
       },
     });
-  } catch {}
+  } catch { }
 }
 
 // ---------- Helpers ----------
@@ -174,7 +174,7 @@ async function resolveTenantFilter(): Promise<{ tenant?: { slug: string } }> {
     if (slug) {
       return { tenant: { slug } };
     }
-  } catch {}
+  } catch { }
   return {};
 }
 
@@ -196,7 +196,7 @@ export const getSiteConfig = cache(async (tenantSlug?: string): Promise<Record<s
         const { headers } = await import("next/headers");
         const headerList = await headers();
         slug = headerList.get("x-tenant-slug") || undefined;
-      } catch {}
+      } catch { }
     }
 
     if (slug) {
@@ -364,7 +364,10 @@ export async function getHomepageData() {
       return [...brkRows, ...flashRows];
     }),
     prisma.category.findMany({
-      where: { active: true },
+      where: {
+        active: true,
+        ...(tFilter.tenant ? { OR: [tFilter, { tenantId: null }] } : {}),
+      },
       orderBy: { sortOrder: "asc" },
     }),
     prisma.content.findMany({
@@ -477,8 +480,9 @@ export async function getCartoonBySlug(slug: string) {
 }
 
 export async function getTrendingArticles(limit = 10) {
+  const tFilter = await resolveTenantFilter();
   return prisma.content.findMany({
-    where: { type: "ARTICLE", status: "PUBLISHED" },
+    where: { type: "ARTICLE", status: "PUBLISHED", ...tFilter },
     select: {
       id: true, title: true, slug: true, viewCount: true, publishedAt: true,
       category: { select: { slug: true } },
@@ -492,8 +496,9 @@ export async function getTrendingArticles(limit = 10) {
 // Trending within a single category - same shape as getTrendingArticles but
 // scoped to one categoryId, so a category hub's rail shows only its own stories.
 export async function getCategoryTrending(categoryId: string, limit = 8) {
+  const tFilter = await resolveTenantFilter();
   return prisma.content.findMany({
-    where: { type: "ARTICLE", status: "PUBLISHED", categoryId },
+    where: { type: "ARTICLE", status: "PUBLISHED", categoryId, ...tFilter },
     select: {
       id: true, title: true, slug: true, viewCount: true, publishedAt: true,
       category: { select: { slug: true } },
@@ -615,8 +620,9 @@ export async function getCricketScores(): Promise<CricketMatch[]> {
 // ---------- Per-type Content queries (Video, Reel, WebStory, Gallery, Cartoon) ----------
 
 export async function getVideos(limit = 5) {
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.content.findMany({
-    where: { type: "VIDEO", status: "PUBLISHED" },
+    where: { type: "VIDEO", status: "PUBLISHED", ...tFilter },
     orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
     take: limit,
     include: { category: { select: { name: true } } },
@@ -625,8 +631,9 @@ export async function getVideos(limit = 5) {
 }
 
 export async function getPhotoGalleries(limit = 4) {
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.content.findMany({
-    where: { type: "PHOTO_GALLERY", status: "PUBLISHED" },
+    where: { type: "PHOTO_GALLERY", status: "PUBLISHED", ...tFilter },
     orderBy: { createdAt: "desc" },
     take: limit,
   });
@@ -634,8 +641,9 @@ export async function getPhotoGalleries(limit = 4) {
 }
 
 export async function getWebStories(limit = 12) {
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.content.findMany({
-    where: { type: "WEB_STORY", status: "PUBLISHED" },
+    where: { type: "WEB_STORY", status: "PUBLISHED", ...tFilter },
     orderBy: { createdAt: "desc" },
     take: limit,
     include: { category: { select: { slug: true } } },
@@ -644,8 +652,9 @@ export async function getWebStories(limit = 12) {
 }
 
 export async function getReels(limit = 6) {
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.content.findMany({
-    where: { type: "REEL", status: "PUBLISHED" },
+    where: { type: "REEL", status: "PUBLISHED", ...tFilter },
     orderBy: { createdAt: "desc" },
     take: limit,
   });
@@ -653,8 +662,9 @@ export async function getReels(limit = 6) {
 }
 
 export async function getCartoons(limit = 5) {
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.content.findMany({
-    where: { type: "CARTOON", status: "PUBLISHED" },
+    where: { type: "CARTOON", status: "PUBLISHED", ...tFilter },
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     take: limit,
   });
@@ -676,12 +686,14 @@ export async function getAdsByPosition(position: string, path?: string | null) {
   // composes with the targetPath OR below without key collisions.
   const liveDate = { OR: [{ endDate: null }, { endDate: { gt: new Date() } }] };
 
+  const tFilter = await resolveTenantFilter();
+
   // Page targeting: a page-specific ad (targetPath === path) wins over a global
   // one (targetPath null/empty) for the same slot on that page. Try the
   // page-specific ad first; fall back to a global ad.
   if (path) {
     const pageAd = await prisma.ad.findFirst({
-      where: { position: position as AdPosition, active: true, targetPath: path, ...liveDate },
+      where: { position: position as AdPosition, active: true, targetPath: path, ...liveDate, ...tFilter },
       orderBy: { createdAt: "desc" },
     });
     if (pageAd) return [sanitizeAdRow(pageAd)];
@@ -691,6 +703,7 @@ export async function getAdsByPosition(position: string, path?: string | null) {
     where: {
       position: position as AdPosition,
       active: true,
+      ...tFilter,
       AND: [liveDate, { OR: [{ targetPath: null }, { targetPath: "" }] }],
     },
     orderBy: { createdAt: "desc" },
@@ -727,9 +740,11 @@ export async function getAdsByPosition(position: string, path?: string | null) {
 }
 
 export async function getAllAds() {
+  const tFilter = await resolveTenantFilter();
   const rows = await prisma.ad.findMany({
     where: {
       active: true,
+      ...tFilter,
       OR: [{ endDate: null }, { endDate: { gt: new Date() } }],
     },
   });
@@ -740,6 +755,7 @@ export async function getAllAds() {
 
 // myDistrictSlug: the user's preferred district (from cookie) - gets more articles
 export async function getDistrictArticles(myDistrictSlug?: string | null) {
+  const tFilter = await resolveTenantFilter();
   const districts = await prisma.district.findMany({
     where: { active: true },
     select: { id: true, name: true, nameEn: true, slug: true },
@@ -766,6 +782,7 @@ export async function getDistrictArticles(myDistrictSlug?: string | null) {
       createdAt: { gte: NEW_TEMPLATE_ARTICLE_CUTOFF },
       // Homepage district grid hides >24h-old stories (owner 2026-08-10).
       publishedAt: { gte: homepageFreshCutoff() },
+      ...tFilter,
       OR: [
         { constituencyId: { in: allConstIds } },
         ...districts.flatMap((d) => [

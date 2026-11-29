@@ -7,6 +7,7 @@ import { generateUniqueUserCode } from "@/lib/user-code";
 import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
 import { rateLimit } from "@/lib/rate-limit";
 import { sendPublisherWelcomeEmail } from "@/lib/saas-email";
+import { getDefaultFeaturesForPlan, getPlanMeta } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
@@ -77,8 +78,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const plan = planId || "pro";
-    const amount = plan === "bundle" ? 2999 : plan === "pro" ? 1499 : 499;
+    const planMeta = getPlanMeta(planId);
+    const plan = planMeta.id;
+    const amount = planMeta.amountInr;
 
     // Generate cryptographically random temporary password + unique branded login code
     const tempPassword = randomBytes(6).toString("base64url");
@@ -98,14 +100,7 @@ export async function POST(req: NextRequest) {
           planId: plan,
           status: "ACTIVE",
           validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), // 14 days initial trial
-          features: {
-            epaper: true,
-            mobileApi: true,
-            ads: true,
-            shortNews: true,
-            onesignal: true,
-            flutterApp: plan === "bundle",
-          },
+          features: getDefaultFeaturesForPlan(plan),
         },
       });
 

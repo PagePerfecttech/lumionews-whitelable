@@ -20,6 +20,7 @@ export interface TenantRecord {
   articleCount?: number;
   invoiceCount?: number;
   createdAt?: string;
+  features?: Record<string, boolean | undefined>;
 
   // Storage & API Vault Fields
   onesignalAppId?: string | null;
@@ -101,7 +102,97 @@ export interface SaaSRevenueMetrics {
 export function SuperAdminDashboard({ initialTenants }: { initialTenants: TenantRecord[] }) {
   const [tenants, setTenants] = useState<TenantRecord[]>(initialTenants);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<"TENANTS" | "BILLING" | "ADS" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS">("TENANTS");
+  const [activeTab, setActiveTab] = useState<"TENANTS" | "PACKAGES" | "BILLING" | "ADS" | "CLOUDFLARE" | "ONESIGNAL" | "SETTINGS">("TENANTS");
+
+  // Plan & Module Override Modal State
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [planTargetTenant, setPlanTargetTenant] = useState<TenantRecord | null>(null);
+  const [planDraftId, setPlanDraftId] = useState<string>("pro");
+  const [planDraftFeatures, setPlanDraftFeatures] = useState<Record<string, boolean>>({});
+  const [planSaving, setPlanSaving] = useState(false);
+
+  const openPlanModal = (t: TenantRecord) => {
+    setPlanTargetTenant(t);
+    setPlanDraftId(t.planId || "pro");
+    setPlanDraftFeatures({
+      enableWebPortal: t.features?.enableWebPortal ?? true,
+      enableBreakingNews: t.features?.enableBreakingNews ?? true,
+      enableLiveTv: t.features?.enableLiveTv ?? true,
+      enablePolls: t.features?.enablePolls ?? true,
+      enableByokStorage: t.features?.enableByokStorage ?? true,
+      enableEpaper: t.features?.enableEpaper ?? (t.planId === "pro" || t.planId === "bundle"),
+      enableYouTubeSync: t.features?.enableYouTubeSync ?? (t.planId === "pro" || t.planId === "bundle"),
+      enableMandiRates: t.features?.enableMandiRates ?? (t.planId === "pro" || t.planId === "bundle"),
+      enablePreciousMetals: t.features?.enablePreciousMetals ?? (t.planId === "pro" || t.planId === "bundle"),
+      enableStringers: t.features?.enableStringers ?? (t.planId === "pro" || t.planId === "bundle"),
+      enableCustomDomain: t.features?.enableCustomDomain ?? (t.planId === "pro" || t.planId === "bundle"),
+      enableMobileApi: t.features?.enableMobileApi ?? (t.planId === "bundle"),
+    });
+    setPlanModalOpen(true);
+  };
+
+  const applyPlanPreset = (nextPlanId: string) => {
+    setPlanDraftId(nextPlanId);
+    const isPro = nextPlanId === "pro" || nextPlanId === "bundle";
+    const isBundle = nextPlanId === "bundle";
+    setPlanDraftFeatures({
+      enableWebPortal: true,
+      enableBreakingNews: true,
+      enableLiveTv: true,
+      enablePolls: true,
+      enableByokStorage: true,
+      enableEpaper: isPro,
+      enableYouTubeSync: isPro,
+      enableMandiRates: isPro,
+      enablePreciousMetals: isPro,
+      enableStringers: isPro,
+      enableCustomDomain: isPro,
+      enableMobileApi: isBundle,
+    });
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!planTargetTenant) return;
+    setPlanSaving(true);
+    try {
+      const res = await fetch("/api/superadmin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update-plan",
+          id: planTargetTenant.id,
+          planId: planDraftId,
+          features: planDraftFeatures,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to update plan");
+      setTenants((prev) =>
+        prev.map((item) =>
+          item.id === planTargetTenant.id
+            ? {
+                ...item,
+                planId: planDraftId,
+                planName:
+                  planDraftId === "bundle"
+                    ? "Mobile Bundle"
+                    : planDraftId === "basic"
+                    ? "Basic Portal"
+                    : "Pro Publisher",
+                amount: planDraftId === "bundle" ? 2999 : planDraftId === "basic" ? 499 : 1499,
+                features: planDraftFeatures,
+              }
+            : item,
+        ),
+      );
+      setPlanModalOpen(false);
+    } catch (err: any) {
+      alert(err?.message || "Failed to update plan");
+    } finally {
+      setPlanSaving(false);
+    }
+  };
 
   // SaaS Network Ads State
   const [adsConfig, setAdsConfig] = useState<SaaSAdsConfig | null>(null);
@@ -621,6 +712,17 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </button>
 
           <button
+            onClick={() => setActiveTab("PACKAGES")}
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
+              activeTab === "PACKAGES"
+                ? "border-purple-400 text-purple-400 bg-purple-400/5"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            📦 Packages &amp; Modules
+          </button>
+
+          <button
             onClick={() => setActiveTab("BILLING")}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap ${
               activeTab === "BILLING"
@@ -766,6 +868,13 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                       </td>
                       <td className="py-4 px-4 text-right space-x-1.5 whitespace-nowrap">
                         <button
+                          onClick={() => openPlanModal(t)}
+                          className="px-2.5 py-1.5 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 rounded-lg text-xs font-semibold transition-all inline-block"
+                          title="Change Package & Toggle Tenant Modules"
+                        >
+                          📦 Plan
+                        </button>
+                        <button
                           onClick={() => openVaultModal(t)}
                           className="px-2.5 py-1.5 bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 rounded-lg text-xs font-semibold transition-all inline-block"
                           title="Manage Cloudflare R2 Storage & Third-Party APIs"
@@ -806,7 +915,94 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
           </div>
         )}
 
-        {/* TAB 2: BILLING & INVOICES */}
+        {/* TAB 2: PACKAGES & MODULE MATRIX */}
+        {activeTab === "PACKAGES" && (
+          <div className="space-y-6">
+            <div className="grid md:grid-cols-3 gap-6">
+              {[
+                {
+                  id: "basic",
+                  name: "Basic Portal",
+                  price: "₹499/mo",
+                  desc: "News Portal, Breaking Ticker, Live TV, Reader Polls & BYOK Storage.",
+                  modules: [
+                    ["Web Portal & CMS", true],
+                    ["Breaking News Ticker", true],
+                    ["24x7 Live TV Player", true],
+                    ["Interactive Polls", true],
+                    ["Cloudflare R2 & OneSignal BYOK", true],
+                    ["Digital PDF ePaper Studio", false],
+                    ["YouTube Auto-Sync & Video IQ", false],
+                    ["Mandi & Gold/Silver Rates", false],
+                    ["Stringers & Field Reporters", false],
+                    ["Consumer Mobile App API", false],
+                  ],
+                },
+                {
+                  id: "pro",
+                  name: "Pro Publisher + ePaper",
+                  price: "₹1,499/mo",
+                  desc: "Full newsroom suite with ePaper clipper, YouTube Video IQ, Mandi, Gold/Silver & Custom Domain.",
+                  modules: [
+                    ["Web Portal & CMS", true],
+                    ["Breaking News Ticker", true],
+                    ["24x7 Live TV Player", true],
+                    ["Interactive Polls", true],
+                    ["Cloudflare R2 & OneSignal BYOK", true],
+                    ["Digital PDF ePaper Studio", true],
+                    ["YouTube Auto-Sync & Video IQ", true],
+                    ["Mandi & Gold/Silver Rates", true],
+                    ["Stringers & Field Reporters", true],
+                    ["Consumer Mobile App API", false],
+                  ],
+                },
+                {
+                  id: "bundle",
+                  name: "Mobile Bundle Suite",
+                  price: "₹2,999/mo",
+                  desc: "Everything in Pro plus white-label Flutter Android & iOS Mobile Apps and App Comments.",
+                  modules: [
+                    ["Web Portal & CMS", true],
+                    ["Breaking News Ticker", true],
+                    ["24x7 Live TV Player", true],
+                    ["Interactive Polls", true],
+                    ["Cloudflare R2 & OneSignal BYOK", true],
+                    ["Digital PDF ePaper Studio", true],
+                    ["YouTube Auto-Sync & Video IQ", true],
+                    ["Mandi & Gold/Silver Rates", true],
+                    ["Stringers & Field Reporters", true],
+                    ["Consumer Mobile App API", true],
+                  ],
+                },
+              ].map((pkg) => (
+                <div key={pkg.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-lg font-black text-white">{pkg.name}</h3>
+                    <span className="px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 text-xs font-bold border border-amber-500/30">
+                      {pkg.price}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400 mb-4">{pkg.desc}</p>
+                  <div className="text-xs font-bold text-slate-300 mb-2">
+                    Active Tenants: {tenants.filter((t) => t.planId === pkg.id).length}
+                  </div>
+                  <ul className="space-y-2 border-t border-slate-800 pt-3">
+                    {pkg.modules.map(([label, enabled]) => (
+                      <li key={String(label)} className="flex items-center justify-between text-xs">
+                        <span className={enabled ? "text-slate-200" : "text-slate-500 line-through"}>{String(label)}</span>
+                        <span className={enabled ? "text-emerald-400 font-bold" : "text-slate-600"}>
+                          {enabled ? "✓ Included" : "✕ Locked"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: BILLING & INVOICES */}
         {activeTab === "BILLING" && (
           <div className="space-y-6">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
@@ -1984,6 +2180,87 @@ export function SuperAdminDashboard({ initialTenants }: { initialTenants: Tenant
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 font-bold text-white rounded-lg shadow-md"
                 >
                   {linkLoading ? "Generating..." : "Generate Payment Link"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MANAGE PLAN & MODULES MODAL */}
+      {planModalOpen && planTargetTenant && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-6 shadow-2xl">
+            <h3 className="text-lg font-black text-white mb-1">
+              Manage Plan &amp; Modules — {planTargetTenant.name}
+            </h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Switch subscription package or override individual CMS modules for <span className="font-mono text-amber-400">/{planTargetTenant.slug}</span>.
+            </p>
+
+            <form onSubmit={handleSavePlan} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 uppercase mb-1.5">Subscription Package</label>
+                <select
+                  value={planDraftId}
+                  onChange={(e) => applyPlanPreset(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm"
+                >
+                  <option value="basic">Basic Portal (₹499/mo)</option>
+                  <option value="pro">Pro Publisher + ePaper (₹1,499/mo)</option>
+                  <option value="bundle">Mobile Bundle Suite (₹2,999/mo)</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="text-xs font-bold text-slate-300 uppercase mb-2">Module Overrides</div>
+                <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                  {[
+                    ["enableWebPortal", "Web Portal & CMS"],
+                    ["enableBreakingNews", "Breaking Ticker"],
+                    ["enableLiveTv", "24x7 Live TV"],
+                    ["enablePolls", "Reader Polls"],
+                    ["enableByokStorage", "BYOK R2 & Keys"],
+                    ["enableEpaper", "Digital ePaper"],
+                    ["enableYouTubeSync", "YouTube & Trending"],
+                    ["enableMandiRates", "Mandi Rates"],
+                    ["enablePreciousMetals", "Gold & Silver"],
+                    ["enableStringers", "Stringer Reporters"],
+                    ["enableCustomDomain", "Custom Domain"],
+                    ["enableMobileApi", "Mobile App API"],
+                  ].map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="flex items-center gap-2 p-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200 cursor-pointer hover:border-slate-700"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(planDraftFeatures[key])}
+                        onChange={(e) =>
+                          setPlanDraftFeatures((prev) => ({ ...prev, [key]: e.target.checked }))
+                        }
+                        className="accent-purple-500"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPlanModalOpen(false)}
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={planSaving}
+                  className="px-5 py-2 bg-purple-600 hover:bg-purple-500 font-bold text-white rounded-lg text-sm shadow-md"
+                >
+                  {planSaving ? "Saving..." : "Save Plan & Modules"}
                 </button>
               </div>
             </form>

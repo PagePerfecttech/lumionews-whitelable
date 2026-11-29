@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, Lock } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 
 export default function SuperAdminLoginPage() {
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -12,8 +13,8 @@ export default function SuperAdminLoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password.trim()) {
-      setError("Please enter the Super Admin password.");
+    if (!email.trim() || !password.trim()) {
+      setError("Please enter both Super Admin email and password.");
       return;
     }
 
@@ -23,7 +24,7 @@ export default function SuperAdminLoginPage() {
       const res = await fetch("/api/superadmin/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) {
@@ -49,7 +50,7 @@ export default function SuperAdminLoginPage() {
             NewsLinks <span className="text-amber-400">Super Admin</span>
           </h1>
           <p className="text-xs text-slate-400 mt-1.5">
-            Enter your platform master password to access the SaaS console.
+            Sign in with your platform Super Admin email &amp; password.
           </p>
         </div>
 
@@ -59,6 +60,28 @@ export default function SuperAdminLoginPage() {
               {error}
             </div>
           )}
+
+          <div>
+            <label htmlFor="superadmin-email" className="block text-xs font-bold text-slate-300 uppercase mb-2">
+              Super Admin Email
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                id="superadmin-email"
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="admin@newslinks.in"
+                autoComplete="email"
+                autoFocus
+                className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm focus:border-amber-500 focus:outline-none"
+              />
+            </div>
+          </div>
 
           <div>
             <label htmlFor="superadmin-password" className="block text-xs font-bold text-slate-300 uppercase mb-2">
@@ -75,7 +98,6 @@ export default function SuperAdminLoginPage() {
                 }}
                 placeholder="Enter Super Admin password"
                 autoComplete="current-password"
-                autoFocus
                 className="w-full px-4 py-3 pr-11 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm focus:border-amber-500 focus:outline-none"
               />
               <button

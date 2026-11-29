@@ -101,14 +101,30 @@ export async function TemplateRenderer({
   templateOverride,
   draft = false,
 }: TemplateRendererProps) {
-  const tpl = templateOverride ?? (await resolveTemplate(urlPath));
+  // Resolve active tenantId FIRST so template lookup, siteConfig, composites,
+  // and every streamed block fetcher run inside runWithTenant(tenantId, ...).
+  let tenantId: string | null = null;
+  try {
+    const slug = (await headers()).get("x-tenant-slug");
+    if (slug) {
+      const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+      tenantId = t?.id ?? null;
+    }
+  } catch {}
+
+  const withTenant = <T,>(fn: () => T): T =>
+    tenantId ? runWithTenant(tenantId, fn) : fn();
+
+  const tpl = templateOverride ?? (await withTenant(() => resolveTemplate(urlPath)));
   let rawLayout: unknown = null;
 
   if (urlPath === "/" && !draft && !templateOverride) {
     // When rendering the public homepage, resolve the layout preset configured in Settings:
-    const configRows = await prisma.siteConfig.findMany({
-      where: { key: { in: ["homepage_layout", "theme_template"] } },
-    }).catch(() => []);
+    const configRows = await withTenant(() =>
+      prisma.siteConfig.findMany({
+        where: { key: { in: ["homepage_layout", "theme_template"] } },
+      }),
+    ).catch(() => []);
     const configMap = Object.fromEntries(configRows.map((r) => [r.key, r.value]));
     const activePreset = (configMap["homepage_layout"] || configMap["theme_template"] || "broadsheet").toLowerCase().trim();
 
@@ -128,9 +144,11 @@ export async function TemplateRenderer({
   } else if (tpl) {
     rawLayout = draft && tpl.draftLayout ? tpl.draftLayout : tpl.layout;
   } else if (urlPath === "/") {
-    const configRow = await prisma.siteConfig.findFirst({
-      where: { key: { in: ["homepage_layout", "theme_template"] } },
-    }).catch(() => null);
+    const configRow = await withTenant(() =>
+      prisma.siteConfig.findFirst({
+        where: { key: { in: ["homepage_layout", "theme_template"] } },
+      }),
+    ).catch(() => null);
     const theme = configRow?.value || "broadsheet";
     rawLayout = getPresetHomepageLayout(theme);
   } else {
@@ -149,25 +167,7 @@ export async function TemplateRenderer({
 
   // Only pay the composite query when the layout actually references one.
   const needsComposites = parsed.data.blocks.some((b) => b.type === "Composite");
-  const composites = needsComposites ? await fetchComposites() : undefined;
-
-  // Stream blocks via <Suspense> instead of awaiting them all in a
-  // Promise.all then flushing in one go. Each block becomes an async
-  // RSC the runtime can flush independently: AboveFold (the LCP) ships
-  // out the door as soon as its fetcher resolves, while heavier blocks
-  // (SectionBand / CinemaBand fetching dozens of articles) finish in
-  // the background and arrive on the wire later. PSI's "Maximum
-  // critical path latency" was bound by the slowest single block;
-  // streaming unbinds it.
-  // Resolve active tenantId once so every streamed block fetcher runs inside runWithTenant
-  let tenantId: string | null = null;
-  try {
-    const slug = (await headers()).get("x-tenant-slug");
-    if (slug) {
-      const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
-      tenantId = t?.id ?? null;
-    }
-  } catch {}
+  const composites = needsComposites ? await withTenant(() => fetchComposites()) : undefined;
 
   return (
     <>
