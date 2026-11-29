@@ -161,6 +161,54 @@ export function SuperAdminDashboard({
   });
   const [editSaving, setEditSaving] = useState(false);
 
+  // Client Admin Password Reset Modal State
+  const [clientPassModalOpen, setClientPassModalOpen] = useState(false);
+  const [clientPassTenant, setClientPassTenant] = useState<TenantRecord | null>(null);
+  const [clientNewPassword, setClientNewPassword] = useState("");
+  const [clientForceChange, setClientForceChange] = useState(true);
+  const [clientPassSaving, setClientPassSaving] = useState(false);
+  const [clientPassResult, setClientPassResult] = useState<{ email: string; password: string; loginCode: string } | null>(null);
+  const [clientPassError, setClientPassError] = useState<string | null>(null);
+
+  const openClientPassModal = (t: TenantRecord) => {
+    setClientPassTenant(t);
+    setClientNewPassword("");
+    setClientForceChange(true);
+    setClientPassResult(null);
+    setClientPassError(null);
+    setClientPassModalOpen(true);
+  };
+
+  const handleResetClientPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientPassTenant) return;
+    if (clientNewPassword.trim() && clientNewPassword.trim().length < 8) {
+      setClientPassError("Password must be at least 8 characters (or leave blank to auto-generate).");
+      return;
+    }
+    setClientPassSaving(true);
+    setClientPassError(null);
+    try {
+      const res = await fetch("/api/superadmin/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reset-client-password",
+          id: clientPassTenant.id,
+          newPassword: clientNewPassword.trim() || undefined,
+          forceChange: clientForceChange,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to update password");
+      setClientPassResult(data.credentials);
+    } catch (err: any) {
+      setClientPassError(err?.message || "Failed to update client password.");
+    } finally {
+      setClientPassSaving(false);
+    }
+  };
+
   useEffect(() => {
     fetch("/api/superadmin/profile")
       .then((r) => (r.ok ? r.json() : null))
@@ -1101,6 +1149,13 @@ export function SuperAdminDashboard({
                           title="Edit Publisher Details"
                         >
                           ✏️ Edit
+                        </button>
+                        <button
+                          onClick={() => openClientPassModal(t)}
+                          className="px-2.5 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold transition-all inline-block"
+                          title="Reset or Change Client Admin Password"
+                        >
+                          🔑 Password
                         </button>
                         <button
                           onClick={() => openPlanModal(t)}
@@ -2771,6 +2826,87 @@ export function SuperAdminDashboard({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* CLIENT ADMIN PASSWORD RESET MODAL */}
+      {clientPassModalOpen && clientPassTenant && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl">
+            <h3 className="text-lg font-black text-white mb-1">
+              Change Client Password — {clientPassTenant.name}
+            </h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Portal: <span className="font-mono text-amber-400">/{clientPassTenant.slug}/admin/login</span>
+            </p>
+
+            {clientPassResult ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-emerald-950/50 border border-emerald-500/40 space-y-2 text-xs font-mono">
+                  <div className="text-emerald-300 font-bold font-sans text-sm">Client Password Updated!</div>
+                  <div><span className="text-slate-400">Email:</span> <strong className="text-white">{clientPassResult.email}</strong></div>
+                  <div><span className="text-slate-400">New Password:</span> <strong className="text-amber-300">{clientPassResult.password}</strong></div>
+                  {clientPassResult.loginCode && (
+                    <div><span className="text-slate-400">Login Code:</span> <strong className="text-white">{clientPassResult.loginCode}</strong></div>
+                  )}
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setClientPassModalOpen(false)}
+                    className="px-5 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-lg text-sm"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleResetClientPassword} className="space-y-4">
+                {clientPassError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+                    {clientPassError}
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 uppercase mb-1">
+                    New Password (leave blank to auto-generate)
+                  </label>
+                  <input
+                    type="text"
+                    value={clientNewPassword}
+                    onChange={(e) => setClientNewPassword(e.target.value)}
+                    placeholder="Min 8 chars or leave blank"
+                    className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-sm font-mono"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={clientForceChange}
+                    onChange={(e) => setClientForceChange(e.target.checked)}
+                    className="accent-amber-500"
+                  />
+                  <span>Force client to change password on next login</span>
+                </label>
+                <div className="pt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setClientPassModalOpen(false)}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={clientPassSaving}
+                    className="px-5 py-2 bg-amber-500 hover:bg-amber-400 font-bold text-slate-950 rounded-lg text-sm"
+                  >
+                    {clientPassSaving ? "Updating..." : "Set Client Password"}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

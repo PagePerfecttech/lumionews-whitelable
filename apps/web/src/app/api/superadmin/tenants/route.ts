@@ -180,6 +180,69 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 1d. Reset / Change Client Admin Password
+    if (action === "reset-client-password" && id) {
+      const tenant = await prisma.tenant.findUnique({ where: { id } });
+      if (!tenant) {
+        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+      }
+
+      const rawPassword = typeof body.newPassword === "string" ? body.newPassword.trim() : "";
+      if (rawPassword && rawPassword.length < 8) {
+        return NextResponse.json(
+          { success: false, error: "Password must be at least 8 characters." },
+          { status: 400 },
+        );
+      }
+
+      const nextPassword = rawPassword || randomBytes(6).toString("base64url");
+      const forceChange = body.forceChange !== false;
+      const passwordHash = await hash(nextPassword, 12);
+
+      let adminUser = await prisma.user.findFirst({
+        where: { tenantId: tenant.id, role: "ADMIN" },
+        orderBy: { createdAt: "asc" },
+      });
+
+      if (adminUser) {
+        adminUser = await prisma.user.update({
+          where: { id: adminUser.id },
+          data: {
+            passwordHash,
+            mustChangePassword: forceChange,
+            active: true,
+          },
+        });
+      } else {
+        const email = tenant.ownerEmail ? normalizeEmail(tenant.ownerEmail) : `admin@${tenant.slug}.newslinks.in`;
+        const userCode = await generateUniqueUserCode("ADMIN");
+        adminUser = await prisma.user.create({
+          data: {
+            email,
+            name: tenant.ownerName || `${tenant.name} Admin`,
+            passwordHash,
+            role: "ADMIN",
+            tenantId: tenant.id,
+            userCode,
+            phone: tenant.ownerPhone || null,
+            active: true,
+            mustChangePassword: forceChange,
+          },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        credentials: {
+          email: adminUser.email,
+          password: nextPassword,
+          loginCode: adminUser.userCode || "",
+          mustChangePassword: forceChange,
+        },
+        message: `Password updated for ${adminUser.email}.`,
+      });
+    }
+
     // 2. Update API & Storage Vault for a Tenant
     if (action === "update-vault" && id) {
       const {
