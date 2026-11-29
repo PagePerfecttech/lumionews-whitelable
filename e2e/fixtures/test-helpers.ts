@@ -72,7 +72,7 @@ export async function expectHealthyViewport(page: Page) {
  * Logs into the Super Admin console using env credentials.
  */
 export async function loginSuperAdmin(page: Page, email: string, password: string) {
-  await page.goto("/superadmin/login", { waitUntil: "domcontentloaded" });
+  await page.goto("/superadmin/login", { waitUntil: "networkidle" });
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill(password);
   await Promise.all([
