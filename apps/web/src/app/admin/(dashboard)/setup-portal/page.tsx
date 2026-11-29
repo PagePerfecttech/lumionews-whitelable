@@ -119,7 +119,9 @@ export default function TenantPortalSetupPage() {
 
       if (markComplete) {
         toast.success("Portal setup saved! Launching your newsroom...");
-        router.push("/admin");
+        const idx = typeof window !== "undefined" ? window.location.pathname.indexOf("/admin") : -1;
+        const prefix = idx > 0 ? window.location.pathname.slice(0, idx) : "";
+        router.push(`${prefix}/admin`);
         router.refresh();
       } else {
         toast.success("Progress saved");
@@ -133,16 +135,18 @@ export default function TenantPortalSetupPage() {
 
   const handleSkip = async () => {
     setSaving(true);
+    const idx = typeof window !== "undefined" ? window.location.pathname.indexOf("/admin") : -1;
+    const prefix = idx > 0 ? window.location.pathname.slice(0, idx) : "";
     try {
       await fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ portal_setup_completed: "true" }),
       });
-      router.push("/admin");
+      router.push(`${prefix}/admin`);
       router.refresh();
     } catch {
-      router.push("/admin");
+      router.push(`${prefix}/admin`);
     } finally {
       setSaving(false);
     }

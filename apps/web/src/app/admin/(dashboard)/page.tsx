@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { RecentArticlesTable } from "@/components/dashboard/recent-articles-table";
 import { BreakoutBanner } from "@/components/dashboard/breakout-banner";
@@ -15,15 +15,20 @@ import { getLicenseStatus } from "@/lib/saas-license";
 
 export default async function DashboardPage() {
   const tenant = getTenantConfig();
+  const h = await headers();
+  const headerTenantSlug = h.get("x-tenant-slug");
+  const isCustomDomain = Boolean(h.get("x-tenant-custom-domain"));
+  const tenantPrefix = headerTenantSlug && !isCustomDomain ? `/${headerTenantSlug}` : "";
+
   // Server-side Defense-in-Depth: Verify authentication before accessing DB
   const session = await auth();
   if (!session?.user) {
-    redirect("/admin/login");
+    redirect(`${tenantPrefix}/admin/login`);
   }
 
   const userId = (session.user as any)?.id as string | undefined;
   if (!userId) {
-    redirect("/admin/login");
+    redirect(`${tenantPrefix}/admin/login`);
   }
 
   const state = await validateActiveSession(userId);
@@ -31,13 +36,13 @@ export default async function DashboardPage() {
     redirect("/logout?reason=revoked");
   }
   if (state.mustChangePassword) {
-    redirect("/admin/change-password");
+    redirect(`${tenantPrefix}/admin/change-password`);
   }
 
   const role = ((session.user as any)?.role as string | undefined) ?? state.role;
   // Reporters get bounced to their own portal
   if (role === "REPORTER") {
-    redirect(landingFor("REPORTER"));
+    redirect(`${tenantPrefix}${landingFor("REPORTER")}`);
   }
 
   // First-time KYC nudge: if the staff member hasn't started their KYC

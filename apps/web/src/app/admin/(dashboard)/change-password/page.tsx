@@ -63,12 +63,14 @@ export default function ChangePasswordPage() {
         return;
       }
       toast.success("Password updated.");
+      const idx = typeof window !== "undefined" ? window.location.pathname.indexOf("/admin") : -1;
+      const prefix = idx > 0 ? window.location.pathname.slice(0, idx) : "";
       // First-time tenant admins go straight into the BYOK & Branding Setup Wizard;
       // reporters / editors return to their role landing page.
       if (role === "ADMIN" && mustChange) {
-        window.location.assign("/admin/setup-portal");
+        window.location.assign(`${prefix}/admin/setup-portal`);
       } else {
-        window.location.assign("/admin");
+        window.location.assign(`${prefix}/admin`);
       }
     } catch (e: any) {
       toast.error(e?.message || "Could not change password");

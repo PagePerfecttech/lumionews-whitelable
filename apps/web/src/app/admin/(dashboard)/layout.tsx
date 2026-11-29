@@ -41,11 +41,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const pathname = h.get("x-pathname") || h.get("x-invoke-path") || "";
-
-  // Enforce password rotation
-  if (sessionState.mustChangePassword && pathname !== "/admin/change-password" && pathname !== "/change-password") {
-    redirect("/admin/change-password");
-  }
+  const isCustomDomain = Boolean(h.get("x-tenant-custom-domain"));
 
   // Per-tenant SaaS subscription & feature guard (falls back to global license only for non-tenant platform admins)
   const sessionTenantId = (session.user as any)?.tenantId as string | null | undefined;
@@ -65,9 +61,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
     if (!tenantRecord || tenantRecord.slug !== headerTenantSlug) {
       redirect(`/${headerTenantSlug}/admin/login?error=wrong_tenant`);
     }
-  } else if (tenantRecord && !h.get("x-tenant-custom-domain")) {
-    // Tenant user hit unscoped /admin on newslinks.in -> redirect to their own tenant admin
-    redirect(`/${tenantRecord.slug}/admin`);
+  } else if (tenantRecord && !isCustomDomain) {
+    // Tenant user hit unscoped /admin/... on newslinks.in -> preserve subpath under their own tenant prefix
+    const scopedSubpath = pathname && pathname.startsWith("/admin") ? pathname : "/admin";
+    redirect(`/${tenantRecord.slug}${scopedSubpath}`);
+  }
+
+  const tenantPrefix = headerTenantSlug && !isCustomDomain ? `/${headerTenantSlug}` : "";
+
+  // Enforce password rotation (preserving tenant slug prefix so /<slug>/admin/change-password never ping-pongs)
+  if (sessionState.mustChangePassword && pathname !== "/admin/change-password" && pathname !== "/change-password") {
+    redirect(`${tenantPrefix}/admin/change-password`);
   }
 
   const license: LicenseInfo = tenantRecord
@@ -82,7 +86,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     : await getLicenseStatus();
   if (license.status === "UNLICENSED") {
     if (!pathname.startsWith("/admin/subscription")) {
-      redirect("/admin/subscription?unlicensed=true");
+      redirect(`${tenantPrefix}/admin/subscription?unlicensed=true`);
     }
   }
   if (
@@ -91,7 +95,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     license.status === "CANCELLED"
   ) {
     if (!pathname.startsWith("/admin/subscription")) {
-      redirect("/admin/subscription?locked=subscription");
+      redirect(`${tenantPrefix}/admin/subscription?locked=subscription`);
     }
   }
 
@@ -99,29 +103,29 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Enforce role-based access control on server side
   if (initialRole && pathname && !canVisit(initialRole, pathname)) {
-    redirect(landingFor(initialRole));
+    redirect(`${tenantPrefix}${landingFor(initialRole)}`);
   }
 
   // Modular Plan Feature Gates: If the client's current subscription disables a module,
   // block direct URL navigation and redirect to /admin/subscription with locked notice.
   const features = license.features || {};
   if (pathname.startsWith("/admin/epaper") && features.enableEpaper === false) {
-    redirect("/admin/subscription?locked=epaper");
+    redirect(`${tenantPrefix}/admin/subscription?locked=epaper`);
   }
   if (pathname.startsWith("/admin/mandi") && features.enableMandiRates === false) {
-    redirect("/admin/subscription?locked=mandi");
+    redirect(`${tenantPrefix}/admin/subscription?locked=mandi`);
   }
   if (pathname.startsWith("/admin/precious-metals") && features.enablePreciousMetals === false) {
-    redirect("/admin/subscription?locked=precious-metals");
+    redirect(`${tenantPrefix}/admin/subscription?locked=precious-metals`);
   }
   if (pathname.startsWith("/admin/polls") && features.enablePolls === false) {
-    redirect("/admin/subscription?locked=polls");
+    redirect(`${tenantPrefix}/admin/subscription?locked=polls`);
   }
   if ((pathname.startsWith("/admin/youtube") || pathname.startsWith("/admin/trending")) && features.enableYouTubeSync === false) {
-    redirect("/admin/subscription?locked=youtube");
+    redirect(`${tenantPrefix}/admin/subscription?locked=youtube`);
   }
   if (pathname.startsWith("/admin/app-comments") && features.enableMobileApi === false) {
-    redirect("/admin/subscription?locked=mobile");
+    redirect(`${tenantPrefix}/admin/subscription?locked=mobile`);
   }
 
   // Suppress the banner on screens that already render their own KYC UI:
@@ -168,7 +172,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     pathname !== "/change-password" &&
     !pathname.startsWith("/admin/subscription")
   ) {
-    redirect("/admin/setup-portal");
+    redirect(`${tenantPrefix}/admin/setup-portal`);
   }
 
   return (
