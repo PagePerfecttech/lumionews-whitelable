@@ -5,11 +5,18 @@ import { randomBytes } from "node:crypto";
 import { normalizeEmail } from "@/lib/email";
 import { generateUniqueUserCode } from "@/lib/user-code";
 import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const blocked = await rateLimit(req, {
+      maxRequests: 10,
+      windowMs: 60 * 60 * 1000,
+      prefix: "saas_register",
+    });
+    if (blocked) return blocked;
     const body = await req.json();
     const {
       publicationName,

@@ -4,11 +4,18 @@ import {
   constantTimeEqual,
   createSuperAdminToken,
 } from "@/lib/superadmin-auth";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const blocked = await rateLimit(req, {
+      maxRequests: 10,
+      windowMs: 15 * 60 * 1000,
+      prefix: "superadmin_auth",
+    });
+    if (blocked) return blocked;
     const body = await req.json().catch(() => ({}));
     const password = typeof body.password === "string" ? body.password : "";
     const expected = process.env.SUPERADMIN_PASSWORD?.trim();

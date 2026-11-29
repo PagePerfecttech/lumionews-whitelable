@@ -198,6 +198,7 @@ model User {
   @@index([active])
   @@index([createdAt])
   @@index([tenantId])
+  @@index([tenantId, role, active])
   @@map("users")
 }
 
@@ -1074,6 +1075,7 @@ model Ad {
   @@index([position, active])
   @@index([position, targetPath, active])
   @@index([tenantId])
+  @@index([tenantId, position, active])
   @@map("ads")
 }
 
@@ -1508,6 +1510,7 @@ model Content {
   // ✅ Full-text search index for article body (PostgreSQL GIN)
   // Note: To enable, run: CREATE INDEX idx_content_fts ON "contents" USING GIN (to_tsvector('english', "body"));
   @@index([tenantId])
+  @@index([tenantId, type, status, publishedAt])
   @@map("contents")
 }
 

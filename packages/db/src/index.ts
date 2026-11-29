@@ -17,6 +17,21 @@ export function getCurrentTenantId(): string | null {
   return tenantStorage.getStore() ?? null;
 }
 
+/**
+ * Execute a callback inside a PostgreSQL transaction with BOTH:
+ * 1) `SET LOCAL app.current_tenant_id` (enforced by PostgreSQL RLS)
+ * 2) `AsyncLocalStorage` Prisma query scoping (`runWithTenant`)
+ */
+export async function withTenantTransaction<T>(
+  tenantId: string,
+  fn: (tx: Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`;
+    return runWithTenant(tenantId, () => fn(tx));
+  });
+}
+
 const TENANT_SCOPED_MODELS = new Set([
   "Content",
   "Ad",
