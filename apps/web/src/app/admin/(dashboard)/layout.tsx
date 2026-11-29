@@ -59,6 +59,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .catch(() => null);
   }
 
+  // Strict Cross-Tenant Session Guard:
+  // Never allow a session belonging to Tenant A to view Tenant B's /<tenantB>/admin.
+  if (headerTenantSlug) {
+    if (!tenantRecord || tenantRecord.slug !== headerTenantSlug) {
+      redirect(`/${headerTenantSlug}/admin/login?error=wrong_tenant`);
+    }
+  } else if (tenantRecord && !h.get("x-tenant-custom-domain")) {
+    // Tenant user hit unscoped /admin on newslinks.in -> redirect to their own tenant admin
+    redirect(`/${tenantRecord.slug}/admin`);
+  }
+
   const license: LicenseInfo = tenantRecord
     ? {
         isManaged: true,

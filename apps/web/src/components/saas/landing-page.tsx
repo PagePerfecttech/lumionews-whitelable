@@ -49,6 +49,9 @@ export function NewsLinksLandingPage() {
     loginCode: string;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [slugStatus, setSlugStatus] = useState<{ checking: boolean; available?: boolean; reason?: string }>({
+    checking: false,
+  });
 
   const handleSlugChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const clean = e.target.value
@@ -56,6 +59,18 @@ export function NewsLinksLandingPage() {
       .replace(/[^a-z0-9-]/g, "")
       .replace(/--+/g, "-");
     setFormData((prev) => ({ ...prev, slug: clean }));
+    if (errorMsg) setErrorMsg(null);
+    if (!clean || clean.length < 2) {
+      setSlugStatus({ checking: false });
+      return;
+    }
+    setSlugStatus({ checking: true });
+    fetch(`/api/saas/register?slug=${encodeURIComponent(clean)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        setSlugStatus({ checking: false, available: Boolean(d.available), reason: d.reason });
+      })
+      .catch(() => setSlugStatus({ checking: false }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -449,6 +464,15 @@ export function NewsLinksLandingPage() {
                         className="w-full py-2.5 pr-3 bg-transparent text-white text-sm font-mono focus:outline-none"
                       />
                     </div>
+                    {formData.slug.length >= 2 && (
+                      <p className={`mt-1 text-[11px] font-medium ${slugStatus.checking ? "text-slate-400" : slugStatus.available ? "text-emerald-400" : "text-rose-400"}`}>
+                        {slugStatus.checking
+                          ? "Checking availability..."
+                          : slugStatus.available
+                          ? `✓ newslinks.in/${formData.slug} is available`
+                          : slugStatus.reason || "This slug is unavailable."}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1.5">Owner Name</label>

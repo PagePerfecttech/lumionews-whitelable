@@ -114,17 +114,21 @@ export default function LoginPage() {
       const result = await signIn("credentials", {
         email: identifierVal,
         password: passwordVal,
+        tenantSlug: tenantSlug || "",
         redirect: false,
-        callbackUrl: "/admin",
+        callbackUrl: tenantSlug ? `/${tenantSlug}/admin` : "/admin",
       });
 
       if (result?.error) {
-        // NextAuth v5 surfaces our AccountDeactivatedError's `code` here
-        // so we can swap the toast for an actionable "contact admin"
-        // message instead of the generic credential-mismatch one.
+        // NextAuth v5 surfaces our custom error `code` here
         if (result.code === "account_deactivated") {
           toast.error("Your account has been deactivated", {
             description: "Contact your admin to re-activate the account.",
+            duration: 8000,
+          });
+        } else if (result.code === "wrong_tenant") {
+          toast.error("Access denied for this portal", {
+            description: "Your credentials belong to a different publication. Please sign in at your own portal URL.",
             duration: 8000,
           });
         } else {

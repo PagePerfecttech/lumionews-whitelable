@@ -11,6 +11,53 @@ import { getDefaultFeaturesForPlan, getPlanMeta } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
+const RESERVED_SLUGS = new Set([
+  "admin", "superadmin", "api", "epaper", "news", "terms", "privacy", "refund-policy",
+  "shipping-policy", "login", "logout", "setup", "install", "suspended", "unlicensed",
+  "about", "contact", "search", "videos", "video", "article", "category", "district",
+  "constituency", "archive", "rss", "sitemap", "verify", "onboarding", "reporter",
+  "profile", "page", "tag", "story", "reel", "cartoon", "gallery", "cricket",
+  "weather", "horoscope", "gold-rate", "mandi-prices", "grievance", "masthead",
+  "mission", "ownership", "ads", "change-password", "web-stories", "telugu-news",
+]);
+
+function sanitizeSlug(raw: unknown): string {
+  return String(raw || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/--+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export async function GET(req: NextRequest) {
+  const rawSlug = req.nextUrl.searchParams.get("slug");
+  const cleanSlug = sanitizeSlug(rawSlug);
+  if (!cleanSlug || cleanSlug.length < 2) {
+    return NextResponse.json({
+      available: false,
+      reason: "Slug must be at least 2 alphanumeric characters.",
+    });
+  }
+  if (RESERVED_SLUGS.has(cleanSlug)) {
+    return NextResponse.json({
+      available: false,
+      reason: `'${cleanSlug}' is reserved by the platform. Please pick another slug.`,
+    });
+  }
+  const existing = await prisma.tenant.findUnique({
+    where: { slug: cleanSlug },
+    select: { id: true },
+  });
+  if (existing) {
+    return NextResponse.json({
+      available: false,
+      reason: `'${cleanSlug}' is already taken. Try '${cleanSlug}news' or '${cleanSlug}24'.`,
+    });
+  }
+  return NextResponse.json({ available: true, slug: cleanSlug });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const blocked = await rateLimit(req, {
@@ -37,15 +84,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const cleanSlug = String(slug)
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9-]/g, "")
-      .replace(/--+/g, "-");
+    const cleanSlug = sanitizeSlug(slug);
 
     if (!cleanSlug || cleanSlug.length < 2) {
       return NextResponse.json(
         { success: false, error: "URL slug must be at least 2 alphanumeric characters." },
+        { status: 400 }
+      );
+    }
+
+    if (RESERVED_SLUGS.has(cleanSlug)) {
+      return NextResponse.json(
+        { success: false, error: `The URL slug '${cleanSlug}' is reserved by the platform. Please choose another.` },
         { status: 400 }
       );
     }

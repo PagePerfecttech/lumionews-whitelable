@@ -16,6 +16,10 @@ class AccountDeactivatedError extends CredentialsSignin {
   code = "account_deactivated";
 }
 
+class WrongTenantError extends CredentialsSignin {
+  code = "wrong_tenant";
+}
+
 interface ExtendedUser {
   id: string;
   role: string;
@@ -95,14 +99,24 @@ const nextAuth = NextAuth({
       credentials: {
         email: { label: "Email or Staff Code", type: "text" },
         password: { label: "Password", type: "password" },
+        tenantSlug: { label: "Tenant Slug", type: "text" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null;
 
         try {
           const rawIdentifier = String(credentials.email).trim();
           const submittedPass = String(credentials.password);
           if (!rawIdentifier || !submittedPass) return null;
+
+          const headerSlug =
+            typeof req?.headers?.get === "function"
+              ? req.headers.get("x-tenant-slug")
+              : null;
+          const requestedSlug =
+            (typeof credentials.tenantSlug === "string" && credentials.tenantSlug.trim()) ||
+            headerSlug ||
+            null;
 
           const code = normalizeCode(rawIdentifier);
           const normalizedEmail = normalizeEmail(rawIdentifier);
@@ -117,13 +131,25 @@ const nextAuth = NextAuth({
 
           if (!user || !user.passwordHash) return null;
 
-          // Verify password strictly against stored bcrypt hash BEFORE checking active state
+          // Verify password strictly against stored bcrypt hash BEFORE checking active/tenant state
           // so account existence/deactivation cannot be enumerated without valid credentials.
           const isValid = await compare(submittedPass, user.passwordHash);
           if (!isValid) return null;
 
           if (!user.active) {
             throw new AccountDeactivatedError();
+          }
+
+          // Strict Tenant Isolation: if logging in on a specific tenant portal,
+          // reject users who belong to a different tenant (or no tenant).
+          if (requestedSlug) {
+            const targetTenant = await prisma.tenant.findUnique({
+              where: { slug: requestedSlug },
+              select: { id: true },
+            });
+            if (!targetTenant || user.tenantId !== targetTenant.id) {
+              throw new WrongTenantError();
+            }
           }
 
           return {
@@ -136,7 +162,7 @@ const nextAuth = NextAuth({
             tenantId: user.tenantId ?? null,
           };
         } catch (error) {
-          if (error instanceof AccountDeactivatedError) {
+          if (error instanceof AccountDeactivatedError || error instanceof WrongTenantError) {
             throw error;
           }
           console.error("[NextAuth Authorize Error]:", error);
