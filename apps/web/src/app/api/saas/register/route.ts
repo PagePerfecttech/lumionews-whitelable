@@ -6,6 +6,7 @@ import { normalizeEmail } from "@/lib/email";
 import { generateUniqueUserCode } from "@/lib/user-code";
 import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
 import { rateLimit } from "@/lib/rate-limit";
+import { sendPublisherWelcomeEmail } from "@/lib/saas-email";
 
 export const dynamic = "force-dynamic";
 
@@ -144,12 +145,28 @@ export async function POST(req: NextRequest) {
       console.warn("[SaaS Register] Starter seed warning:", err?.message),
     );
 
+    const portalUrl = `https://newslinks.in/${cleanSlug}`;
+    const adminUrl = `https://newslinks.in/${cleanSlug}/admin/login`;
+
+    const emailResult = await sendPublisherWelcomeEmail({
+      to: cleanEmail,
+      ownerName: ownerName || "Publisher Admin",
+      publicationName,
+      slug: cleanSlug,
+      portalUrl,
+      adminUrl,
+      tempPassword,
+      loginCode: userCode,
+      invoiceNumber: invoice.invoiceNumber,
+    });
+
     return NextResponse.json({
       success: true,
       message: "Publication onboarded successfully! Your portal and admin account are live.",
       slug: cleanSlug,
-      portalUrl: `https://newslinks.in/${cleanSlug}`,
-      adminUrl: `https://newslinks.in/${cleanSlug}/admin/login`,
+      portalUrl,
+      adminUrl,
+      emailSent: emailResult.sent,
       credentials: {
         email: cleanEmail,
         tempPassword,
