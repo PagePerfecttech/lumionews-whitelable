@@ -7,6 +7,7 @@
 // Pages that already passed tickerSlot or mastheadAdSlot can override.
 
 import { cache } from "react";
+import { headers } from "next/headers";
 import { Header } from "./header";
 import { MastheadAdSlot } from "./masthead-ad-slot";
 import { getMenuItems, type MenuItem } from "@/lib/menu";
@@ -16,12 +17,13 @@ import { isFeatureAllowed } from "@/lib/saas-license";
 
 // Breaking ticker rows. Union of standalone flashes + ARTICLEs ticked breaking.
 // Auto-heals by promoting recent published articles if breaking list is empty.
-const getBreaking = cache(async () => {
+const getBreaking = cache(async (tenantSlug?: string) => {
   try {
     const dayAgo = new Date(Date.now() - 24 * 3600 * 1000);
+    const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
     let [flashes, brkArticles] = await Promise.all([
       prisma.content.findMany({
-        where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+        where: { type: "BREAKING_NEWS", status: "PUBLISHED", ...tenantFilter },
         orderBy: { createdAt: "desc" },
         take: 10,
         select: { id: true, title: true },
@@ -33,6 +35,7 @@ const getBreaking = cache(async () => {
           breaking: true,
           deletedAt: null,
           publishedAt: { gte: dayAgo },
+          ...tenantFilter,
         },
         orderBy: { publishedAt: "desc" },
         take: 10,
@@ -42,7 +45,7 @@ const getBreaking = cache(async () => {
 
     if (flashes.length === 0 && brkArticles.length === 0) {
       const recent = await prisma.content.findMany({
-        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
+        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantFilter },
         orderBy: { publishedAt: "desc" },
         take: 10,
         select: { id: true, title: true },
@@ -106,12 +109,17 @@ export async function SiteHeader({
 }: Props) {
   // undefined = caller didn't opt in/out -> self-fetch. An explicit [] still
   // suppresses the ticker.
+  let tenantSlug: string | undefined;
+  try {
+    tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
+  } catch {}
+
   const [breaking, headerItems, mobileItems, siteConfig, isEpaperAllowed] = await Promise.all([
-    breakingNews ?? getBreaking(),
-    getMenuItems("HEADER"),
-    getMenuItems("MOBILE"),
-    Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(),
-    isFeatureAllowed("enableEpaper").catch(() => true),
+    breakingNews ?? getBreaking(tenantSlug),
+    getMenuItems("HEADER", tenantSlug),
+    getMenuItems("MOBILE", tenantSlug),
+    Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(tenantSlug),
+    isFeatureAllowed("enableEpaper", tenantSlug).catch(() => true),
   ]);
 
   // Resolve the section sub-nav for this page: find the HEADER section item

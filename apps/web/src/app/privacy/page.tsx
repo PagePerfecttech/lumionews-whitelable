@@ -1,12 +1,33 @@
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+import { headers } from "next/headers";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { SaasPageShell } from "@/components/saas/saas-shell";
 import { getSiteConfig } from "@/lib/db-queries";
 import type { Metadata } from "next";
 
+async function isSaasPlatformRequest(): Promise<boolean> {
+  const h = await headers();
+  const slug = h.get("x-tenant-slug");
+  const host = (h.get("host") || "").toLowerCase().split(":")[0];
+  return (
+    !slug &&
+    (h.get("x-is-platform-landing") === "true" ||
+      ["newslinks.in", "www.newslinks.in", "newslink.in", "www.newslink.in"].includes(host))
+  );
+}
+
 export async function generateMetadata(): Promise<Metadata> {
+  const isPlatform = await isSaasPlatformRequest();
+  if (isPlatform) {
+    return {
+      title: "Privacy Policy | NewsLinks.in SaaS",
+      description: "Privacy policy for NewsLinks.in multi-tenant digital newsroom SaaS platform.",
+      alternates: { canonical: "/privacy" },
+    };
+  }
   const config = await getSiteConfig();
   const brand = config.site_title || config.publisher_brand_name || "News Portal";
   return {
@@ -17,16 +38,15 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PrivacyPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const legal = config.publisher_legal_name || brand;
-  const contactEmail = config.contact_email || config.editorial_email || "privacy@example.com";
+  const isPlatform = await isSaasPlatformRequest();
+  const config = isPlatform ? {} : await getSiteConfig();
+  const brand = isPlatform ? "NewsLinks.in" : (config.site_title || config.publisher_brand_name || "News Portal");
+  const legal = isPlatform ? "LumioNews / NewsLinks.in" : (config.publisher_legal_name || brand);
+  const contactEmail = isPlatform ? "support@newslinks.in" : (config.contact_email || config.editorial_email || "privacy@example.com");
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <SiteHeader config={config} />
-      <main style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px" }}>
-        <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 24, color: "#111" }}>Privacy Policy</h1>
+  const mainBody = (
+    <>
+      <h1 style={isPlatform ? undefined : { fontSize: 28, fontWeight: 800, marginBottom: 24, color: "#111" }}>Privacy Policy</h1>
 
         {config.page_privacy ? (
           <div className="article-body" style={{ fontSize: 15, lineHeight: 1.8, color: "#333", whiteSpace: "pre-line" }}>
@@ -75,6 +95,18 @@ export default async function PrivacyPage() {
             </p>
           </div>
         )}
+    </>
+  );
+
+  if (isPlatform) {
+    return <SaasPageShell>{mainBody}</SaasPageShell>;
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <SiteHeader config={config} />
+      <main style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px" }}>
+        {mainBody}
       </main>
       <SiteFooter config={config} />
     </div>

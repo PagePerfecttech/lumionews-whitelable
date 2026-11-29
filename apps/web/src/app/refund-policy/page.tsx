@@ -1,12 +1,33 @@
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+import { headers } from "next/headers";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { SaasPageShell } from "@/components/saas/saas-shell";
 import { getSiteConfig } from "@/lib/db-queries";
 import type { Metadata } from "next";
 
+async function isSaasPlatformRequest(): Promise<boolean> {
+  const h = await headers();
+  const slug = h.get("x-tenant-slug");
+  const host = (h.get("host") || "").toLowerCase().split(":")[0];
+  return (
+    !slug &&
+    (h.get("x-is-platform-landing") === "true" ||
+      ["newslinks.in", "www.newslinks.in", "newslink.in", "www.newslink.in"].includes(host))
+  );
+}
+
 export async function generateMetadata(): Promise<Metadata> {
+  const isPlatform = await isSaasPlatformRequest();
+  if (isPlatform) {
+    return {
+      title: "Cancellation & Refund Policy | NewsLinks.in SaaS",
+      description: "Cancellation and refund policy for NewsLinks.in SaaS plans.",
+      alternates: { canonical: "/refund-policy" },
+    };
+  }
   const config = await getSiteConfig();
   const brand = config.site_title || config.publisher_brand_name || "NewsLinks";
   return {
@@ -17,19 +38,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RefundPolicyPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "NewsLinks.in";
-  const legal = config.publisher_legal_name || brand;
-  const contactEmail = config.contact_email || config.editorial_email || "support@newslinks.in";
+  const isPlatform = await isSaasPlatformRequest();
+  const config = isPlatform ? {} : await getSiteConfig();
+  const brand = isPlatform ? "NewsLinks.in" : (config.site_title || config.publisher_brand_name || "NewsLinks.in");
+  const legal = isPlatform ? "LumioNews / NewsLinks.in" : (config.publisher_legal_name || brand);
+  const contactEmail = isPlatform ? "support@newslinks.in" : (config.contact_email || config.editorial_email || "support@newslinks.in");
   const contactPhone = config.contact_phone || "+91 94400 12345";
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <SiteHeader config={config} />
-      <main style={{ maxWidth: 860, margin: "0 auto", padding: "48px 20px" }}>
-        <h1 style={{ fontSize: 32, fontWeight: 800, marginBottom: 8, color: "#0f172a" }}>
-          Cancellation &amp; Refund Policy
-        </h1>
+  const mainBody = (
+    <>
+      <h1 style={isPlatform ? undefined : { fontSize: 32, fontWeight: 800, marginBottom: 8, color: "#0f172a" }}>
+        Cancellation &amp; Refund Policy
+      </h1>
         <p style={{ fontSize: 13, color: "#64748b", marginBottom: 32 }}>
           Last Updated: November 2026 | Merchant Compliance Standard for Razorpay Payments
         </p>
@@ -96,7 +116,7 @@ export default async function RefundPolicyPage() {
             <p>
               For any payment inquiries, charge discrepancies, or refund escalations, please contact our nodal billing desk:
             </p>
-            <div style={{ background: "#f8fafc", padding: 20, borderRadius: 12, border: "1px solid #e2e8f0", marginTop: 12 }}>
+            <div style={{ background: isPlatform ? "rgba(15,23,42,0.8)" : "#f8fafc", padding: 20, borderRadius: 12, border: isPlatform ? "1px solid #334155" : "1px solid #e2e8f0", marginTop: 12 }}>
               <p style={{ margin: "4px 0" }}><strong>Entity Name:</strong> {legal}</p>
               <p style={{ margin: "4px 0" }}><strong>Billing Support Email:</strong> <a href={`mailto:${contactEmail}`} style={{ color: "#e11d48" }}>{contactEmail}</a></p>
               <p style={{ margin: "4px 0" }}><strong>Phone / WhatsApp:</strong> {contactPhone}</p>
@@ -104,6 +124,18 @@ export default async function RefundPolicyPage() {
             </div>
           </div>
         )}
+    </>
+  );
+
+  if (isPlatform) {
+    return <SaasPageShell>{mainBody}</SaasPageShell>;
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <SiteHeader config={config} />
+      <main style={{ maxWidth: 860, margin: "0 auto", padding: "48px 20px" }}>
+        {mainBody}
       </main>
       <SiteFooter config={config} />
     </div>

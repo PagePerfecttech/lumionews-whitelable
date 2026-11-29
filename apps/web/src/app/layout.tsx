@@ -144,7 +144,12 @@ export default async function RootLayout({
 }) {
   const headerList = await headers();
   const currentPath = headerList.get("x-pathname") || "";
-  const isPlatformLanding = headerList.get("x-is-platform-landing") === "true";
+  const host = (headerList.get("host") || "").toLowerCase().split(":")[0];
+  const tenantSlug = headerList.get("x-tenant-slug");
+  const isPlatformDomain =
+    !tenantSlug &&
+    ["newslinks.in", "www.newslinks.in", "newslink.in", "www.newslink.in"].includes(host);
+  const isPlatformLanding = headerList.get("x-is-platform-landing") === "true" || isPlatformDomain;
   const isBackstageRoute =
     isPlatformLanding ||
     currentPath.startsWith("/admin") ||

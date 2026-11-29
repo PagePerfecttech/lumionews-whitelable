@@ -7,16 +7,13 @@
 // Drop-in replacement for <Footer config={...} /> on SERVER components. Client
 // pages keep using <Footer /> directly (it falls back to a client fetch).
 import { cache } from "react";
+import { headers } from "next/headers";
 import { Footer } from "./footer";
 import { getMenuItems } from "@/lib/menu";
 import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
 
-// Mega-footer columns (Eenadu anatomy #10, owner-approved 2026-08-10): every
-// district and every category linked from every page - crawl-architecture
-// insurance independent of what the Menu Builder happens to contain. Data,
-// not hardcoded lists; cached per request burst.
-const getMegaColumns = cache(async () => {
+const getMegaColumns = cache(async (tenantSlug?: string) => {
   try {
     const [districts, categories] = await Promise.all([
       prisma.district.findMany({
@@ -25,7 +22,10 @@ const getMegaColumns = cache(async () => {
         select: { slug: true, name: true },
       }),
       prisma.category.findMany({
-        where: { active: true },
+        where: {
+          active: true,
+          ...(tenantSlug ? { tenant: { slug: tenantSlug } } : { tenantId: null }),
+        },
         orderBy: { name: "asc" },
         select: { slug: true, name: true },
       }),
@@ -40,10 +40,14 @@ const getMegaColumns = cache(async () => {
 });
 
 export async function SiteFooter({ config = {} }: { config?: Record<string, string> }) {
+  let tenantSlug: string | undefined;
+  try {
+    tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
+  } catch {}
   const [footerItems, megaColumns, siteConfig] = await Promise.all([
-    getMenuItems("FOOTER"),
-    getMegaColumns(),
-    Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(),
+    getMenuItems("FOOTER", tenantSlug),
+    getMegaColumns(tenantSlug),
+    Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(tenantSlug),
   ]);
   return <Footer config={siteConfig} footerItems={footerItems} megaColumns={megaColumns} />;
 }
