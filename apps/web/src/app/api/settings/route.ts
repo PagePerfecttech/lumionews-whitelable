@@ -4,6 +4,14 @@ import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { getPresetHomepageLayout } from "@/lib/preset-layouts";
 
+const SECRET_CONFIG_KEYS = new Set([
+  "r2_secret_access_key",
+  "onesignal_api_key",
+  "razorpay_key_secret",
+  "gemini_api_key",
+  "openai_api_key",
+]);
+
 export async function GET() {
   const session = await requireAuth(["ADMIN"]);
   if (isAuthError(session)) return session;
@@ -16,7 +24,11 @@ export async function GET() {
     const prefix = tenantId ? `${tenantId}:` : "";
     configs.forEach((c) => {
       const cleanKey = prefix && c.key.startsWith(prefix) ? c.key.slice(prefix.length) : c.key;
-      map[cleanKey] = c.value;
+      if (SECRET_CONFIG_KEYS.has(cleanKey) && c.value) {
+        map[cleanKey] = "••••••••";
+      } else {
+        map[cleanKey] = c.value;
+      }
     });
 
     if (tenantId) {
@@ -29,7 +41,25 @@ export async function GET() {
           map.brand_color = tenant.primaryColor;
           map.primary_color = tenant.primaryColor;
         }
-        if (tenant.tagline && !map.tagline) map.tagline = tenant.tagline;
+        if (tenant.tagline) {
+          if (!map.tagline) map.tagline = tenant.tagline;
+          if (!map.site_tagline) map.site_tagline = tenant.tagline;
+        }
+        if (tenant.r2AccountId && !map.r2_account_id) map.r2_account_id = tenant.r2AccountId;
+        if (tenant.r2BucketName && !map.r2_bucket_name) map.r2_bucket_name = tenant.r2BucketName;
+        if (tenant.r2AccessKeyId && !map.r2_access_key_id) map.r2_access_key_id = tenant.r2AccessKeyId;
+        if (tenant.r2SecretAccessKey && !map.r2_secret_access_key) map.r2_secret_access_key = "••••••••";
+        if (tenant.r2PublicUrl && !map.r2_public_url) map.r2_public_url = tenant.r2PublicUrl;
+        if (tenant.onesignalAppId && !map.onesignal_app_id) map.onesignal_app_id = tenant.onesignalAppId;
+        if (tenant.onesignalApiKey && !map.onesignal_api_key) map.onesignal_api_key = "••••••••";
+        if (tenant.googleAdsenseId) {
+          if (!map.google_adsense_id) map.google_adsense_id = tenant.googleAdsenseId;
+          if (!map.google_adsense_client) map.google_adsense_client = tenant.googleAdsenseId;
+        }
+        if (tenant.googleAnalyticsId && !map.google_analytics_id) map.google_analytics_id = tenant.googleAnalyticsId;
+        if (tenant.razorpayKeyId && !map.razorpay_key_id) map.razorpay_key_id = tenant.razorpayKeyId;
+        if (tenant.razorpayKeySecret && !map.razorpay_key_secret) map.razorpay_key_secret = "••••••••";
+        if (tenant.aiApiKey && !map.gemini_api_key) map.gemini_api_key = "••••••••";
       }
     }
 
@@ -37,6 +67,10 @@ export async function GET() {
   } catch (error) {
     return apiError(error);
   }
+}
+
+export async function POST(req: NextRequest) {
+  return PUT(req);
 }
 
 export async function PUT(req: NextRequest) {
@@ -64,13 +98,26 @@ export async function PUT(req: NextRequest) {
     }
 
     const sessionTenantId = session.user.tenantId;
+    const { encryptSecret } = await import("@/lib/crypto/secrets");
 
     for (const [key, value] of Object.entries(body)) {
+      if (SECRET_CONFIG_KEYS.has(key)) {
+        const strVal = String(value ?? "");
+        if (!strVal || strVal.startsWith("••••")) continue;
+        const dbKey = sessionTenantId ? `${sessionTenantId}:${key}` : key;
+        const encVal = encryptSecret(strVal) || strVal;
+        await prisma.siteConfig.upsert({
+          where: { key: dbKey },
+          update: { value: encVal, tenantId: sessionTenantId ?? null },
+          create: { key: dbKey, value: encVal, tenantId: sessionTenantId ?? null },
+        });
+        continue;
+      }
       const dbKey = sessionTenantId ? `${sessionTenantId}:${key}` : key;
       await prisma.siteConfig.upsert({
         where: { key: dbKey },
-        update: { value: String(value), tenantId: sessionTenantId ?? null },
-        create: { key: dbKey, value: String(value), tenantId: sessionTenantId ?? null },
+        update: { value: String(value ?? ""), tenantId: sessionTenantId ?? null },
+        create: { key: dbKey, value: String(value ?? ""), tenantId: sessionTenantId ?? null },
       });
     }
 
@@ -99,35 +146,38 @@ export async function PUT(req: NextRequest) {
         }
         if (body.theme_color !== undefined) updateData.themeColor = body.theme_color || tenant.themeColor;
         if (body.accent_color !== undefined) updateData.accentColor = body.accent_color || tenant.accentColor;
-        if (body.tagline !== undefined) updateData.tagline = body.tagline || null;
+        if (body.tagline !== undefined || body.site_tagline !== undefined) {
+          updateData.tagline = body.tagline ?? body.site_tagline ?? null;
+        }
         if (body.tagline_local !== undefined) updateData.taglineLocal = body.tagline_local || null;
         if (body.r2_bucket_name !== undefined) updateData.r2BucketName = body.r2_bucket_name || null;
         if (body.r2_account_id !== undefined) updateData.r2AccountId = body.r2_account_id || null;
         if (body.r2_access_key_id !== undefined) updateData.r2AccessKeyId = body.r2_access_key_id || null;
-        const { encryptSecret } = await import("@/lib/crypto/secrets");
-        if (body.r2_secret_access_key !== undefined && !String(body.r2_secret_access_key).startsWith("••••")) {
+        if (body.r2_secret_access_key !== undefined && body.r2_secret_access_key !== "" && !String(body.r2_secret_access_key).startsWith("••••")) {
           updateData.r2SecretAccessKey = encryptSecret(body.r2_secret_access_key);
         }
         if (body.r2_public_url !== undefined) updateData.r2PublicUrl = body.r2_public_url || null;
 
         if (body.onesignal_app_id !== undefined) updateData.onesignalAppId = body.onesignal_app_id || null;
-        if (body.onesignal_api_key !== undefined && !String(body.onesignal_api_key).startsWith("••••")) {
+        if (body.onesignal_api_key !== undefined && body.onesignal_api_key !== "" && !String(body.onesignal_api_key).startsWith("••••")) {
           updateData.onesignalApiKey = encryptSecret(body.onesignal_api_key);
         }
 
-        if (body.gemini_api_key !== undefined && !String(body.gemini_api_key).startsWith("••••")) {
+        if (body.gemini_api_key !== undefined && body.gemini_api_key !== "" && !String(body.gemini_api_key).startsWith("••••")) {
           updateData.aiApiKey = encryptSecret(body.gemini_api_key);
           updateData.aiProvider = "gemini";
-        } else if (body.openai_api_key !== undefined && !String(body.openai_api_key).startsWith("••••")) {
+        } else if (body.openai_api_key !== undefined && body.openai_api_key !== "" && !String(body.openai_api_key).startsWith("••••")) {
           updateData.aiApiKey = encryptSecret(body.openai_api_key);
           updateData.aiProvider = "openai";
         }
 
-        if (body.google_adsense_id !== undefined) updateData.googleAdsenseId = body.google_adsense_id || null;
+        if (body.google_adsense_id !== undefined || body.google_adsense_client !== undefined) {
+          updateData.googleAdsenseId = body.google_adsense_id || body.google_adsense_client || null;
+        }
         if (body.google_analytics_id !== undefined) updateData.googleAnalyticsId = body.google_analytics_id || null;
 
         if (body.razorpay_key_id !== undefined) updateData.razorpayKeyId = body.razorpay_key_id || null;
-        if (body.razorpay_key_secret !== undefined && !String(body.razorpay_key_secret).startsWith("••••")) {
+        if (body.razorpay_key_secret !== undefined && body.razorpay_key_secret !== "" && !String(body.razorpay_key_secret).startsWith("••••")) {
           updateData.razorpayKeySecret = encryptSecret(body.razorpay_key_secret);
         }
 

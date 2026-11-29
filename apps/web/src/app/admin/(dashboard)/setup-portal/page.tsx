@@ -32,6 +32,17 @@ export default function TenantPortalSetupPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [r2Testing, setR2Testing] = useState(false);
+  const [r2TestResult, setR2TestResult] = useState<{
+    success: boolean;
+    message: string;
+    hint?: string;
+    latencyMs?: number;
+    endpoint?: string;
+    publicUrlOk?: boolean | null;
+    publicStatus?: number | null;
+    cleanupOk?: boolean;
+  } | null>(null);
 
   const [form, setForm] = useState<Record<string, string>>({
     site_title: "",
@@ -102,7 +113,38 @@ export default function TenantPortalSetupPage() {
     }
   };
 
-  const saveSettings = async (markComplete: boolean) => {
+  const handleTestR2 = async () => {
+    setR2Testing(true);
+    setR2TestResult(null);
+    try {
+      const res = await fetch("/api/admin/r2-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountId: form.r2_account_id,
+          bucketName: form.r2_bucket_name,
+          accessKeyId: form.r2_access_key_id,
+          secretAccessKey: form.r2_secret_access_key,
+          publicUrl: form.r2_public_url,
+        }),
+      });
+      const data = await res.json().catch(() => ({ success: false, message: "Invalid server response" }));
+      setR2TestResult(data);
+      if (data.success && data.publicUrlOk !== false) {
+        toast.success("R2 connection verified!");
+      } else {
+        toast.error(data.message || "R2 connection check failed");
+      }
+    } catch (err: any) {
+      const msg = err?.message || "R2 connection test failed";
+      setR2TestResult({ success: false, message: msg });
+      toast.error(msg);
+    } finally {
+      setR2Testing(false);
+    }
+  };
+
+  const saveSettings = async (markComplete: boolean): Promise<boolean> => {
     setSaving(true);
     try {
       const payload = {
@@ -110,24 +152,25 @@ export default function TenantPortalSetupPage() {
         ...(markComplete ? { portal_setup_completed: "true" } : {}),
       };
       const res = await fetch("/api/settings", {
-        method: "POST",
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to save settings");
+      if (!res.ok) throw new Error(data.error || `Failed to save settings (HTTP ${res.status})`);
 
       if (markComplete) {
         toast.success("Portal setup saved! Launching your newsroom...");
         const idx = typeof window !== "undefined" ? window.location.pathname.indexOf("/admin") : -1;
         const prefix = idx > 0 ? window.location.pathname.slice(0, idx) : "";
-        router.push(`${prefix}/admin`);
-        router.refresh();
+        window.location.assign(`${prefix}/admin`);
       } else {
         toast.success("Progress saved");
       }
+      return true;
     } catch (err: any) {
       toast.error(err?.message || "Failed to save setup");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -138,16 +181,18 @@ export default function TenantPortalSetupPage() {
     const idx = typeof window !== "undefined" ? window.location.pathname.indexOf("/admin") : -1;
     const prefix = idx > 0 ? window.location.pathname.slice(0, idx) : "";
     try {
-      await fetch("/api/settings", {
-        method: "POST",
+      const res = await fetch("/api/settings", {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ portal_setup_completed: "true" }),
       });
-      router.push(`${prefix}/admin`);
-      router.refresh();
-    } catch {
-      router.push(`${prefix}/admin`);
-    } finally {
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || `Could not skip setup (HTTP ${res.status})`);
+      }
+      window.location.assign(`${prefix}/admin`);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not complete skip request");
       setSaving(false);
     }
   };
@@ -466,6 +511,53 @@ export default function TenantPortalSetupPage() {
                   />
                 </div>
               </div>
+
+              {/* R2 Connection Tester */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">Verify Cloudflare R2 Upload &amp; Public CDN</div>
+                    <div className="text-[11px] text-slate-500">
+                      Runs a real SigV4 test upload, checks Public CDN URL reachability, and deletes the test object automatically.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleTestR2}
+                    disabled={r2Testing || saving}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    <Cloud className="w-3.5 h-3.5" />
+                    {r2Testing ? "Testing R2..." : "Test R2 Connection"}
+                  </button>
+                </div>
+                {r2TestResult && (
+                  <div
+                    className={`rounded-lg border p-3 text-xs space-y-1 ${
+                      r2TestResult.success && r2TestResult.publicUrlOk !== false
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                        : r2TestResult.success
+                        ? "bg-amber-50 border-amber-200 text-amber-900"
+                        : "bg-rose-50 border-rose-200 text-rose-900"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span>
+                        {r2TestResult.success && r2TestResult.publicUrlOk !== false
+                          ? "● R2 Bucket & CDN Operational"
+                          : r2TestResult.success
+                          ? "● R2 Write Passed (Public CDN Warning)"
+                          : "● R2 Connection Failed"}
+                      </span>
+                      {r2TestResult.latencyMs !== undefined && (
+                        <span className="font-mono text-[11px]">{r2TestResult.latencyMs}ms</span>
+                      )}
+                    </div>
+                    <p>{r2TestResult.message}</p>
+                    {r2TestResult.hint && <p className="opacity-85">Hint: {r2TestResult.hint}</p>}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -568,8 +660,8 @@ export default function TenantPortalSetupPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    await saveSettings(false);
-                    setStep((s) => (s < 4 ? ((s + 1) as StepId) : s));
+                    const ok = await saveSettings(false);
+                    if (ok) setStep((s) => (s < 4 ? ((s + 1) as StepId) : s));
                   }}
                   disabled={saving}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#C41E3A] hover:bg-[#a6172f] text-white text-sm font-bold shadow-sm disabled:opacity-50"

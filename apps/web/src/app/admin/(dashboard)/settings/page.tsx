@@ -222,6 +222,32 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [cricketTesting, setCricketTesting] = useState(false);
   const [cricketTestResult, setCricketTestResult] = useState<any>(null);
+  const [r2Testing, setR2Testing] = useState(false);
+  const [r2TestResult, setR2TestResult] = useState<any>(null);
+
+  const handleTestR2 = async () => {
+    setR2Testing(true);
+    setR2TestResult(null);
+    try {
+      const res = await fetch("/api/admin/r2-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountId: settings.r2_account_id,
+          bucketName: settings.r2_bucket_name,
+          accessKeyId: settings.r2_access_key_id,
+          secretAccessKey: settings.r2_secret_access_key,
+          publicUrl: settings.r2_public_url,
+        }),
+      });
+      const data = await res.json();
+      setR2TestResult(data);
+    } catch (err: any) {
+      setR2TestResult({ success: false, message: err?.message || "Connection failed" });
+    } finally {
+      setR2Testing(false);
+    }
+  };
 
   const handleTestCricket = async () => {
     setCricketTesting(true);
@@ -451,6 +477,65 @@ export default function SettingsPage() {
                     )}
                   </div>
                 ))}
+                {section.title.startsWith("Cloudflare R2 Storage") && (
+                  <div style={{ gridColumn: "1 / -1", marginTop: 12, paddingTop: 14, borderTop: "1px dashed #e5e7eb" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                      <div>
+                        <p style={{ fontSize: 13, fontWeight: 700, color: "#1f2937", margin: 0 }}>Verify Cloudflare R2 Storage &amp; Public CDN</p>
+                        <p style={{ fontSize: 12, color: "#6b7280", margin: "2px 0 0" }}>Runs a real SigV4 test upload, checks Public CDN reachability, and cleans up automatically</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleTestR2}
+                        disabled={r2Testing}
+                        style={{
+                          padding: "8px 16px",
+                          borderRadius: 8,
+                          background: "#1e293b",
+                          color: "#fff",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: r2Testing ? "not-allowed" : "pointer",
+                          opacity: r2Testing ? 0.6 : 1,
+                          border: "none",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        {r2Testing ? "Testing R2..." : "☁️ Test R2 Connection"}
+                      </button>
+                    </div>
+                    {r2TestResult && (
+                      <div
+                        style={{
+                          marginTop: 12,
+                          padding: 12,
+                          borderRadius: 8,
+                          fontSize: 12,
+                          background: r2TestResult.success && r2TestResult.publicUrlOk !== false ? "#f0fdf4" : r2TestResult.success ? "#fffbeb" : "#fef2f2",
+                          border: `1px solid ${r2TestResult.success && r2TestResult.publicUrlOk !== false ? "#bbf7d0" : r2TestResult.success ? "#fde68a" : "#fecaca"}`,
+                          color: r2TestResult.success && r2TestResult.publicUrlOk !== false ? "#166534" : r2TestResult.success ? "#92400e" : "#991b1b",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <span style={{ fontWeight: 700 }}>
+                            {r2TestResult.success && r2TestResult.publicUrlOk !== false
+                              ? "● R2 Bucket & CDN Operational"
+                              : r2TestResult.success
+                              ? "● R2 Write Passed (Public CDN Warning)"
+                              : "● R2 Connection Failed"}
+                          </span>
+                          {r2TestResult.latencyMs !== undefined && (
+                            <span style={{ fontSize: 11, opacity: 0.8 }}>Latency: {r2TestResult.latencyMs}ms</span>
+                          )}
+                        </div>
+                        <p style={{ margin: "4px 0 0" }}>{r2TestResult.message}</p>
+                        {r2TestResult.hint && <p style={{ margin: "4px 0 0", opacity: 0.85 }}>Hint: {r2TestResult.hint}</p>}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {section.title === "Cricket Live Scores & Sports API" && (
                   <div style={{ gridColumn: "1 / -1", marginTop: 12, paddingTop: 14, borderTop: "1px dashed #e5e7eb" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
