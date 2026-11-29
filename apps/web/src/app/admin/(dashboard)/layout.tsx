@@ -18,7 +18,7 @@ import { Sidebar } from "@/components/sidebar";
 import { AdminProviders } from "@/components/admin-providers";
 import { canVisit, landingFor, type Role } from "@/lib/roles";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getLicenseStatus } from "@/lib/saas-license";
+import { getLicenseStatus, type LicenseInfo } from "@/lib/saas-license";
 import { prisma } from "@rayalaseema/db";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -59,7 +59,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .catch(() => null);
   }
 
-  const license = tenantRecord
+  const license: LicenseInfo = tenantRecord
     ? {
         isManaged: true,
         status: tenantRecord.status as any,
@@ -70,6 +70,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             : tenantRecord.planId === "basic"
               ? "Basic Portal"
               : "Pro Publisher",
+        paymentUrl: null,
         features: {
           enableEpaper: (tenantRecord.features as any)?.epaper !== false,
           enableMobileApi: (tenantRecord.features as any)?.mobileApi !== false,
