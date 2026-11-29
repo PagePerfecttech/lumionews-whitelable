@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { hash } from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { normalizeEmail } from "@/lib/email";
+import { generateUniqueUserCode } from "@/lib/user-code";
+import { seedTenantStarterData } from "@/lib/seed-tenant-starter";
 
 export const dynamic = "force-dynamic";
 
@@ -193,48 +198,82 @@ export async function POST(req: NextRequest) {
 
     const plan = planId || "pro";
     const amount = plan === "bundle" ? 2999 : plan === "pro" ? 1499 : 499;
+    const cleanEmail = ownerEmail ? normalizeEmail(String(ownerEmail)) : null;
 
-    const created = await prisma.tenant.create({
-      data: {
-        name,
-        slug: cleanSlug,
-        customDomain: customDomain ? customDomain.toLowerCase().trim() : null,
-        ownerName: ownerName || "Publisher Admin",
-        ownerEmail: ownerEmail || null,
-        ownerPhone: ownerPhone || null,
-        planId: plan,
-        status: "ACTIVE",
-        validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        features: {
-          epaper: true,
-          mobileApi: true,
-          ads: true,
-          shortNews: true,
-          onesignal: true,
-          flutterApp: plan === "bundle",
+    let credentials: { email: string; tempPassword: string; loginCode: string } | null = null;
+
+    const created = await prisma.$transaction(async (tx) => {
+      const tenant = await tx.tenant.create({
+        data: {
+          name,
+          slug: cleanSlug,
+          customDomain: customDomain ? customDomain.toLowerCase().trim() : null,
+          ownerName: ownerName || "Publisher Admin",
+          ownerEmail: cleanEmail,
+          ownerPhone: ownerPhone || null,
+          planId: plan,
+          status: "ACTIVE",
+          validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          features: {
+            epaper: true,
+            mobileApi: true,
+            ads: true,
+            shortNews: true,
+            onesignal: true,
+            flutterApp: plan === "bundle",
+          },
         },
-      },
+      });
+
+      if (cleanEmail && cleanEmail.includes("@")) {
+        const existingUser = await tx.user.findUnique({ where: { email: cleanEmail } });
+        if (!existingUser) {
+          const tempPassword = randomBytes(6).toString("base64url");
+          const passwordHash = await hash(tempPassword, 12);
+          const userCode = await generateUniqueUserCode("ADMIN");
+          await tx.user.create({
+            data: {
+              email: cleanEmail,
+              name: ownerName || `${name} Admin`,
+              passwordHash,
+              role: "ADMIN",
+              tenantId: tenant.id,
+              userCode,
+              phone: ownerPhone || null,
+              active: true,
+              mustChangePassword: true,
+            },
+          });
+          credentials = { email: cleanEmail, tempPassword, loginCode: userCode };
+        }
+      }
+
+      await tx.invoice.create({
+        data: {
+          invoiceNumber: `NL-2026-${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 90)}`,
+          tenantId: tenant.id,
+          amount,
+          gstAmount: Math.round(amount * 0.18),
+          currency: "INR",
+          status: "PAID",
+          planName: plan === "bundle" ? "Mobile Bundle Plan" : plan === "basic" ? "Basic Portal Plan" : "Pro Publisher Plan",
+          billingPeriod: "Monthly Subscription (30 Days)",
+          paymentMethod: "RAZORPAY_UPI",
+          razorpayPaymentId: `pay_new_${Date.now()}`,
+        },
+      });
+
+      return tenant;
     });
 
-    // Generate initial registration invoice
-    await prisma.invoice.create({
-      data: {
-        invoiceNumber: `NL-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-        tenantId: created.id,
-        amount,
-        gstAmount: Math.round(amount * 0.18),
-        currency: "INR",
-        status: "PAID",
-        planName: plan === "bundle" ? "Mobile Bundle Plan" : "Pro Publisher Plan",
-        billingPeriod: "Monthly Subscription (30 Days)",
-        paymentMethod: "RAZORPAY_UPI",
-        razorpayPaymentId: `pay_new_${Date.now()}`,
-      },
-    });
+    await seedTenantStarterData(created).catch((err) =>
+      console.warn("[Superadmin Tenants] Starter seed warning:", err?.message),
+    );
 
     return NextResponse.json({
       success: true,
       tenant: created,
+      credentials,
       message: `Publication ${name} onboarded successfully at newslinks.in/${cleanSlug}`,
     });
   } catch (err: any) {

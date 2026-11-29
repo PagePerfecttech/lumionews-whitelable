@@ -189,6 +189,23 @@ export async function middleware(req: NextRequest) {
     // Path-based tenant on newslinks.in (e.g. /acps, /arjunnews)
     if (pathname === `/${tenantSlug}` || pathname.startsWith(`/${tenantSlug}/`)) {
       const internalPath = pathname.slice(`/${tenantSlug}`.length) || "/";
+      if (
+        (internalPath === "/admin" || internalPath.startsWith("/admin/")) &&
+        internalPath !== "/admin/login" &&
+        internalPath !== "/admin/logout" &&
+        internalPath !== "/admin/setup" &&
+        internalPath !== "/admin/suspended"
+      ) {
+        const hasSession =
+          req.cookies.has("authjs.session-token") ||
+          req.cookies.has("__Secure-authjs.session-token") ||
+          req.cookies.has("next-auth.session-token") ||
+          req.cookies.has("__Secure-next-auth.session-token") ||
+          Array.from(req.cookies.getAll()).some((c) => c.name.includes("session-token"));
+        if (!hasSession) {
+          return NextResponse.redirect(new URL(`/${tenantSlug}/admin/login`, origin));
+        }
+      }
       requestHeaders.set("x-pathname", internalPath);
       const rewriteUrl = new URL(internalPath + url.search, origin);
       return NextResponse.rewrite(rewriteUrl, { request: { headers: requestHeaders } });

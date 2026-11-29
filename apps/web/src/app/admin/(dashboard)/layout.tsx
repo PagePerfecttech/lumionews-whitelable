@@ -19,16 +19,19 @@ import { AdminProviders } from "@/components/admin-providers";
 import { canVisit, landingFor, type Role } from "@/lib/roles";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getLicenseStatus } from "@/lib/saas-license";
+import { prisma } from "@rayalaseema/db";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const h = await headers();
+  const headerTenantSlug = h.get("x-tenant-slug");
   const session = await auth();
   if (!session?.user) {
-    redirect("/admin/login");
+    redirect(headerTenantSlug ? `/${headerTenantSlug}/admin/login` : "/admin/login");
   }
 
   const userId = (session.user as any)?.id as string | undefined;
   if (!userId) {
-    redirect("/admin/login");
+    redirect(headerTenantSlug ? `/${headerTenantSlug}/admin/login` : "/admin/login");
   }
 
   // Server-side active session and revocation validation
@@ -37,7 +40,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/admin/logout?reason=revoked");
   }
 
-  const h = await headers();
   const pathname = h.get("x-pathname") || h.get("x-invoke-path") || "";
 
   // Enforce password rotation
@@ -45,8 +47,39 @@ export default async function DashboardLayout({ children }: { children: React.Re
     redirect("/admin/change-password");
   }
 
-  // Central SaaS Fleet Licensing & Remote Kill-Switch Guard
-  const license = await getLicenseStatus();
+  // Per-tenant SaaS subscription & feature guard (falls back to global license only for non-tenant platform admins)
+  const sessionTenantId = (session.user as any)?.tenantId as string | null | undefined;
+  let tenantRecord: { slug: string; status: string; planId: string; features: any } | null = null;
+  if (sessionTenantId) {
+    tenantRecord = await prisma.tenant
+      .findUnique({
+        where: { id: sessionTenantId },
+        select: { slug: true, status: true, planId: true, features: true },
+      })
+      .catch(() => null);
+  }
+
+  const license = tenantRecord
+    ? {
+        isManaged: true,
+        status: tenantRecord.status as any,
+        planId: tenantRecord.planId,
+        planName:
+          tenantRecord.planId === "bundle"
+            ? "Mobile Bundle"
+            : tenantRecord.planId === "basic"
+              ? "Basic Portal"
+              : "Pro Publisher",
+        features: {
+          enableEpaper: (tenantRecord.features as any)?.epaper !== false,
+          enableMobileApi: (tenantRecord.features as any)?.mobileApi !== false,
+          enableYouTubeSync: (tenantRecord.features as any)?.youtubeSync !== false,
+          enableMandiRates: true,
+          enablePreciousMetals: true,
+          enablePolls: true,
+        },
+      }
+    : await getLicenseStatus();
   if (license.status === "UNLICENSED") {
     if (!pathname.startsWith("/admin/subscription")) {
       redirect("/admin/subscription?unlicensed=true");
@@ -126,8 +159,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // them on VERIFIED.
   const suppressKycForRole = initialRole === "ADMIN";
 
-  // Fetch client publication branding from DB
-  const siteConfig: Record<string, string> = await getSiteConfig().catch(() => ({}));
+  // Fetch client publication branding from DB (scoped to logged-in tenant when available)
+  const siteConfig: Record<string, string> = await getSiteConfig(tenantRecord?.slug || headerTenantSlug || undefined).catch(() => ({}));
   const siteTitle = siteConfig.site_title || siteConfig.site_title_local || "";
   const logoUrl = siteConfig.logo_url || "";
   const brandColor = siteConfig.brand_color || "";

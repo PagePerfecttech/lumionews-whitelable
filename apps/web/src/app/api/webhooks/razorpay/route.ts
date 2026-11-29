@@ -14,12 +14,15 @@ export async function POST(req: NextRequest) {
     const signature = req.headers.get("x-razorpay-signature");
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || "";
 
-    // Verify signature if secret is configured
-    if (secret && signature) {
-      const isValid = verifyRazorpayWebhookSignature(rawBody, signature, secret);
-      if (!isValid) {
-        return NextResponse.json({ success: false, error: "Invalid webhook signature" }, { status: 400 });
-      }
+    if (!secret) {
+      return NextResponse.json(
+        { success: false, error: "Webhook secret is not configured." },
+        { status: 500 },
+      );
+    }
+
+    if (!signature || !verifyRazorpayWebhookSignature(rawBody, signature, secret)) {
+      return NextResponse.json({ success: false, error: "Invalid webhook signature" }, { status: 401 });
     }
 
     const event = JSON.parse(rawBody);
@@ -39,49 +42,39 @@ export async function POST(req: NextRequest) {
       const baseAmount = Math.round(amountRupees / 1.18);
       const gstAmount = amountRupees - baseAmount;
 
-      // Extract tenant slug from reference_id or customer email
-      let tenantSlug = "acps";
+      // Resolve tenant by reference_id (<slug>_...) or customer email — never fall back to a hardcoded tenant
+      let tenantSlug: string | null = null;
       if (referenceId.includes("_")) {
-        tenantSlug = referenceId.split("_")[0];
+        tenantSlug = referenceId.split("_")[0].trim().toLowerCase();
       }
 
-      // Try finding or updating the tenant
-      const existingTenant = await prisma.tenant.findUnique({
-        where: { slug: tenantSlug },
-      }).catch(() => null);
+      const existingTenant = tenantSlug
+        ? await prisma.tenant.findUnique({ where: { slug: tenantSlug } }).catch(() => null)
+        : customerEmail
+          ? await prisma.tenant.findFirst({ where: { ownerEmail: String(customerEmail).toLowerCase() } }).catch(() => null)
+          : null;
 
-      let targetTenantId = existingTenant?.id;
-
-      if (!targetTenantId) {
-        // Create or fallback to default tenant
-        const newT = await prisma.tenant.upsert({
-          where: { slug: tenantSlug },
-          update: {
-            status: "ACTIVE",
-            validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-          },
-          create: {
-            slug: tenantSlug,
-            name: `${tenantSlug.toUpperCase()} News`,
-            ownerEmail: customerEmail || "publisher@newslinks.in",
-            status: "ACTIVE",
-            validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-          },
-        }).catch(() => null);
-        targetTenantId = newT?.id || "tenant_default";
-      } else {
-        await prisma.tenant.update({
-          where: { id: targetTenantId },
-          data: {
-            status: "ACTIVE",
-            validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-          },
-        }).catch(() => null);
+      if (!existingTenant) {
+        return NextResponse.json(
+          { success: false, error: "Matching tenant not found for payment webhook." },
+          { status: 404 },
+        );
       }
 
-      // Generate sequential invoice number: NL-2026-XXXX
-      const count = await prisma.invoice.count().catch(() => 0);
-      const invoiceNumber = `NL-2026-${String(count + 1).padStart(4, "0")}`;
+      const targetTenantId = existingTenant.id;
+      const baseDate = existingTenant.validUntil && existingTenant.validUntil > new Date()
+        ? existingTenant.validUntil.getTime()
+        : Date.now();
+
+      await prisma.tenant.update({
+        where: { id: targetTenantId },
+        data: {
+          status: "ACTIVE",
+          validUntil: new Date(baseDate + 30 * 24 * 60 * 60 * 1000),
+        },
+      });
+
+      const invoiceNumber = `NL-2026-${Date.now().toString().slice(-5)}${Math.floor(10 + Math.random() * 90)}`;
 
       // Create Invoice record in DB
       await prisma.invoice.create({
