@@ -116,6 +116,10 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       },
     });
     if (!content) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // Tenant isolation: tenant-scoped users cannot read another tenant's content.
+    if (session.user.tenantId && content.tenantId !== session.user.tenantId) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
     // REPORTERs can only read their own rows. Return 404 (not 403) so they
     // can't probe for existence of admin drafts by id.
     if (session.user.role === "REPORTER" && content.authorId !== session.user.id) {
@@ -205,6 +209,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         "edit articles",
       );
       if (block) return block;
+    }
+
+    if (session.user.tenantId) {
+      const ownerCheck = await prisma.content.findUnique({
+        where: { id },
+        select: { tenantId: true },
+      });
+      if (!ownerCheck || ownerCheck.tenantId !== session.user.tenantId) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
     }
 
     // Manual reviewer assignment was removed - auto-assignment on submit
@@ -586,9 +600,12 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     const existing = await prisma.content.findUnique({
       where: { id },
-      select: { type: true, title: true, slug: true, status: true, authorId: true, deletedAt: true },
+      select: { type: true, title: true, slug: true, status: true, authorId: true, deletedAt: true, tenantId: true },
     });
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (session.user.tenantId && existing.tenantId !== session.user.tenantId) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     const role = session.user.role;
     if (role !== "ADMIN") {

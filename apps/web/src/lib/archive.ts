@@ -12,8 +12,21 @@
 // publish month, paginated, with a full pagination bar so no article sits more
 // than four clicks from the homepage.
 
+import { headers } from "next/headers";
 import { prisma } from "@rayalaseema/db";
 import { monthRangeUtc, MONTH_PATTERN } from "@/lib/sitemap-months";
+
+async function resolveCurrentTenantId(): Promise<string | null> {
+  try {
+    const h = await headers();
+    const slug = h.get("x-tenant-slug");
+    if (!slug) return null;
+    const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+    return t?.id ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export { MONTH_PATTERN };
 
@@ -41,17 +54,31 @@ export interface ArchiveMonth {
 /** Every publish month that has articles, newest first, with page counts. */
 export async function listArchiveMonths(): Promise<ArchiveMonth[]> {
   try {
-    const rows = await prisma.$queryRaw<{ month: string; count: bigint }[]>`
-      SELECT
-        to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month,
-        COUNT(*) AS count
-      FROM "contents"
-      WHERE "type"::text = 'ARTICLE'
-        AND "status"::text = 'PUBLISHED'
-        AND "deletedAt" IS NULL
-      GROUP BY 1
-      ORDER BY 1 DESC
-    `;
+    const tenantId = await resolveCurrentTenantId();
+    const rows = tenantId
+      ? await prisma.$queryRaw<{ month: string; count: bigint }[]>`
+          SELECT
+            to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month,
+            COUNT(*) AS count
+          FROM "contents"
+          WHERE "type"::text = 'ARTICLE'
+            AND "status"::text = 'PUBLISHED'
+            AND "deletedAt" IS NULL
+            AND "tenantId" = ${tenantId}
+          GROUP BY 1
+          ORDER BY 1 DESC
+        `
+      : await prisma.$queryRaw<{ month: string; count: bigint }[]>`
+          SELECT
+            to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM') AS month,
+            COUNT(*) AS count
+          FROM "contents"
+          WHERE "type"::text = 'ARTICLE'
+            AND "status"::text = 'PUBLISHED'
+            AND "deletedAt" IS NULL
+          GROUP BY 1
+          ORDER BY 1 DESC
+        `;
     return rows.map((r) => ({
       month: r.month,
       count: Number(r.count),
@@ -85,10 +112,12 @@ export async function getMonthArticles(
   page: number,
 ): Promise<{ articles: ArchiveArticle[]; total: number; pages: number }> {
   const { start, end } = monthRangeUtc(month);
+  const tenantId = await resolveCurrentTenantId();
   const where = {
     type: "ARTICLE" as const,
     status: "PUBLISHED" as const,
     deletedAt: null,
+    ...(tenantId ? { tenantId } : {}),
     OR: [
       { publishedAt: { gte: start, lt: end } },
       { publishedAt: null, createdAt: { gte: start, lt: end } },

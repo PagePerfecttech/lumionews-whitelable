@@ -70,20 +70,46 @@ export function currentMonth(now = new Date()): string {
  */
 export async function listArticleMonths(): Promise<SitemapMonth[]> {
   try {
-    const rows = await prisma.$queryRaw<MonthRow[]>`
-      SELECT
-        to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE ${BUCKET_TZ}, 'YYYY-MM') AS month,
-        COUNT(*) AS count,
-        MAX(COALESCE("publishedAt", "createdAt")) AS newest_published,
-        GREATEST(MAX(COALESCE("publishedAt", "createdAt")), MAX("updatedAt")) AS newest_touched
-      FROM "contents"
-      WHERE "type"::text = 'ARTICLE'
-        AND "status"::text = 'PUBLISHED'
-        AND "deletedAt" IS NULL
-        AND "indexTier"::text != 'BRIEF'
-      GROUP BY 1
-      ORDER BY 1 DESC
-    `;
+    let tenantId: string | null = null;
+    try {
+      const { headers } = await import("next/headers");
+      const slug = (await headers()).get("x-tenant-slug");
+      if (slug) {
+        const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+        tenantId = t?.id ?? null;
+      }
+    } catch {}
+
+    const rows = tenantId
+      ? await prisma.$queryRaw<MonthRow[]>`
+          SELECT
+            to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE ${BUCKET_TZ}, 'YYYY-MM') AS month,
+            COUNT(*) AS count,
+            MAX(COALESCE("publishedAt", "createdAt")) AS newest_published,
+            GREATEST(MAX(COALESCE("publishedAt", "createdAt")), MAX("updatedAt")) AS newest_touched
+          FROM "contents"
+          WHERE "type"::text = 'ARTICLE'
+            AND "status"::text = 'PUBLISHED'
+            AND "deletedAt" IS NULL
+            AND "indexTier"::text != 'BRIEF'
+            AND "tenantId" = ${tenantId}
+          GROUP BY 1
+          ORDER BY 1 DESC
+        `
+      : await prisma.$queryRaw<MonthRow[]>`
+          SELECT
+            to_char(COALESCE("publishedAt", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE ${BUCKET_TZ}, 'YYYY-MM') AS month,
+            COUNT(*) AS count,
+            MAX(COALESCE("publishedAt", "createdAt")) AS newest_published,
+            GREATEST(MAX(COALESCE("publishedAt", "createdAt")), MAX("updatedAt")) AS newest_touched
+          FROM "contents"
+          WHERE "type"::text = 'ARTICLE'
+            AND "status"::text = 'PUBLISHED'
+            AND "deletedAt" IS NULL
+            AND "indexTier"::text != 'BRIEF'
+          GROUP BY 1
+          ORDER BY 1 DESC
+        `;
 
     return rows.map((r) => {
       const closed = isClosed(r.month);

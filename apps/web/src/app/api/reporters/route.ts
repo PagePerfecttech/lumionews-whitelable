@@ -76,7 +76,10 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "500"), 1), 500);
     const includeTotal = url.searchParams.get("includeTotal") === "1" || !cursor;
 
-    const where = { role: "REPORTER" as const };
+    const where: any = { role: "REPORTER" as const };
+    if (session.user.tenantId) {
+      where.tenantId = session.user.tenantId;
+    }
     // Stable ordering for cursor pagination - createdAt + id tiebreaker.
     const orderBy = [{ createdAt: "desc" as const }, { id: "desc" as const }];
     const include = {

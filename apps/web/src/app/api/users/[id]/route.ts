@@ -68,8 +68,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // changed (vs being a no-op write).
     const prior = await prisma.user.findUnique({
       where: { id },
-      select: { active: true, role: true },
+      select: { active: true, role: true, tenantId: true },
     });
+    if (!prior || (session.user.tenantId && prior.tenantId !== session.user.tenantId)) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
     const willDeactivate =
       prior?.role === "SUB_EDITOR" &&
       prior.active === true &&
@@ -139,10 +142,13 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
         active: true,
         role: true,
         email: true,
+        tenantId: true,
         _count: { select: { contents: true } },
       },
     });
-    if (!prior) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (!prior || (session.user.tenantId && prior.tenantId !== session.user.tenantId)) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
 
     // Protected seed accounts (admin / editor / sub-editor / reporter from
     // prisma/seed.ts) can never be deleted - the deploy script re-upserts
