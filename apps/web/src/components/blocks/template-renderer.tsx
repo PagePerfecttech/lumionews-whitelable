@@ -10,7 +10,8 @@
 
 import "@/styles/template-renderer.css";
 import { Suspense } from "react";
-import { prisma, layoutSchema, resolveAssignment } from "@rayalaseema/db";
+import { headers } from "next/headers";
+import { prisma, layoutSchema, resolveAssignment, runWithTenant } from "@rayalaseema/db";
 import type { PageContext } from "./types";
 import { BlockRenderer, type CompositeMap } from "./block-renderer";
 import type { Block } from "@rayalaseema/db";
@@ -158,11 +159,21 @@ export async function TemplateRenderer({
   // the background and arrive on the wire later. PSI's "Maximum
   // critical path latency" was bound by the slowest single block;
   // streaming unbinds it.
+  // Resolve active tenantId once so every streamed block fetcher runs inside runWithTenant
+  let tenantId: string | null = null;
+  try {
+    const slug = (await headers()).get("x-tenant-slug");
+    if (slug) {
+      const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
+      tenantId = t?.id ?? null;
+    }
+  } catch {}
+
   return (
     <>
       {parsed.data.blocks.map((block) => (
         <Suspense key={block.id} fallback={null}>
-          <SafeBlock block={block} ctx={pageCtx} composites={composites} preview={draft} />
+          <SafeBlock block={block} ctx={pageCtx} composites={composites} preview={draft} tenantId={tenantId} />
         </Suspense>
       ))}
     </>
@@ -177,14 +188,18 @@ async function SafeBlock({
   ctx,
   composites,
   preview,
+  tenantId,
 }: {
   block: Block;
   ctx: PageContext;
   composites?: CompositeMap;
   preview: boolean;
+  tenantId: string | null;
 }) {
   try {
-    const el = await BlockRenderer({ block, ctx, composites, preview });
+    const el = await (tenantId
+      ? runWithTenant(tenantId, () => BlockRenderer({ block, ctx, composites, preview }))
+      : BlockRenderer({ block, ctx, composites, preview }));
     return <div>{el}</div>;
   } catch (err) {
     console.error(`[TemplateRenderer] block ${block.id} (${block.type}) crashed:`, err);
