@@ -130,6 +130,86 @@ export interface LicenseInfo {
 const CACHE_KEY = "saas_license_cache";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 const FAILOVER_BUFFER_MS = 24 * 60 * 60 * 1000; // 24 hours fallback buffer
+export const GRACE_WINDOW_DAYS = 3;
+
+/**
+ * Evaluates effective tenant subscription status from raw DB status and expiry timestamp.
+ * Trials/Active plans past `validUntil` get a 3-day GRACE_PERIOD before transitioning to EXPIRED.
+ */
+export function computeEffectiveTenantStatus(
+  rawStatus?: string | null,
+  validUntil?: Date | string | null,
+): LicenseStatus {
+  const status = (rawStatus || "ACTIVE").toUpperCase() as LicenseStatus;
+  if (status === "SUSPENDED" || status === "CANCELLED" || status === "EXPIRED" || status === "UNLICENSED") {
+    return status;
+  }
+  if (!validUntil) return status;
+
+  const exp = validUntil instanceof Date ? validUntil : new Date(validUntil);
+  if (Number.isNaN(exp.getTime())) return status;
+
+  const now = Date.now();
+  if (exp.getTime() >= now) {
+    return status;
+  }
+
+  const graceEnd = exp.getTime() + GRACE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  return now <= graceEnd ? "GRACE_PERIOD" : "EXPIRED";
+}
+
+/**
+ * Authoritative multi-tenant license resolver backed by PostgreSQL Tenant + Invoice state.
+ */
+export async function getTenantLicenseStatus(
+  idOrSlug: string,
+  by: "id" | "slug" = "id",
+): Promise<LicenseInfo | null> {
+  const tenant = await prisma.tenant
+    .findUnique({
+      where: by === "id" ? { id: idOrSlug } : { slug: idOrSlug },
+      select: {
+        id: true,
+        slug: true,
+        status: true,
+        planId: true,
+        validUntil: true,
+        features: true,
+        updatedAt: true,
+      },
+    })
+    .catch(() => null);
+
+  if (!tenant) return null;
+
+  const meta = getPlanMeta(tenant.planId);
+  const effectiveStatus = computeEffectiveTenantStatus(tenant.status, tenant.validUntil);
+  const gracePeriodEnd = tenant.validUntil
+    ? new Date(tenant.validUntil.getTime() + GRACE_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    : null;
+
+  return {
+    isManaged: true,
+    status: effectiveStatus,
+    planId: meta.id,
+    planName: meta.name,
+    amount: meta.amountPaise,
+    currency: "INR",
+    validUntil: tenant.validUntil ? tenant.validUntil.toISOString() : null,
+    gracePeriodEnd,
+    lockScope: tenant.status === "SUSPENDED" ? "FULL_SITE" : "ADMIN_ONLY",
+    paymentUrl: `/${tenant.slug}/admin/subscription`,
+    suspensionReason:
+      effectiveStatus === "EXPIRED"
+        ? "Subscription period and grace window ended. Renew below to restore CMS access."
+        : effectiveStatus === "SUSPENDED"
+          ? "Account suspended by platform administrator."
+          : null,
+    features: normalizeTenantFeatures(tenant.planId, tenant.features),
+    lastSyncedAt: new Date().toISOString(),
+    hubUrl: process.env.SITE_URL?.trim() || "https://newslinks.in",
+  };
+}
 
 /**
  * Checks whether this instance has a configured SaaS license key.
@@ -140,11 +220,11 @@ export function hasConfiguredLicenseKey(): boolean {
 }
 
 export function sanitizeHubUrl(rawUrl?: string): string {
-  const canonical = "https://app.smsinfotek.in";
-  if (!rawUrl || !rawUrl.trim()) return canonical;
+  const canonical = process.env.SITE_URL?.trim() || "https://newslinks.in";
+  if (!rawUrl || !rawUrl.trim()) return canonical.replace(/\/+$/, "");
   let u = rawUrl.trim();
-  if (u.includes("saasnews.vercel.app")) {
-    u = u.replace("saasnews.vercel.app", "app.smsinfotek.in");
+  if (u.includes("saasnews.vercel.app") || u.includes("app.smsinfotek.in")) {
+    return canonical.replace(/\/+$/, "");
   }
   return u.replace(/\/+$/, "");
 }
@@ -164,15 +244,15 @@ export function sanitizePaymentUrl(rawUrl?: string | null, _licenseKey?: string)
     .replace(/\/.*$/, "")
     .trim();
 
-  const domainFallback = domain ? `${hub}/billing?d=${encodeURIComponent(domain)}` : `${hub}/billing`;
+  const domainFallback = domain ? `https://${domain}/admin/subscription` : `${hub}/pricing`;
 
   if (!rawUrl || !rawUrl.trim()) {
     return domainFallback;
   }
 
   let u = rawUrl.trim();
-  if (u.includes("saasnews.vercel.app")) {
-    u = u.replace("saasnews.vercel.app", "app.smsinfotek.in");
+  if (u.includes("saasnews.vercel.app") || u.includes("app.smsinfotek.in")) {
+    return domainFallback;
   }
 
   // Remove raw licenseKey query param from URL to avoid leaking secret in browser address bars / history
@@ -398,12 +478,36 @@ export async function syncLicenseWithHub(overrides?: Partial<LicenseInfo>): Prom
  * Reads cache first for 0ms latency; triggers background refresh if stale (> 6 hours).
  */
 export async function getLicenseStatus(forceRefresh = false): Promise<LicenseInfo> {
+  // Multi-tenant first: check active tenant header when running under NewsLinks SaaS
+  try {
+    const { headers } = await import("next/headers");
+    const slug = (await headers()).get("x-tenant-slug");
+    if (slug) {
+      const tenantLicense = await getTenantLicenseStatus(slug, "slug");
+      if (tenantLicense) return tenantLicense;
+    }
+  } catch {
+    // Non-request / static context fallback
+  }
+
   const licenseKey = process.env.SAAS_LICENSE_KEY?.trim();
   const clientSecret = process.env.SAAS_CLIENT_SECRET?.trim();
 
-  // If no license key configured, instance is unconditionally UNLICENSED (blocks frontend & backend)
+  // Platform multi-tenant mode without single-tenant external license key: return active NewsLinks platform default
   if (!licenseKey || !clientSecret) {
-    return getUnlicensedLicenseInfo();
+    return {
+      isManaged: true,
+      status: "ACTIVE",
+      planId: "pro",
+      planName: "NewsLinks Platform",
+      amount: 149900,
+      currency: "INR",
+      validUntil: null,
+      lockScope: "ADMIN_ONLY",
+      features: getDefaultFeaturesForPlan("pro"),
+      lastSyncedAt: new Date().toISOString(),
+      hubUrl: process.env.SITE_URL?.trim() || "https://newslinks.in",
+    };
   }
 
   if (forceRefresh) {
@@ -534,19 +638,17 @@ export async function isFeatureAllowed(
   }
 
   if (slug) {
-    const tenant = await prisma.tenant
-      .findUnique({
-        where: { slug },
-        select: { status: true, planId: true, features: true },
-      })
-      .catch(() => null);
-    if (tenant) {
-      if (tenant.status === "SUSPENDED" || tenant.status === "EXPIRED" || tenant.status === "CANCELLED") {
+    const tenantLicense = await getTenantLicenseStatus(slug, "slug");
+    if (tenantLicense) {
+      if (
+        tenantLicense.status === "SUSPENDED" ||
+        tenantLicense.status === "EXPIRED" ||
+        tenantLicense.status === "CANCELLED"
+      ) {
         return false;
       }
-      const normalized = normalizeTenantFeatures(tenant.planId, tenant.features);
-      if (normalized[feature] !== undefined) {
-        return Boolean(normalized[feature]);
+      if (tenantLicense.features && tenantLicense.features[feature] !== undefined) {
+        return Boolean(tenantLicense.features[feature]);
       }
       return true;
     }

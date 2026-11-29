@@ -1,21 +1,24 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@rayalaseema/db";
 import {
   getLicenseStatus,
-  getPlanMeta,
-  normalizeTenantFeatures,
+  getTenantLicenseStatus,
   SAAS_CATALOG_PLANS,
   type LicenseInfo,
 } from "@/lib/saas-license";
-import { SubscriptionCockpit } from "@/components/admin/subscription-cockpit";
+import {
+  SubscriptionCockpit,
+  type CockpitInvoiceRecord,
+} from "@/components/admin/subscription-cockpit";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Subscription & Billing | Admin CMS",
-  description: "View publication plan details, active features, renewal dates, and upgrade packages.",
+  title: "Subscription, Billing & Verification | Admin CMS",
+  description: "Manage publication plan, Razorpay checkout & payment verification, custom domain DNS verification, and GST invoices.",
 };
 
 export default async function AdminSubscriptionPage({
@@ -23,53 +26,76 @@ export default async function AdminSubscriptionPage({
 }: {
   searchParams: Promise<{ locked?: string }>;
 }) {
+  const h = await headers();
+  const headerTenantSlug = h.get("x-tenant-slug");
+  const isCustomDomain = Boolean(h.get("x-tenant-custom-domain"));
+  const prefix = headerTenantSlug && !isCustomDomain ? `/${headerTenantSlug}` : "";
+
   const session = await auth();
   if (!session?.user) {
-    redirect("/admin/login");
+    redirect(`${prefix}/admin/login`);
   }
 
   const role = (session.user as any)?.role as string | undefined;
   if (role && role !== "ADMIN") {
-    redirect("/admin");
+    redirect(`${prefix}/admin`);
   }
 
   const { locked } = await searchParams.catch(() => ({} as { locked?: string }));
   const sessionTenantId = (session.user as any)?.tenantId as string | null | undefined;
+
   let license: LicenseInfo;
-  let maskedKey = "Tenant Managed";
+  let maskedKey = "NL-PLATFORM";
+  let invoices: CockpitInvoiceRecord[] = [];
+  let customDomain: string | null = null;
+  let customDomainVerified = false;
+  let tenantSlug: string | null = headerTenantSlug || null;
 
   if (sessionTenantId) {
-    const t = await prisma.tenant
-      .findUnique({
-        where: { id: sessionTenantId },
-        select: { slug: true, status: true, planId: true, validUntil: true, features: true },
-      })
-      .catch(() => null);
-    if (t) {
-      const meta = getPlanMeta(t.planId);
-      license = {
-        isManaged: true,
-        status: t.status as any,
-        planId: meta.id,
-        planName: meta.name,
-        amount: meta.amountPaise,
-        currency: "INR",
-        validUntil: t.validUntil ? t.validUntil.toISOString() : null,
-        paymentUrl: null,
-        features: normalizeTenantFeatures(t.planId, t.features),
-      };
-      maskedKey = `TENANT-${t.slug.toUpperCase()}`;
-    } else {
-      license = await getLicenseStatus();
+    const [tenant, tenantLicense, dbInvoices] = await Promise.all([
+      prisma.tenant
+        .findUnique({
+          where: { id: sessionTenantId },
+          select: { slug: true, customDomain: true, customDomainVerified: true },
+        })
+        .catch(() => null),
+      getTenantLicenseStatus(sessionTenantId, "id"),
+      prisma.invoice
+        .findMany({
+          where: { tenantId: sessionTenantId },
+          orderBy: { createdAt: "desc" },
+          take: 25,
+        })
+        .catch(() => []),
+    ]);
+
+    license = tenantLicense || (await getLicenseStatus());
+    if (tenant) {
+      maskedKey = `NL-${tenant.slug.toUpperCase()}`;
+      tenantSlug = tenant.slug;
+      customDomain = tenant.customDomain;
+      customDomainVerified = tenant.customDomainVerified;
     }
+    invoices = dbInvoices.map((inv) => ({
+      id: inv.id,
+      invoiceNumber: inv.invoiceNumber,
+      amount: inv.amount,
+      gstAmount: inv.gstAmount,
+      currency: inv.currency,
+      status: inv.status,
+      planName: inv.planName,
+      billingPeriod: inv.billingPeriod,
+      paymentMethod: inv.paymentMethod,
+      razorpayPaymentId: inv.razorpayPaymentId,
+      createdAt: inv.createdAt.toISOString(),
+    }));
   } else {
     license = await getLicenseStatus();
-    const rawKey = process.env.SAAS_LICENSE_KEY || "";
-    maskedKey =
-      rawKey.length > 12
-        ? `${rawKey.slice(0, 11)}-****-****-${rawKey.slice(-4)}`
-        : rawKey || "Not configured";
   }
+
+  const razorpayConfigured = Boolean(
+    process.env.RAZORPAY_KEY_ID?.trim() && process.env.RAZORPAY_KEY_SECRET?.trim(),
+  );
 
   return (
     <div className="flex min-h-screen bg-[#f7f6f2]">
@@ -80,10 +106,14 @@ export default async function AdminSubscriptionPage({
             availablePlans={SAAS_CATALOG_PLANS}
             lockedFeature={locked}
             maskedKey={maskedKey}
+            initialInvoices={invoices}
+            initialCustomDomain={customDomain}
+            initialCustomDomainVerified={customDomainVerified}
+            tenantSlug={tenantSlug}
+            razorpayConfigured={razorpayConfigured}
           />
         </div>
       </main>
     </div>
   );
 }
-

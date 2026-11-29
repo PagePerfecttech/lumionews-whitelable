@@ -28,6 +28,10 @@ test.describe("Multi-Tenant & Super Admin Security Perimeter", () => {
       { method: "POST", url: "/api/settings" },
       { method: "PUT", url: "/api/settings" },
       { method: "POST", url: "/api/admin/r2-test" },
+      { method: "GET", url: "/api/admin/subscription" },
+      { method: "POST", url: "/api/admin/subscription" },
+      { method: "POST", url: "/api/admin/subscription/verify" },
+      { method: "POST", url: "/api/admin/domain-verify" },
     ];
 
     for (const check of checks) {

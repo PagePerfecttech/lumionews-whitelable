@@ -1,44 +1,122 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { prisma } from "@rayalaseema/db";
+import { requireAuth, isAuthError } from "@/lib/api-utils";
 import {
   getLicenseStatus,
-  fetchRenewalPaymentUrl,
+  getPlanMeta,
+  getTenantLicenseStatus,
+  normalizePlanId,
   SAAS_CATALOG_PLANS,
-  syncLicenseWithHub,
-  sanitizePaymentUrl,
 } from "@/lib/saas-license";
+import {
+  calculateInclusiveGst,
+  createRazorpayOrder,
+  createRazorpayPaymentLink,
+} from "@/lib/razorpay";
 
 export const dynamic = "force-dynamic";
 
+function computePlanCharge(planId: string, billingCycle: "monthly" | "annual") {
+  const meta = getPlanMeta(planId);
+  const amountInr = billingCycle === "annual" ? meta.amountInr * 10 : meta.amountInr;
+  const gst = calculateInclusiveGst(amountInr);
+  return {
+    meta,
+    amountInr,
+    amountPaise: amountInr * 100,
+    gstAmount: gst.gstAmount,
+    billingPeriod: billingCycle === "annual" ? "Annual (365 Days · 2 Months Free)" : "Monthly (30 Days)",
+  };
+}
+
 /**
  * GET /api/admin/subscription
- * Returns the client newspaper's current plan, payment details,
- * module feature gates, and the available SaaS tiers for comparison.
+ * Returns the authenticated tenant's native PostgreSQL subscription state,
+ * verified GST invoices, custom domain verification status, and SaaS tiers.
  */
 export async function GET(req: NextRequest) {
+  const session = await requireAuth(["ADMIN"]);
+  if (isAuthError(session)) return session;
+
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    const tenantId = (session.user as any)?.tenantId as string | null | undefined;
+    const headerSlug = req.headers.get("x-tenant-slug");
+
+    let tenant: {
+      id: string;
+      slug: string;
+      name: string;
+      customDomain: string | null;
+      customDomainVerified: boolean;
+      planId: string;
+    } | null = null;
+
+    if (tenantId) {
+      tenant = await prisma.tenant
+        .findUnique({
+          where: { id: tenantId },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            customDomain: true,
+            customDomainVerified: true,
+            planId: true,
+          },
+        })
+        .catch(() => null);
+    } else if (headerSlug) {
+      tenant = await prisma.tenant
+        .findUnique({
+          where: { slug: headerSlug },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            customDomain: true,
+            customDomainVerified: true,
+            planId: true,
+          },
+        })
+        .catch(() => null);
     }
 
-    const forceSync = req.nextUrl.searchParams.get("sync") === "true";
-    const license = forceSync ? await syncLicenseWithHub() : await getLicenseStatus();
+    const license = tenant
+      ? (await getTenantLicenseStatus(tenant.id, "id")) || (await getLicenseStatus())
+      : await getLicenseStatus();
 
-    // Mask license key for UI display (e.g., LN-LIVE-A1B2-****-****-9F0E)
-    const rawKey = process.env.SAAS_LICENSE_KEY || "";
-    const maskedKey = rawKey.length > 12
-      ? `${rawKey.slice(0, 12)}-****-****-${rawKey.slice(-4)}`
-      : rawKey || "Not configured";
+    const invoices = tenant
+      ? await prisma.invoice
+          .findMany({
+            where: { tenantId: tenant.id },
+            orderBy: { createdAt: "desc" },
+            take: 25,
+          })
+          .catch(() => [])
+      : [];
+
+    const maskedKey = tenant ? `NL-${tenant.slug.toUpperCase()}` : "NL-PLATFORM-ADMIN";
+    const razorpayConfigured = Boolean(
+      process.env.RAZORPAY_KEY_ID?.trim() && process.env.RAZORPAY_KEY_SECRET?.trim(),
+    );
 
     return NextResponse.json({
       success: true,
       license: {
         ...license,
         maskedKey,
-        amountFormatted: `₹${((license.amount || 49900) / 100).toLocaleString("en-IN")}`,
+        amountFormatted: `₹${Math.round((license.amount || 49900) / 100).toLocaleString("en-IN")}`,
+        tenantSlug: tenant?.slug || null,
+        tenantName: tenant?.name || null,
+        customDomain: tenant?.customDomain || null,
+        customDomainVerified: Boolean(tenant?.customDomainVerified),
       },
+      invoices: invoices.map((inv) => ({
+        ...inv,
+        createdAt: inv.createdAt.toISOString(),
+      })),
       availablePlans: SAAS_CATALOG_PLANS,
+      razorpayConfigured,
     });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
@@ -47,44 +125,146 @@ export async function GET(req: NextRequest) {
 
 /**
  * POST /api/admin/subscription
- * Generates or retrieves an active Razorpay payment link for renewing the subscription.
+ * Creates a Razorpay Order (for in-page checkout + instant signature verification)
+ * or a Razorpay Payment Link, linked to the tenant's PostgreSQL Invoice ledger.
  */
-export async function POST() {
+export async function POST(req: NextRequest) {
+  const session = await requireAuth(["ADMIN"]);
+  if (isAuthError(session)) return session;
+
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    const body = await req.json().catch(() => ({}));
+    const tenantId = (session.user as any)?.tenantId as string | null | undefined;
+    if (!tenantId) {
+      return NextResponse.json(
+        { success: false, error: "Platform administrators manage tenant billing from /superadmin." },
+        { status: 400 },
+      );
     }
 
-    const renewal = await fetchRenewalPaymentUrl();
-    const rawHub = process.env.SAAS_HUB_URL || "https://app.smsinfotek.in";
-    const cleanHub = rawHub.replace("saasnews.vercel.app", "app.smsinfotek.in").replace(/\/+$/, "");
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        planId: true,
+        ownerName: true,
+        ownerEmail: true,
+        ownerPhone: true,
+      },
+    });
 
-    const hostDomain = (
-      process.env.NEXT_PUBLIC_APP_URL ||
-      process.env.NEXTAUTH_URL ||
-      process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-      process.env.VERCEL_URL ||
-      ""
-    )
-      .replace(/^https?:\/\//i, "")
-      .replace(/\/.*$/, "")
-      .trim();
+    if (!tenant) {
+      return NextResponse.json({ success: false, error: "Tenant account not found." }, { status: 404 });
+    }
 
-    const fallbackHub = hostDomain
-      ? `${cleanHub}/billing?d=${encodeURIComponent(hostDomain)}`
-      : `${cleanHub}/billing`;
+    const targetPlanId = normalizePlanId(typeof body.planId === "string" ? body.planId : tenant.planId);
+    const billingCycle: "monthly" | "annual" = body.billingCycle === "annual" ? "annual" : "monthly";
+    const preferredMode: "checkout" | "link" = body.mode === "link" ? "link" : "checkout";
 
-    const cleanPaymentUrl = sanitizePaymentUrl(renewal.paymentUrl || fallbackHub);
+    const charge = computePlanCharge(targetPlanId, billingCycle);
+    const cycleTag = billingCycle === "annual" ? "yr" : "mo";
+    const origin = req.nextUrl.origin || process.env.SITE_URL?.trim() || "https://newslinks.in";
+    const invoiceNumber = `NL-INV-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`;
+
+    if (preferredMode === "checkout") {
+      const order = await createRazorpayOrder({
+        amountInRupees: charge.amountInr,
+        receipt: `${tenant.slug}_${targetPlanId}_${Date.now()}`.slice(0, 40),
+        notes: {
+          tenantId: tenant.id,
+          tenantSlug: tenant.slug,
+          planId: targetPlanId,
+          billingCycle,
+        },
+      });
+
+      if (order.success && order.orderId) {
+        const pendingInvoice = await prisma.invoice.create({
+          data: {
+            invoiceNumber,
+            tenantId: tenant.id,
+            amount: charge.amountInr,
+            gstAmount: charge.gstAmount,
+            currency: "INR",
+            status: "PENDING",
+            planName: charge.meta.name,
+            billingPeriod: charge.billingPeriod,
+            paymentMethod: "RAZORPAY_CHECKOUT",
+            razorpayOrderId: order.orderId,
+          },
+        });
+
+        return NextResponse.json({
+          success: true,
+          mode: "checkout",
+          keyId: order.keyId,
+          orderId: order.orderId,
+          amountPaise: order.amountPaise,
+          amountInr: charge.amountInr,
+          currency: order.currency || "INR",
+          planId: targetPlanId,
+          planName: charge.meta.name,
+          billingCycle,
+          invoiceId: pendingInvoice.id,
+          customer: {
+            name: tenant.ownerName || tenant.name,
+            email: tenant.ownerEmail || (session.user as any)?.email || "",
+            contact: tenant.ownerPhone || "",
+          },
+        });
+      }
+    }
+
+    const link = await createRazorpayPaymentLink({
+      amountInRupees: charge.amountInr,
+      description: `${charge.meta.name} (${charge.billingPeriod}) - ${tenant.name}`,
+      customerName: tenant.ownerName || tenant.name,
+      customerEmail: tenant.ownerEmail || (session.user as any)?.email || `billing@${tenant.slug}.newslinks.in`,
+      customerPhone: tenant.ownerPhone || undefined,
+      referenceId: `${tenant.slug}_${targetPlanId}_${cycleTag}_${Date.now()}`,
+      callbackUrl: `${origin}/${tenant.slug}/admin/subscription?verify_plan=${targetPlanId}&cycle=${billingCycle}`,
+    });
+
+    if (!link.success || !link.shortUrl) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            link.error ||
+            "Razorpay payment gateway is not yet configured. Contact NewsLinks support or renew via Super Admin billing.",
+        },
+        { status: 400 },
+      );
+    }
+
+    await prisma.invoice.create({
+      data: {
+        invoiceNumber,
+        tenantId: tenant.id,
+        amount: charge.amountInr,
+        gstAmount: charge.gstAmount,
+        currency: "INR",
+        status: "PENDING",
+        planName: charge.meta.name,
+        billingPeriod: charge.billingPeriod,
+        paymentMethod: "RAZORPAY_LINK",
+        razorpayOrderId: link.paymentLinkId || null,
+      },
+    });
 
     return NextResponse.json({
       success: true,
-      paymentUrl: cleanPaymentUrl,
-      amount: renewal.amount,
-      planName: renewal.planName,
+      mode: "link",
+      paymentUrl: link.shortUrl,
+      paymentLinkId: link.paymentLinkId,
+      amountInr: charge.amountInr,
+      planId: targetPlanId,
+      planName: charge.meta.name,
+      billingCycle,
     });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
   }
 }
-

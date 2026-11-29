@@ -129,3 +129,165 @@ export function verifyRazorpayWebhookSignature(
     return false;
   }
 }
+
+export interface CreateOrderResult {
+  success: boolean;
+  orderId?: string;
+  amountPaise?: number;
+  currency?: string;
+  keyId?: string;
+  error?: string;
+}
+
+/**
+ * Creates a Razorpay Order for in-page Checkout modal.
+ */
+export async function createRazorpayOrder(params: {
+  amountInRupees: number;
+  receipt: string;
+  notes?: Record<string, string>;
+}): Promise<CreateOrderResult> {
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+
+  if (!keyId || !keySecret) {
+    return {
+      success: false,
+      error: "Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured.",
+    };
+  }
+
+  try {
+    const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const amountPaise = Math.round(params.amountInRupees * 100);
+    const res = await fetch("https://api.razorpay.com/v1/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${authHeader}`,
+      },
+      body: JSON.stringify({
+        amount: amountPaise,
+        currency: "INR",
+        receipt: params.receipt.slice(0, 40),
+        notes: params.notes || {},
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.id) {
+      return {
+        success: false,
+        error: data?.error?.description || "Failed to create Razorpay order.",
+      };
+    }
+    return {
+      success: true,
+      orderId: data.id,
+      amountPaise: data.amount,
+      currency: data.currency || "INR",
+      keyId,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || "Razorpay order connection error.",
+    };
+  }
+}
+
+/**
+ * Verifies Razorpay Standard Checkout HMAC-SHA256 signature (`order_id|payment_id`).
+ */
+export function verifyRazorpayPaymentSignature(params: {
+  orderId: string;
+  paymentId: string;
+  signature: string | null | undefined;
+  secret: string;
+}): boolean {
+  if (!params.orderId || !params.paymentId || !params.signature || !params.secret) {
+    return false;
+  }
+  try {
+    const payload = `${params.orderId}|${params.paymentId}`;
+    const expected = crypto
+      .createHmac("sha256", params.secret)
+      .update(payload)
+      .digest("hex");
+    return crypto.timingSafeEqual(
+      Buffer.from(params.signature, "hex"),
+      Buffer.from(expected, "hex")
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies Razorpay Payment Link callback HMAC-SHA256 signature.
+ */
+export function verifyRazorpayPaymentLinkSignature(params: {
+  paymentLinkId: string;
+  referenceId: string;
+  status: string;
+  paymentId: string;
+  signature: string | null | undefined;
+  secret: string;
+}): boolean {
+  if (!params.paymentLinkId || !params.paymentId || !params.signature || !params.secret) {
+    return false;
+  }
+  try {
+    const payload = `${params.paymentLinkId}|${params.referenceId}|${params.status}|${params.paymentId}`;
+    const expected = crypto
+      .createHmac("sha256", params.secret)
+      .update(payload)
+      .digest("hex");
+    return crypto.timingSafeEqual(
+      Buffer.from(params.signature, "hex"),
+      Buffer.from(expected, "hex")
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Fetches authoritative Payment Link status directly from Razorpay REST API.
+ */
+export async function fetchRazorpayPaymentLinkStatus(paymentLinkId: string): Promise<{
+  success: boolean;
+  status?: string;
+  amountRupees?: number;
+  referenceId?: string;
+  paymentId?: string | null;
+  error?: string;
+}> {
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keyId || !keySecret) {
+    return { success: false, error: "Razorpay keys not configured." };
+  }
+  try {
+    const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const res = await fetch(`https://api.razorpay.com/v1/payment_links/${encodeURIComponent(paymentLinkId)}`, {
+      headers: { Authorization: `Basic ${authHeader}` },
+      cache: "no-store",
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { success: false, error: data?.error?.description || "Could not verify payment link." };
+    }
+    const lastPayment = Array.isArray(data.payments) && data.payments.length > 0
+      ? data.payments[data.payments.length - 1]
+      : null;
+    return {
+      success: true,
+      status: data.status,
+      amountRupees: data.amount ? Math.round(Number(data.amount) / 100) : undefined,
+      referenceId: data.reference_id,
+      paymentId: lastPayment?.payment_id || null,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Razorpay status check failed." };
+  }
+}

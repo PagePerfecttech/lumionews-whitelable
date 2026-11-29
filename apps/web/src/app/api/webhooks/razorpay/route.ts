@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { verifyRazorpayWebhookSignature } from "@/lib/razorpay";
+import { getDefaultFeaturesForPlan, getPlanMeta, normalizePlanId } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +79,15 @@ export async function POST(req: NextRequest) {
       }
 
       const targetTenantId = existingTenant.id;
+      const refParts = referenceId ? referenceId.split("_") : [];
+      const refPlan = refParts.length >= 2 && ["basic", "pro", "bundle"].includes(refParts[1]) ? refParts[1] : null;
+      const isAnnual = refParts.length >= 3 && refParts[2] === "yr";
+      const planId = normalizePlanId(
+        refPlan ||
+          (amountRupees >= 2500 && amountRupees < 4500 ? "bundle" : amountRupees >= 1000 && amountRupees < 2500 ? "pro" : existingTenant.planId),
+      );
+      const planMeta = getPlanMeta(planId);
+      const durationDays = isAnnual ? 365 : 30;
       const baseDate = existingTenant.validUntil && existingTenant.validUntil > new Date()
         ? existingTenant.validUntil.getTime()
         : Date.now();
@@ -89,7 +99,9 @@ export async function POST(req: NextRequest) {
           where: { id: targetTenantId },
           data: {
             status: "ACTIVE",
-            validUntil: new Date(baseDate + 30 * 24 * 60 * 60 * 1000),
+            planId,
+            features: getDefaultFeaturesForPlan(planId) as any,
+            validUntil: new Date(baseDate + durationDays * 24 * 60 * 60 * 1000),
           },
         }),
         prisma.invoice.create({
@@ -100,8 +112,8 @@ export async function POST(req: NextRequest) {
             gstAmount,
             currency: "INR",
             status: "PAID",
-            planName: amountRupees >= 2500 ? "Mobile Bundle Plan" : amountRupees >= 1000 ? "Pro Publisher Plan" : "Basic Portal Plan",
-            billingPeriod: "Monthly (30 Days)",
+            planName: planMeta.name,
+            billingPeriod: isAnnual ? "Annual (365 Days)" : "Monthly (30 Days)",
             paymentMethod: "RAZORPAY_UPI",
             razorpayPaymentId: paymentId || null,
           },

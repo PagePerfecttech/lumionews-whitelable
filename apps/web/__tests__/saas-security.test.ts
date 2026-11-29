@@ -2,13 +2,19 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import {
+  computeEffectiveTenantStatus,
   getDefaultFeaturesForPlan,
   getPlanMeta,
   normalizePlanId,
   normalizeTenantFeatures,
 } from "../src/lib/saas-license";
 import { decryptSecret, encryptSecret, maskSecret } from "../src/lib/crypto/secrets";
-import { calculateInclusiveGst, verifyRazorpayWebhookSignature } from "../src/lib/razorpay";
+import {
+  calculateInclusiveGst,
+  verifyRazorpayPaymentLinkSignature,
+  verifyRazorpayPaymentSignature,
+  verifyRazorpayWebhookSignature,
+} from "../src/lib/razorpay";
 
 describe("SaaS Package & Entitlements Engine", () => {
   it("normalizes canonical and legacy plan IDs", () => {
@@ -79,5 +85,60 @@ describe("Razorpay GST & Webhook Signature Verification", () => {
     assert.equal(verifyRazorpayWebhookSignature(body, sig, secret), true);
     assert.equal(verifyRazorpayWebhookSignature(body + "tamper", sig, secret), false);
     assert.equal(verifyRazorpayWebhookSignature(body, "", secret), false);
+  });
+
+  it("verifies Razorpay order & payment link signatures and rejects forged signatures", () => {
+    const secret = "rzp_test_key_secret";
+    const orderId = "order_12345";
+    const paymentId = "pay_67890";
+    const orderSig = crypto.createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");
+
+    assert.equal(
+      verifyRazorpayPaymentSignature({ orderId, paymentId, signature: orderSig, secret }),
+      true,
+    );
+    assert.equal(
+      verifyRazorpayPaymentSignature({ orderId: "order_tampered", paymentId, signature: orderSig, secret }),
+      false,
+    );
+
+    const linkSig = crypto
+      .createHmac("sha256", secret)
+      .update(`plink_abc|n5news_pro_mo_1|paid|${paymentId}`)
+      .digest("hex");
+    assert.equal(
+      verifyRazorpayPaymentLinkSignature({
+        paymentLinkId: "plink_abc",
+        referenceId: "n5news_pro_mo_1",
+        status: "paid",
+        paymentId,
+        signature: linkSig,
+        secret,
+      }),
+      true,
+    );
+    assert.equal(
+      verifyRazorpayPaymentLinkSignature({
+        paymentLinkId: "plink_abc",
+        referenceId: "n5news_pro_mo_1",
+        status: "cancelled",
+        paymentId,
+        signature: linkSig,
+        secret,
+      }),
+      false,
+    );
+  });
+
+  it("evaluates tenant expiry & 3-day grace window dynamically", () => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const expired1DayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const expired5DaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+
+    assert.equal(computeEffectiveTenantStatus("ACTIVE", tomorrow), "ACTIVE");
+    assert.equal(computeEffectiveTenantStatus("TRIAL", tomorrow), "TRIAL");
+    assert.equal(computeEffectiveTenantStatus("ACTIVE", expired1DayAgo), "GRACE_PERIOD");
+    assert.equal(computeEffectiveTenantStatus("ACTIVE", expired5DaysAgo), "EXPIRED");
+    assert.equal(computeEffectiveTenantStatus("SUSPENDED", tomorrow), "SUSPENDED");
   });
 });

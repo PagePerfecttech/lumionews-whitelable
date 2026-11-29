@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireSuperAdmin } from "@/lib/superadmin-guard";
+import { verifyDomainDns } from "@/lib/domain-verify";
 
 export const dynamic = "force-dynamic";
 
@@ -19,13 +20,25 @@ export async function GET(req: NextRequest) {
     }
     const token = process.env.CLOUDFLARE_API_TOKEN;
     const zone = process.env.CLOUDFLARE_ZONE_ID;
+    const dnsResult = await verifyDomainDns(domain);
+
     if (!token || !zone) {
+      if (dnsResult.verified) {
+        await prisma.tenant.updateMany({
+          where: { customDomain: domain },
+          data: { customDomainVerified: true },
+        });
+      }
       return NextResponse.json({
         success: true,
         configured: false,
         domain,
-        status: "manual_dns",
-        message: "CLOUDFLARE_API_TOKEN / CLOUDFLARE_ZONE_ID not set; using manual DNS / Nginx SSL.",
+        verified: dnsResult.verified,
+        status: dnsResult.verified ? "active" : "pending_dns",
+        method: dnsResult.method,
+        cnames: dnsResult.cnames,
+        addresses: dnsResult.addresses,
+        message: dnsResult.message,
       });
     }
 

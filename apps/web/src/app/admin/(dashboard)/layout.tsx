@@ -18,7 +18,7 @@ import { Sidebar } from "@/components/sidebar";
 import { AdminProviders } from "@/components/admin-providers";
 import { canVisit, landingFor, type Role } from "@/lib/roles";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getLicenseStatus, getPlanMeta, normalizeTenantFeatures, type LicenseInfo } from "@/lib/saas-license";
+import { computeEffectiveTenantStatus, getLicenseStatus, getPlanMeta, normalizeTenantFeatures, type LicenseInfo } from "@/lib/saas-license";
 import { prisma } from "@rayalaseema/db";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -45,12 +45,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // Per-tenant SaaS subscription & feature guard (falls back to global license only for non-tenant platform admins)
   const sessionTenantId = (session.user as any)?.tenantId as string | null | undefined;
-  let tenantRecord: { slug: string; status: string; planId: string; features: any } | null = null;
+  let tenantRecord: { slug: string; status: string; planId: string; validUntil: Date | null; features: any } | null = null;
   if (sessionTenantId) {
     tenantRecord = await prisma.tenant
       .findUnique({
         where: { id: sessionTenantId },
-        select: { slug: true, status: true, planId: true, features: true },
+        select: { slug: true, status: true, planId: true, validUntil: true, features: true },
       })
       .catch(() => null);
   }
@@ -77,10 +77,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const license: LicenseInfo = tenantRecord
     ? {
         isManaged: true,
-        status: tenantRecord.status as any,
+        status: computeEffectiveTenantStatus(tenantRecord.status, tenantRecord.validUntil),
         planId: tenantRecord.planId,
         planName: getPlanMeta(tenantRecord.planId).name,
-        paymentUrl: null,
+        paymentUrl: `${tenantPrefix}/admin/subscription`,
+        validUntil: tenantRecord.validUntil ? tenantRecord.validUntil.toISOString() : null,
         features: normalizeTenantFeatures(tenantRecord.planId, tenantRecord.features),
       }
     : await getLicenseStatus();

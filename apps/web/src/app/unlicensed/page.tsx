@@ -20,7 +20,7 @@ export default async function UnlicensedPage() {
     // DB fallback
   }
 
-  const hubUrl = process.env.SAAS_HUB_URL || "https://app.smsinfotek.in";
+  const platformUrl = process.env.SITE_URL?.trim() || "https://newslinks.in";
 
   return (
     <div style={{
@@ -131,8 +131,8 @@ export default async function UnlicensedPage() {
             <strong style={{ color: "#f87171", fontFamily: "monospace" }}>ERR_MISSING_LICENSE_KEY</strong>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between" }}>
-            <span style={{ color: "#64748b" }}>Central SaaS Hub:</span>
-            <strong style={{ color: "#a5b4fc", fontFamily: "monospace" }}>{hubUrl.replace(/^https?:\/\//, "")}</strong>
+            <span style={{ color: "#64748b" }}>SaaS Platform:</span>
+            <strong style={{ color: "#a5b4fc", fontFamily: "monospace" }}>{platformUrl.replace(/^https?:\/\//, "")}</strong>
           </div>
         </div>
 
@@ -149,21 +149,20 @@ export default async function UnlicensedPage() {
           lineHeight: 1.6,
         }}>
           <div style={{ fontWeight: 700, color: "#a5b4fc", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>🛠️</span> Instructions for Administrator:
+            <span>🛠️</span> Provisioning Steps:
           </div>
           <ol style={{ margin: 0, paddingLeft: 18, color: "#94a3b8" }}>
-            <li>Open the SaaS Master Hub at <strong style={{ color: "#f8fafc" }}>{hubUrl}</strong>.</li>
-            <li>Register this domain (<code style={{ color: "#60a5fa" }}>{host}</code>) and choose a package.</li>
-            <li>Copy the generated <code style={{ color: "#4ade80" }}>SAAS_LICENSE_KEY</code> and <code style={{ color: "#4ade80" }}>SAAS_CLIENT_SECRET</code>.</li>
-            <li>Paste into your Vercel Project Settings &rarr; Environment Variables.</li>
-            <li>Redeploy or restart your instance to activate.</li>
+            <li>Open NewsLinks Pricing &amp; Onboarding at <strong style={{ color: "#f8fafc" }}>{platformUrl}/pricing</strong>.</li>
+            <li>Register this domain (<code style={{ color: "#60a5fa" }}>{host}</code>) and connect it to a publisher tenant in <strong style={{ color: "#f8fafc" }}>/superadmin</strong>.</li>
+            <li>Verify DNS CNAME/A records under Custom Domains &amp; activate a subscription plan.</li>
+            <li>Click Verify Again below once provisioned.</li>
           </ol>
         </div>
 
         {/* Action Buttons */}
         <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
           <a
-            href={hubUrl}
+            href={`${platformUrl}/pricing`}
             target="_blank"
             rel="noopener noreferrer"
             style={{
@@ -180,7 +179,7 @@ export default async function UnlicensedPage() {
               boxShadow: "0 4px 14px rgba(99, 102, 241, 0.35)",
             }}
           >
-            Open SaaS Hub &rarr;
+            Open NewsLinks Pricing &rarr;
           </a>
 
           <a
@@ -201,7 +200,7 @@ export default async function UnlicensedPage() {
         </div>
 
         <div style={{ marginTop: 24, paddingTop: 16, borderTop: "1px solid #1e293b", fontSize: 11, color: "#475569" }}>
-          Enforced by Lumio SaaS Security Core • All rights reserved
+          Enforced by NewsLinks Multi-Tenant Core • All rights reserved
         </div>
       </div>
     </div>

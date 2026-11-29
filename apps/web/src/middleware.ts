@@ -102,10 +102,11 @@ export async function middleware(req: NextRequest) {
     host === "newslink.in" ||
     host === "www.newslink.in";
 
-  // ---- 0. MANDATORY SAAS LICENSE ENFORCEMENT (FRONTEND + BACKEND) ----------
-  // If SAAS_LICENSE_KEY is not configured, block public reader site with unlicensed screen,
-  // but allow /admin, /superadmin, /api/auth, /api/setup, etc. so administrators can log in, set up, and configure/renew license!
-  const hasLicenseKey = Boolean(process.env.SAAS_LICENSE_KEY?.trim());
+  // ---- 0. SAAS PLATFORM MODE ---------------------------------------------
+  // Legacy standalone instances only enforce SAAS_LICENSE_KEY when explicitly opted in.
+  // In multi-tenant NewsLinks mode, per-tenant status/expiry verification applies below.
+  const singleTenantLicenseMode = process.env.SAAS_SINGLE_TENANT_LICENSE_MODE === "true";
+  const hasLicenseKey = !singleTenantLicenseMode || Boolean(process.env.SAAS_LICENSE_KEY?.trim());
   const isUnlicensedPath = pathname === "/unlicensed";
   const isSyncWebhook = pathname === "/api/saas/sync";
   const isAuthOrSetupApi =

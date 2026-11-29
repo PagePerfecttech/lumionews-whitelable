@@ -28,16 +28,18 @@ export function SuspendedClientView({
     setChecking(true);
     setErrorMsg(null);
     try {
-      const res = await fetch("/api/saas/sync?force=true", { cache: "no-store" });
+      const res = await fetch("/api/admin/subscription?refresh=true", { cache: "no-store" });
       const data = await res.json();
-      if (data?.success && data?.license?.status === "ACTIVE") {
-        router.push("/admin");
+      if (data?.success && (data?.license?.status === "ACTIVE" || data?.license?.status === "TRIAL")) {
+        const idx = typeof window !== "undefined" ? window.location.pathname.indexOf("/admin") : -1;
+        const prefix = idx > 0 ? window.location.pathname.slice(0, idx) : "";
+        router.push(`${prefix}/admin`);
         router.refresh();
       } else {
-        setErrorMsg("Payment not yet confirmed by Central Hub. Please complete payment or wait 1 minute for webhook confirmation.");
+        setErrorMsg("Subscription renewal not yet confirmed. Complete Razorpay checkout or contact support@newslinks.in.");
       }
     } catch {
-      setErrorMsg("Failed to reach license verification server. Please try again.");
+      setErrorMsg("Failed to verify subscription status. Please try again.");
     } finally {
       setChecking(false);
     }
@@ -134,7 +136,7 @@ export function SuspendedClientView({
             disabled={checking}
             style={{ width: "100%", background: "#0f172a", border: "1px solid #475569", color: "#f1f5f9", padding: "11px 0", borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: checking ? "not-allowed" : "pointer" }}
           >
-            {checking ? "Checking with Central Hub..." : "I have paid (Refresh & Unlock)"}
+            {checking ? "Verifying Subscription..." : "I have paid (Verify & Unlock)"}
           </button>
 
           <button
@@ -148,7 +150,7 @@ export function SuspendedClientView({
         {/* Footer Support */}
         <div style={{ marginTop: 24, textAlign: "center", borderTop: "1px solid #334155", paddingTop: 16 }}>
           <p style={{ margin: 0, fontSize: 12, color: "#64748b" }}>
-            Powered by Lumio SaaS Control Engine &bull; Instant auto-unlock upon payment receipt
+            Powered by NewsLinks SaaS Billing &bull; Instant unlock upon Razorpay verification
           </p>
         </div>
       </div>
