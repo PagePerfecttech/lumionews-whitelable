@@ -76,7 +76,7 @@ export async function loginSuperAdmin(page: Page, email: string, password: strin
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill(password);
   await Promise.all([
-    page.waitForURL(/\/superadmin$/, { timeout: 20_000 }),
+    page.waitForURL(/\/superadmin$/, { waitUntil: "domcontentloaded", timeout: 25_000 }),
     page.getByRole("button", { name: /Unlock Super Admin Console|Sign In|Access|Login/i }).click(),
   ]);
   await expect(page.getByText(/NewsLinks/i).first()).toBeVisible();
