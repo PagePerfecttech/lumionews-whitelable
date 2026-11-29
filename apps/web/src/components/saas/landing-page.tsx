@@ -2,6 +2,18 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import {
+  ArrowRight,
+  BadgeIndianRupee,
+  Bell,
+  Check,
+  Globe,
+  Newspaper,
+  Smartphone,
+  Sparkles,
+  Zap,
+} from "lucide-react";
+import { Hero3DScene } from "./hero-3d-scene";
 
 interface RegisterFormData {
   publicationName: string;
@@ -73,210 +85,207 @@ export function NewsLinksLandingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans selection:bg-rose-500 selection:text-white">
+    <div className="min-h-screen bg-[#06080F] text-slate-100 font-sans selection:bg-rose-500 selection:text-white relative">
+      {/* Subtle architectural grid overlay */}
+      <div
+        className="pointer-events-none fixed inset-0 opacity-[0.04]"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, #94a3b8 1px, transparent 1px), linear-gradient(to bottom, #94a3b8 1px, transparent 1px)",
+          backgroundSize: "48px 48px",
+        }}
+      />
+
       {/* Top Banner Ticker */}
-      <div className="bg-gradient-to-r from-rose-700 via-rose-600 to-amber-600 text-white text-xs font-semibold py-2 px-4 text-center tracking-wide flex items-center justify-center gap-2">
+      <div className="relative z-10 bg-gradient-to-r from-rose-700 via-rose-600 to-amber-600 text-white text-xs font-semibold py-2 px-4 text-center tracking-wide flex items-center justify-center gap-2">
         <span className="bg-white/20 px-2 py-0.5 rounded text-[10px] uppercase font-bold tracking-wider">New</span>
-        <span>Multi-Tenant News Engine: Launch your news portal at <strong>newslinks.in/yourbrand</strong> or add your custom domain <strong>yourbrand.in</strong> with automated Cloudflare SSL!</span>
+        <span>Multi-Tenant News Engine: Launch your news portal at <strong>newslinks.in/yourbrand</strong> or add your custom domain <strong>yourbrand.in</strong> with automated Cloudflare SSL</span>
       </div>
 
       {/* Navigation Bar */}
-      <header className="sticky top-0 z-50 backdrop-blur-md bg-slate-950/80 border-b border-slate-800/80">
+      <header className="sticky top-0 z-50 backdrop-blur-xl bg-[#06080F]/80 border-b border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-500/20 font-black text-2xl text-white">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-500/20 font-black text-xl text-white">
               NL
             </div>
             <div>
-              <span className="text-2xl font-black tracking-tight text-white flex items-center gap-1">
+              <span className="text-xl font-black tracking-tight text-white flex items-center gap-0.5">
                 NewsLinks<span className="text-rose-500">.in</span>
               </span>
-              <span className="text-[10px] text-slate-400 block tracking-widest uppercase font-medium">Digital News SaaS Platform</span>
+              <span className="text-[10px] text-slate-400 block tracking-widest uppercase font-medium">Digital News SaaS</span>
             </div>
           </div>
 
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-300">
-            <a href="#services" className="hover:text-rose-400 transition-colors">Services</a>
-            <a href="#shortnews" className="hover:text-rose-400 transition-colors">Short News</a>
-            <a href="#epaper" className="hover:text-rose-400 transition-colors">e-Paper Studio</a>
-            <a href="#mobile" className="hover:text-rose-400 transition-colors">Mobile App</a>
-            <a href="#pricing" className="hover:text-rose-400 transition-colors">Pricing</a>
-            <a href="#register" className="hover:text-rose-400 transition-colors">Register</a>
+            <a href="#services" className="hover:text-white transition-colors">Platform</a>
+            <a href="#pricing" className="hover:text-white transition-colors">Pricing</a>
+            <a href="#register" className="hover:text-white transition-colors">Create Portal</a>
+            <Link href="/acps" className="hover:text-rose-400 transition-colors">Live Demo</Link>
           </nav>
 
           <div className="flex items-center gap-3">
             <Link
-              href="/superadmin"
-              className="px-4 py-2 text-xs font-bold uppercase tracking-wider text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 rounded-lg transition-all"
+              href="/admin/login"
+              className="px-4 py-2 text-xs font-semibold text-slate-200 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-lg transition-all"
             >
-              ⚙️ Super Admin
+              Publisher Login
             </Link>
             <a
               href="#register"
-              className="px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 rounded-lg shadow-lg shadow-rose-600/30 transition-all hover:scale-[1.02]"
+              className="px-4 py-2 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 rounded-lg shadow-lg shadow-rose-600/25 transition-all flex items-center gap-1.5"
             >
-              Get Started Free
+              Start Free <ArrowRight className="w-3.5 h-3.5" />
             </a>
           </div>
         </div>
       </header>
 
       {/* Hero Section */}
-      <section className="relative pt-24 pb-20 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(225,29,72,0.18),rgba(255,255,255,0))]" />
+      <section className="relative pt-16 sm:pt-20 pb-20 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(225,29,72,0.16),rgba(255,255,255,0))]" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-400 text-xs font-bold mb-8 uppercase tracking-widest">
-            <span>✨ Complete News Publishing SaaS Platform</span>
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-300 text-xs font-semibold mb-7 tracking-wide">
+            <Sparkles className="w-3.5 h-3.5 text-rose-400" />
+            <span>White-Label Multi-Tenant News Infrastructure</span>
           </div>
 
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white max-w-5xl mx-auto leading-[1.1]">
-            Launch Your Digital News Portal in <span className="bg-gradient-to-r from-rose-400 via-rose-500 to-amber-400 bg-clip-text text-transparent">60 Seconds</span>
+          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white max-w-5xl mx-auto leading-[1.06]">
+            Launch Your Digital News Portal in{" "}
+            <span className="bg-gradient-to-r from-rose-400 via-rose-500 to-amber-400 bg-clip-text text-transparent">
+              60 Seconds
+            </span>
           </h1>
 
-          <p className="mt-6 text-lg sm:text-xl text-slate-400 max-w-3xl mx-auto font-normal leading-relaxed">
-            One platform powering regional journalism. Host instantly at <strong className="text-slate-200">newslinks.in/yournews</strong> or bring your custom domain <strong className="text-slate-200">yournews.in</strong> with automated Cloudflare SSL, 7–9 line short news summaries, digital e-paper, and OneSignal push notifications.
+          <p className="mt-6 text-base sm:text-lg text-slate-400 max-w-2xl mx-auto font-normal leading-relaxed">
+            One platform powering regional journalism. Go live instantly at{" "}
+            <strong className="text-slate-200">newslinks.in/yourbrand</strong> or connect your custom domain{" "}
+            <strong className="text-slate-200">yournews.in</strong> with automated SSL, e-Paper Studio, and AI Short News.
           </p>
 
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
             <a
               href="#register"
-              className="w-full sm:w-auto px-8 py-4 text-base font-bold text-white bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 rounded-xl shadow-xl shadow-rose-600/30 transition-all hover:-translate-y-0.5 text-center"
+              className="w-full sm:w-auto px-7 py-3.5 text-sm sm:text-base font-bold text-white bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 rounded-xl shadow-xl shadow-rose-600/25 transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2"
             >
-              🚀 Start 14-Day Free Trial
+              Start 14-Day Free Trial <ArrowRight className="w-4 h-4" />
             </a>
-            <a
-              href="/superadmin"
-              className="w-full sm:w-auto px-8 py-4 text-base font-semibold text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl transition-all text-center flex items-center justify-center gap-2"
+            <Link
+              href="/acps"
+              className="w-full sm:w-auto px-7 py-3.5 text-sm sm:text-base font-semibold text-slate-200 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-xl transition-all flex items-center justify-center gap-2"
             >
-              <span>🔑 Super Admin Portal</span>
-            </a>
+              View Live Demo Portal
+            </Link>
           </div>
 
-          {/* Feature Badges */}
-          <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-4xl mx-auto text-left">
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur">
-              <div className="text-rose-400 text-lg font-bold">⚡ Short News</div>
-              <div className="text-xs text-slate-400 mt-1">7–9 lines quick Telugu digest + screenshot card share.</div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur">
-              <div className="text-amber-400 text-lg font-bold">📰 e-Paper Studio</div>
-              <div className="text-xs text-slate-400 mt-1">PDF clipping, interactive crop hotspots & edition archive.</div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur">
-              <div className="text-emerald-400 text-lg font-bold">🌐 Custom Domains</div>
-              <div className="text-xs text-slate-400 mt-1">Use your own domain with 60s automated Cloudflare SSL.</div>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800/80 backdrop-blur">
-              <div className="text-cyan-400 text-lg font-bold">🔔 OneSignal Push</div>
-              <div className="text-xs text-slate-400 mt-1">Instant breaking alerts to web readers & Flutter mobile app.</div>
-            </div>
-          </div>
+          {/* Interactive 3D Product & Network Stage */}
+          <Hero3DScene />
         </div>
       </section>
 
       {/* Services Grid */}
-      <section id="services" className="py-20 bg-slate-900/40 border-y border-slate-800">
+      <section id="services" className="relative z-10 py-20 bg-slate-950/60 border-y border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="text-xs font-bold text-rose-400 uppercase tracking-widest">Full-Stack SaaS Services</h2>
-            <p className="mt-2 text-3xl sm:text-4xl font-extrabold text-white">Everything Your News Agency Needs</p>
-            <p className="mt-4 text-slate-400">Zero servers to manage, zero deployment hassles. One unified platform operated effortlessly from the Super Admin cockpit.</p>
+          <div className="text-center max-w-3xl mx-auto mb-14">
+            <h2 className="text-xs font-bold text-rose-400 uppercase tracking-widest">Full-Stack SaaS Infrastructure</h2>
+            <p className="mt-2 text-3xl sm:text-4xl font-extrabold text-white tracking-tight">Everything Your Newsroom Needs</p>
+            <p className="mt-4 text-slate-400 text-sm sm:text-base">Zero servers to manage, zero deployment hassles. Built to scale from your first reporter to 300+ regional publications.</p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid md:grid-cols-3 gap-6">
             {/* Service 1 */}
-            <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-rose-500/40 transition-all">
-              <div className="h-12 w-12 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-2xl text-rose-400 mb-6">
-                📰
+            <div className="group p-7 rounded-2xl bg-slate-900/60 backdrop-blur border border-white/[0.07] hover:border-rose-500/40 transition-all">
+              <div className="h-11 w-11 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 mb-5">
+                <Newspaper className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">Digital e-Paper Studio</h3>
+              <h3 className="text-lg font-bold text-white mb-2.5">Digital e-Paper Studio</h3>
               <p className="text-sm text-slate-400 leading-relaxed mb-4">
-                Upload publication PDF pages and our auto-slicer creates high-res interactive editions. Readers can crop, share article clips on WhatsApp, and view district-wise editions.
+                Upload PDF editions and auto-slice high-res interactive pages. Readers can crop article clips and share directly on WhatsApp.
               </p>
               <ul className="text-xs text-slate-400 space-y-2">
-                <li className="flex items-center gap-2"><span className="text-rose-400">✓</span> Automated PDF page rendering</li>
-                <li className="flex items-center gap-2"><span className="text-rose-400">✓</span> Article hotspot clipping & WhatsApp share</li>
-                <li className="flex items-center gap-2"><span className="text-rose-400">✓</span> High-res SVG/WebP vector zoom</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-rose-400" /> Automated PDF page rendering</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-rose-400" /> Article hotspot clipping &amp; WhatsApp share</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-rose-400" /> High-res vector zoom archive</li>
               </ul>
             </div>
 
             {/* Service 2 */}
-            <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-amber-500/40 transition-all">
-              <div className="h-12 w-12 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-2xl text-amber-400 mb-6">
-                ⚡
+            <div className="group p-7 rounded-2xl bg-slate-900/60 backdrop-blur border border-white/[0.07] hover:border-amber-500/40 transition-all">
+              <div className="h-11 w-11 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mb-5">
+                <Zap className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">Short News Format (7–9 Lines)</h3>
+              <h3 className="text-lg font-bold text-white mb-2.5">AI Short News (7–9 Lines)</h3>
               <p className="text-sm text-slate-400 leading-relaxed mb-4">
-                Deliver quick, punchy news cards tailored for fast readers. Built-in Gemini AI auto-summarizes long articles into 7–9 Telugu lines with 1-click card screenshot sharing.
+                Gemini AI auto-summarizes long articles into punchy 7–9 line Telugu digests with instant card screenshot sharing.
               </p>
               <ul className="text-xs text-slate-400 space-y-2">
-                <li className="flex items-center gap-2"><span className="text-amber-400">✓</span> 7–9 lines (80–120 words) Telugu digest</li>
-                <li className="flex items-center gap-2"><span className="text-amber-400">✓</span> Native card screenshot generation on share</li>
-                <li className="flex items-center gap-2"><span className="text-amber-400">✓</span> Vertical swipe deck like Inshorts</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-amber-400" /> 80–120 word regional digest</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-amber-400" /> Auto card screenshot generation</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-amber-400" /> Vertical swipe deck for mobile</li>
               </ul>
             </div>
 
             {/* Service 3 */}
-            <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 transition-all">
-              <div className="h-12 w-12 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-2xl text-cyan-400 mb-6">
-                🌐
+            <div className="group p-7 rounded-2xl bg-slate-900/60 backdrop-blur border border-white/[0.07] hover:border-cyan-500/40 transition-all">
+              <div className="h-11 w-11 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 mb-5">
+                <Globe className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">Custom Domains & Cloudflare SSL</h3>
+              <h3 className="text-lg font-bold text-white mb-2.5">Custom Domains &amp; SSL</h3>
               <p className="text-sm text-slate-400 leading-relaxed mb-4">
-                Launch with your primary path <strong className="text-white">newslinks.in/xyznews</strong> or map your own custom domain <strong className="text-white">xyznews.in</strong> with automated SSL via Cloudflare for SaaS.
+                Launch at <strong className="text-white">newslinks.in/yourbrand</strong> or connect <strong className="text-white">yournews.in</strong> with automated Cloudflare SSL.
               </p>
               <ul className="text-xs text-slate-400 space-y-2">
-                <li className="flex items-center gap-2"><span className="text-cyan-400">✓</span> Single CNAME to cname.newslinks.in</li>
-                <li className="flex items-center gap-2"><span className="text-cyan-400">✓</span> Free automated Let's Encrypt / Google SSL</li>
-                <li className="flex items-center gap-2"><span className="text-cyan-400">✓</span> Built-in Cloudflare DDoS shield</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-cyan-400" /> Single CNAME to cname.newslinks.in</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-cyan-400" /> Automated TLS / SSL provisioning</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-cyan-400" /> Built-in Cloudflare DDoS shield</li>
               </ul>
             </div>
 
             {/* Service 4 */}
-            <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-emerald-500/40 transition-all">
-              <div className="h-12 w-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-2xl text-emerald-400 mb-6">
-                🔔
+            <div className="group p-7 rounded-2xl bg-slate-900/60 backdrop-blur border border-white/[0.07] hover:border-emerald-500/40 transition-all">
+              <div className="h-11 w-11 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-5">
+                <Bell className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">OneSignal Push Notifications</h3>
+              <h3 className="text-lg font-bold text-white mb-2.5">OneSignal Push Alerts</h3>
               <p className="text-sm text-slate-400 leading-relaxed mb-4">
-                Drive recurring reader traffic with automated breaking news push notifications. Integrated directly into the Super Admin and Tenant CMS with 1-click test triggers.
+                Drive instant reader traffic with breaking news push notifications directly from your tenant CMS.
               </p>
               <ul className="text-xs text-slate-400 space-y-2">
-                <li className="flex items-center gap-2"><span className="text-emerald-400">✓</span> Instant breaking news web & mobile push</li>
-                <li className="flex items-center gap-2"><span className="text-emerald-400">✓</span> Tenant-level OneSignal App ID setup</li>
-                <li className="flex items-center gap-2"><span className="text-emerald-400">✓</span> Deep link direct to published article</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-emerald-400" /> Web &amp; mobile breaking push</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-emerald-400" /> Per-tenant OneSignal App ID vault</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-emerald-400" /> Deep-link directly to articles</li>
               </ul>
             </div>
 
             {/* Service 5 */}
-            <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-purple-500/40 transition-all">
-              <div className="h-12 w-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-2xl text-purple-400 mb-6">
-                📱
+            <div className="group p-7 rounded-2xl bg-slate-900/60 backdrop-blur border border-white/[0.07] hover:border-purple-500/40 transition-all">
+              <div className="h-11 w-11 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 mb-5">
+                <Smartphone className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">White-Label Flutter Mobile App</h3>
+              <h3 className="text-lg font-bold text-white mb-2.5">White-Label Flutter Mobile App</h3>
               <p className="text-sm text-slate-400 leading-relaxed mb-4">
-                Get high-performance native iOS and Android apps customized with your publication's logo, colors, location auto-detection, and short-news vertical swipe decks.
+                Native iOS &amp; Android apps customized with your logo, colors, district auto-detection, and swipe decks.
               </p>
               <ul className="text-xs text-slate-400 space-y-2">
-                <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> 100% Native Flutter for Android & iOS</li>
-                <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Auto-detect user's district in Rayalaseema & AP</li>
-                <li className="flex items-center gap-2"><span className="text-purple-400">✓</span> Card screenshot sharing to WhatsApp</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-purple-400" /> 100% Native Flutter Android &amp; iOS</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-purple-400" /> Auto-detect district &amp; constituency</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-purple-400" /> WhatsApp headline card sharing</li>
               </ul>
             </div>
 
             {/* Service 6 */}
-            <div className="p-8 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-blue-500/40 transition-all">
-              <div className="h-12 w-12 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-2xl text-blue-400 mb-6">
-                💰
+            <div className="group p-7 rounded-2xl bg-slate-900/60 backdrop-blur border border-white/[0.07] hover:border-blue-500/40 transition-all">
+              <div className="h-11 w-11 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-5">
+                <BadgeIndianRupee className="w-5 h-5" />
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">Turnkey Ad Monetization</h3>
+              <h3 className="text-lg font-bold text-white mb-2.5">Turnkey Ad Monetization</h3>
               <p className="text-sm text-slate-400 leading-relaxed mb-4">
-                Monetize your audience immediately. Enter your Google AdSense Publisher ID or sell direct sponsor banner ads across article pages, e-paper margins, and category decks.
+                Monetize from day one with Google AdSense or direct sponsor banner placements across articles and e-Paper.
               </p>
               <ul className="text-xs text-slate-400 space-y-2">
-                <li className="flex items-center gap-2"><span className="text-blue-400">✓</span> Instant Google AdSense ID integration</li>
-                <li className="flex items-center gap-2"><span className="text-blue-400">✓</span> High-visibility sponsor banners</li>
-                <li className="flex items-center gap-2"><span className="text-blue-400">✓</span> e-Paper full-page and quarter-page ads</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-blue-400" /> Instant Google AdSense integration</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-blue-400" /> High-visibility sponsor banners</li>
+                <li className="flex items-center gap-2"><Check className="w-3.5 h-3.5 text-blue-400" /> e-Paper full-page &amp; margin ads</li>
               </ul>
             </div>
           </div>
