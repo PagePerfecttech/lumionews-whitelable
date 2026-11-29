@@ -8,6 +8,7 @@
 // Old per-table queries (prisma.article, prisma.video, prisma.webStory, etc.)
 // are gone from this file. Those tables still exist in the DB but are dormant;
 // they get dropped in #189 once every reader/writer has migrated.
+import { cache } from "react";
 import { prisma, AdPosition } from "@rayalaseema/db";
 import { sanitizeAdHtml } from "./sanitize";
 
@@ -177,7 +178,7 @@ async function resolveTenantFilter(): Promise<{ tenant?: { slug: string } }> {
   return {};
 }
 
-export async function getSiteConfig(tenantSlug?: string): Promise<Record<string, string>> {
+export const getSiteConfig = cache(async (tenantSlug?: string): Promise<Record<string, string>> => {
   try {
     if (!process.env.DATABASE_URL || process.env.DATABASE_URL.includes("build:build@localhost:5432/build")) {
       return {};
@@ -234,7 +235,7 @@ export async function getSiteConfig(tenantSlug?: string): Promise<Record<string,
   } catch {
     return {};
   }
-}
+});
 
 // ---------- Article queries (type=ARTICLE) ----------
 

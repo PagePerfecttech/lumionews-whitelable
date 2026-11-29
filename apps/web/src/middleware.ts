@@ -13,6 +13,14 @@ let cache: { map: RedirectMap; ts: number } | null = null;
 const tenantStatusCache = new Map<string, { status: string | null; ts: number }>();
 const domainCache = new Map<string, { slug: string | null; status: string | null; ts: number }>();
 
+function getInternalBase(origin: string): string {
+  if (process.env.INTERNAL_ORIGIN) return process.env.INTERNAL_ORIGIN;
+  if (process.env.NODE_ENV === "production" && !process.env.VERCEL) {
+    return `http://127.0.0.1:${process.env.PORT || "3000"}`;
+  }
+  return origin;
+}
+
 async function resolveCustomDomain(
   origin: string,
   host: string,
@@ -23,8 +31,10 @@ async function resolveCustomDomain(
     return { slug: cached.slug, status: cached.status };
   }
   try {
-    const res = await fetch(`${origin}/api/saas/domain-resolve?host=${encodeURIComponent(cleanHost)}`, {
+    const base = getInternalBase(origin);
+    const res = await fetch(`${base}/api/saas/domain-resolve?host=${encodeURIComponent(cleanHost)}`, {
       cache: "no-store",
+      signal: AbortSignal.timeout(1500),
     });
     const data = res.ok ? ((await res.json()) as { slug?: string | null; status?: string | null }) : {};
     const entry = { slug: data.slug ?? null, status: data.status ?? null, ts: Date.now() };
@@ -39,8 +49,10 @@ async function getTenantStatus(origin: string, slug: string): Promise<string | n
   const cached = tenantStatusCache.get(slug);
   if (cached && Date.now() - cached.ts < 30_000) return cached.status;
   try {
-    const res = await fetch(`${origin}/api/saas/tenant-status?slug=${encodeURIComponent(slug)}`, {
+    const base = getInternalBase(origin);
+    const res = await fetch(`${base}/api/saas/tenant-status?slug=${encodeURIComponent(slug)}`, {
       cache: "no-store",
+      signal: AbortSignal.timeout(1500),
     });
     const data = res.ok ? ((await res.json()) as { status?: string | null }) : {};
     const status = data.status ?? null;
@@ -54,7 +66,11 @@ async function getTenantStatus(origin: string, slug: string): Promise<string | n
 async function getRedirectMap(origin: string): Promise<RedirectMap> {
   if (cache && Date.now() - cache.ts < 60_000) return cache.map;
   try {
-    const res = await fetch(`${origin}/api/redirects`, { cache: "no-store" });
+    const base = getInternalBase(origin);
+    const res = await fetch(`${base}/api/redirects`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(1500),
+    });
     const map = res.ok ? ((await res.json()) as RedirectMap) : {};
     cache = { map, ts: Date.now() };
     return map;
@@ -104,15 +120,17 @@ export async function middleware(req: NextRequest) {
 
   // ---- 0a. SUPERADMIN AUTH GATE -----------------------------------------
   if (isSuperAdminPath) {
+    const requestHeaders = new Headers(req.headers);
+    requestHeaders.set("x-pathname", pathname);
     if (pathname === "/superadmin/login") {
-      return NextResponse.next();
+      return NextResponse.next({ request: { headers: requestHeaders } });
     }
     const token = req.cookies.get(SUPERADMIN_COOKIE_NAME)?.value;
     const isValid = await verifySuperAdminToken(token);
     if (!isValid) {
       return NextResponse.redirect(new URL("/superadmin/login", origin));
     }
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   if (pathname.startsWith("/api/superadmin") && pathname !== "/api/superadmin/auth") {

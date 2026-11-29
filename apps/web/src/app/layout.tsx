@@ -142,22 +142,24 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const config = await getSiteConfig();
-  const gaId = config.google_analytics_id;
-  // AdSense costs ~195 KB of third-party JS per page load (rum.js +
-  // show_ads_impl), and until the account is approved it renders nothing in
-  // return - pure mobile TBT. So the publisher id alone is not enough to load
-  // it: `adsense_enabled` must also be "true" in Settings.
-  //
-  // Turn it on when submitting for review (Google needs to see the tag on the
-  // live site) and leave it on once approved. ads.txt is served independently
-  // and is unaffected by this flag.
-  const localAdsenseId =
-    config.adsense_enabled === "true" ? config.google_adsense_id : "";
+  const headerList = await headers();
+  const currentPath = headerList.get("x-pathname") || "";
+  const isPlatformLanding = headerList.get("x-is-platform-landing") === "true";
+  const isBackstageRoute =
+    isPlatformLanding ||
+    currentPath.startsWith("/admin") ||
+    currentPath.startsWith("/superadmin") ||
+    currentPath.startsWith("/setup") ||
+    currentPath.startsWith("/install");
 
-  // Check for SaaS Network global AdSense if local publisher has not enabled their own
+  const config = isPlatformLanding ? {} : await getSiteConfig();
+  const gaId = config.google_analytics_id;
+  const localAdsenseId =
+    !isBackstageRoute && config.adsense_enabled === "true" ? config.google_adsense_id : "";
+
+  // Check for SaaS Network global AdSense ONLY on publisher sites (never on platform landing/admin)
   let adsenseId = localAdsenseId;
-  if (!adsenseId) {
+  if (!adsenseId && !isBackstageRoute) {
     try {
       const { getSaaSAdsConfig } = await import("@/lib/saas-ads");
       const saasConfig = await getSaaSAdsConfig();
@@ -172,13 +174,6 @@ export default async function RootLayout({
   const bingVerify = config.bing_webmaster_id;
   // Spec #4 H5 (#238) - Microsoft Clarity heatmap + session replay.
   const clarityId = config.clarity_project_id;
-
-  const headerList = await headers();
-  const currentPath = headerList.get("x-pathname") || "";
-  const isBackstageRoute =
-    currentPath.startsWith("/admin") ||
-    currentPath.startsWith("/setup") ||
-    currentPath.startsWith("/install");
 
   // NewsMediaOrganization JSON-LD (Spec #4 B2 #198). Fields source from
   // SiteConfig - empty values fall through to undefined and get stripped by

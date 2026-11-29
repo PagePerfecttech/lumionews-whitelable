@@ -44,12 +44,13 @@ export default async function HomePage() {
   const host = (headerList.get("host") || "").toLowerCase();
   const tenantSlug = headerList.get("x-tenant-slug");
   const isPlatformLanding =
-    headerList.get("x-is-platform-landing") === "true" ||
-    host === "newslinks.in" ||
-    host === "www.newslinks.in" ||
-    host === "newslink.in" ||
-    host === "www.newslink.in" ||
-    process.env.SERVE_LANDING_PAGE === "true";
+    !tenantSlug &&
+    (headerList.get("x-is-platform-landing") === "true" ||
+      host === "newslinks.in" ||
+      host === "www.newslinks.in" ||
+      host === "newslink.in" ||
+      host === "www.newslink.in" ||
+      process.env.SERVE_LANDING_PAGE === "true");
 
   if (isPlatformLanding) {
     return <NewsLinksLandingPage />;
