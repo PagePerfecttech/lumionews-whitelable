@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertCircle, RefreshCw } from "lucide-react";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 export default function AdminError({
   error,
@@ -13,6 +14,7 @@ export default function AdminError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { adminHref } = useTenantPaths();
   useEffect(() => {
     console.error("[admin-error-boundary]", error);
   }, [error]);
@@ -45,7 +47,7 @@ export default function AdminError({
             Try again
           </Button>
           <Button asChild className="flex-1 bg-red-600 hover:bg-red-700 text-white">
-            <Link href="/admin/login">Back to Login</Link>
+            <Link href={adminHref("/admin/login")}>Back to Login</Link>
           </Button>
         </CardFooter>
       </Card>

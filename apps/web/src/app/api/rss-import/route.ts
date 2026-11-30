@@ -218,6 +218,8 @@ export async function POST(req: NextRequest) {
     const session = await auth();
     const role = (session?.user as any)?.role;
     const authorId = session?.user?.id;
+    const tenantId: string | null = (session?.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
 
     if (!authorId || !role || !["ADMIN", "EDITOR", "SUB_EDITOR"].includes(role)) {
       return NextResponse.json(
@@ -236,14 +238,15 @@ export async function POST(req: NextRequest) {
       language = "TELUGU",
       aiRewrite = true,
     } = body;
+    const safeStatus = status === "PUBLISHED" && ["ADMIN", "EDITOR"].includes(role) ? "PUBLISHED" : "DRAFT";
 
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: "No items provided for import" }, { status: 400 });
     }
 
-    // Preload categories to map feed category tags or item categories to actual DB categories
+    // Preload categories scoped to this tenant
     const allCategories = await prisma.category.findMany({
-      where: { active: true },
+      where: { active: true, ...tenantWhere },
       select: { id: true, name: true, slug: true, nameEn: true },
       orderBy: { sortOrder: "asc" },
     });
@@ -264,9 +267,9 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      // 1. Check duplicate by sourceUrl
-      const existing = await prisma.content.findUnique({
-        where: { sourceUrl: item.link },
+      // 1. Check duplicate by sourceUrl within this tenant
+      const existing = await prisma.content.findFirst({
+        where: { sourceUrl: item.link, ...tenantWhere },
         select: { id: true, title: true, slug: true },
       });
 
@@ -294,12 +297,12 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // 3. Re-host media file (Azure Blob / Cloudflare R2 / Storage)
+      // 3. Re-host media file (tenant BYOK R2 / Azure Blob)
       let hostedImage: string | null = candidateImage;
       if (saveMedia && candidateImage) {
         try {
           const { uploadImageFromUrl } = await import("@/lib/blob");
-          const uploaded = await uploadImageFromUrl(candidateImage);
+          const uploaded = await uploadImageFromUrl(candidateImage, tenantId);
           if (uploaded) hostedImage = uploaded;
         } catch (mediaErr) {
           console.warn("[rss-import] Media re-hosting fallback to original:", mediaErr);
@@ -365,7 +368,7 @@ export async function POST(req: NextRequest) {
       const rawSlug = buildSlugFromTitle(finalTitle);
       const uniqueSlugCandidate = sanitizeSlug(`${rawSlug}-${Date.now().toString().slice(-6)}`);
 
-      // 8. Create Content in DB
+      // 8. Create Content in DB scoped to tenant
       const record = await prisma.content.create({
         data: {
           type: "ARTICLE",
@@ -376,9 +379,10 @@ export async function POST(req: NextRequest) {
           featuredImage: hostedImage,
           sourceUrl: item.link,
           language: language === "ENGLISH" ? "ENGLISH" : "TELUGU",
-          status: status === "PUBLISHED" ? "PUBLISHED" : "DRAFT",
-          publishedAt: status === "PUBLISHED" ? new Date(item.publishedAt || Date.now()) : null,
+          status: safeStatus,
+          publishedAt: safeStatus === "PUBLISHED" ? new Date(item.publishedAt || Date.now()) : null,
           authorId,
+          tenantId,
           categoryId: chosenCategoryId || undefined,
           payload: {
             importedVia: "RSS",

@@ -31,12 +31,13 @@ export function landingFor(role: Role | string | undefined): string {
 // the root-page redirect. Doesn't replace API-level requireAuth - that
 // stays the source of truth for what mutations a role can perform.
 export function canVisit(role: Role | string | undefined, pathname: string): boolean {
-  const normalized = pathname.replace(/^\/admin/, "") || "/";
+  const withoutTenant = pathname.replace(/^\/(?!admin\/|reporter\/|superadmin\/)[a-z0-9-]+(?=\/(?:admin|reporter)(?:\/|$))/i, "");
+  const normalized = withoutTenant.replace(/^\/admin/, "") || "/";
   if (
     normalized === "/change-password" ||
-    pathname === "/admin/change-password" ||
-    pathname === "/admin/logout" ||
-    pathname === "/logout"
+    withoutTenant === "/admin/change-password" ||
+    withoutTenant === "/admin/logout" ||
+    withoutTenant === "/logout"
   ) {
     return true;
   }
@@ -48,7 +49,7 @@ export function canVisit(role: Role | string | undefined, pathname: string): boo
     if (normalized === "/login" || normalized.startsWith("/api/")) return true;
     return normalized === "/reporter" || normalized.startsWith("/reporter/");
   }
-  // SUB_EDITOR + EDITOR: blocked from the HR/finance/settings cluster.
+  // SUB_EDITOR + EDITOR: blocked from the HR/finance/settings/monetization/BYOK cluster.
   const adminOnly = [
     "/users",
     "/payments",
@@ -58,10 +59,13 @@ export function canVisit(role: Role | string | undefined, pathname: string): boo
     "/desks",
     "/ads",
     "/epaper-templates",
+    "/setup-portal",
   ];
   if (role === "SUB_EDITOR") {
-    // Sub editor: no big content surfaces either (breaking news, videos, etc.)
+    // Sub editor: focused editorial & review cluster
     const editorOnly = [
+      "/analytics",
+      "/assignments",
       "/breaking-news",
       "/videos",
       "/gallery",
@@ -71,17 +75,26 @@ export function canVisit(role: Role | string | undefined, pathname: string): boo
       "/news-feed",
       "/rss-import",
       "/mandi",
+      "/precious-metals",
       "/polls",
       "/comments",
+      "/app-comments",
+      "/push",
       "/epaper",
+      "/epaper-ads",
+      "/epaper-images",
+      "/epaper-analytics",
       "/profile-requests",
       "/audit-log",
       "/page-builder",
+      "/menu-builder",
+      "/redirects",
+      "/seo",
     ];
-    if (adminOnly.some((p) => pathname === p || normalized.startsWith(p + "/"))) return false;
-    if (editorOnly.some((p) => pathname === p || normalized.startsWith(p + "/"))) return false;
+    if (adminOnly.some((p) => normalized === p || normalized.startsWith(p + "/"))) return false;
+    if (editorOnly.some((p) => normalized === p || normalized.startsWith(p + "/"))) return false;
     return true;
   }
   // EDITOR: only blocked from the admin-only cluster.
-  return !adminOnly.some((p) => pathname === p || normalized.startsWith(p + "/"));
+  return !adminOnly.some((p) => normalized === p || normalized.startsWith(p + "/"));
 }

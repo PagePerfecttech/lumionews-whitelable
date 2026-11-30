@@ -16,10 +16,16 @@ export async function resolveDeskId(input: {
   deskId?: string | null;
   categoryId?: string | null;
   constituencyId?: string | null;
+  tenantId?: string | null;
 }): Promise<string | null> {
+  const tenantWhere = input.tenantId !== undefined ? { tenantId: input.tenantId } : {};
+
   // 1. Explicit override
   if (input.deskId) {
-    const exists = await prisma.desk.findUnique({ where: { id: input.deskId }, select: { id: true } });
+    const exists = await prisma.desk.findFirst({
+      where: { id: input.deskId, ...tenantWhere },
+      select: { id: true },
+    });
     if (exists) return exists.id;
   }
 
@@ -29,12 +35,17 @@ export async function resolveDeskId(input: {
       where: { id: input.constituencyId },
       select: { id: true, districtId: true, desk: { select: { id: true } } },
     });
-    if (ac?.desk?.id) return ac.desk.id;
+    if (ac?.desk?.id && input.tenantId === undefined) return ac.desk.id;
+    const acDesk = await prisma.desk.findFirst({
+      where: { constituencyId: input.constituencyId, ...tenantWhere },
+      select: { id: true },
+    });
+    if (acDesk) return acDesk.id;
 
     // 3. District desk (parent of the constituency)
     if (ac?.districtId) {
       const districtDesk = await prisma.desk.findFirst({
-        where: { districtId: ac.districtId },
+        where: { districtId: ac.districtId, ...tenantWhere },
         select: { id: true },
       });
       if (districtDesk) return districtDesk.id;
@@ -44,13 +55,20 @@ export async function resolveDeskId(input: {
   // 4. Topical desk from category
   if (input.categoryId) {
     const topical = await prisma.desk.findFirst({
-      where: { categoryId: input.categoryId },
+      where: { categoryId: input.categoryId, ...tenantWhere },
       select: { id: true },
     });
     if (topical) return topical.id;
   }
 
   // 5. Root
-  const root = await prisma.desk.findUnique({ where: { slug: "desk-rayalaseema-news" }, select: { id: true } });
+  const root = await prisma.desk.findFirst({
+    where: {
+      ...tenantWhere,
+      OR: [{ slug: "desk-rayalaseema-news" }, { branch: "PRIMARY" as any }],
+    },
+    orderBy: { sortOrder: "asc" },
+    select: { id: true },
+  });
   return root?.id ?? null;
 }

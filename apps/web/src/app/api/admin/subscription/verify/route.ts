@@ -122,17 +122,58 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Determine target plan & cycle from referenceId (<slug>_<plan>_<yr|mo>_<ts>) or explicit request body
-    const refParts = parsedRef ? parsedRef.split("_") : [];
-    const refPlan = refParts.length >= 2 && ["basic", "pro", "bundle"].includes(refParts[1]) ? refParts[1] : null;
-    const refCycle = refParts.length >= 3 && refParts[2] === "yr" ? "annual" : null;
+    // Load the authoritative pending invoice created by checkout before trusting any body parameters
+    const pendingMatch = resolvedOrderOrLinkId
+      ? await prisma.invoice.findFirst({
+          where: { tenantId: tenant.id, razorpayOrderId: resolvedOrderOrLinkId, status: "PENDING" },
+        })
+      : null;
 
-    const targetPlanId = normalizePlanId(body.planId || refPlan || tenant.planId);
+    // Determine target plan & cycle from authoritative pending invoice or signed referenceId (<slug>_<plan>_<yr|mo>_<ts>)
+    const refParts = parsedRef ? parsedRef.split("_") : [];
+    const refSlug = refParts.length >= 1 ? refParts[0].toLowerCase() : null;
+    if (refSlug && refSlug !== tenant.slug.toLowerCase()) {
+      return NextResponse.json(
+        { success: false, error: "Payment reference does not belong to this publisher." },
+        { status: 403 },
+      );
+    }
+
+    const refPlan = refParts.length >= 2 && ["basic", "pro", "bundle"].includes(refParts[1]) ? refParts[1] : null;
+    const refCycle = refParts.length >= 3 && refParts[2] === "yr" ? "annual" : refParts.length >= 3 && refParts[2] === "mo" ? "monthly" : null;
+
+    const pendingPlanNorm = pendingMatch?.planName
+      ? normalizePlanId(pendingMatch.planName.split(/[\s(]+/)[0])
+      : null;
+    const authoritativePlan = pendingPlanNorm || refPlan;
+    const targetPlanId = normalizePlanId(authoritativePlan || tenant.planId);
+    const pendingIsAnnual = pendingMatch?.billingPeriod?.toLowerCase().includes("annual");
     const billingCycle: "monthly" | "annual" =
-      body.billingCycle === "annual" || refCycle === "annual" ? "annual" : "monthly";
+      pendingIsAnnual || refCycle === "annual"
+        ? "annual"
+        : refCycle === "monthly" || (pendingMatch && !pendingIsAnnual)
+          ? "monthly"
+          : body.billingCycle === "annual" && !authoritativePlan
+            ? "annual"
+            : "monthly";
 
     const meta = getPlanMeta(targetPlanId);
-    const amountInr = verifiedAmountInr ?? (billingCycle === "annual" ? meta.amountInr * 10 : meta.amountInr);
+    const expectedAmountInr =
+      pendingMatch?.amount ?? (billingCycle === "annual" ? meta.amountInr * 10 : meta.amountInr);
+    if (
+      typeof verifiedAmountInr === "number" &&
+      verifiedAmountInr + 1 < expectedAmountInr
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Paid amount (₹${verifiedAmountInr}) is less than required plan amount (₹${expectedAmountInr}).`,
+        },
+        { status: 400 },
+      );
+    }
+
+    const amountInr = verifiedAmountInr ?? expectedAmountInr;
     const gst = calculateInclusiveGst(amountInr);
     const durationDays = billingCycle === "annual" ? 365 : 30;
     const baseMs = tenant.validUntil && tenant.validUntil.getTime() > Date.now()
@@ -142,12 +183,6 @@ export async function POST(req: NextRequest) {
     const billingPeriod = billingCycle === "annual"
       ? "Annual (365 Days · 2 Months Free)"
       : "Monthly (30 Days)";
-
-    const pendingMatch = resolvedOrderOrLinkId
-      ? await prisma.invoice.findFirst({
-          where: { tenantId: tenant.id, razorpayOrderId: resolvedOrderOrLinkId, status: "PENDING" },
-        })
-      : null;
 
     const invoiceNumber =
       pendingMatch?.invoiceNumber ||

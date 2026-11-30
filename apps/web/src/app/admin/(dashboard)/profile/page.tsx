@@ -9,6 +9,8 @@ import { UserCodeChip } from "@/components/user-code-chip";
 import { getUserPressCard } from "@/lib/press-card/service";
 import { PRESS_CARD_STATUS_LABEL } from "@/lib/press-card/labels";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import {
   ShieldCheck,
   Mail,
@@ -72,7 +74,9 @@ function listSummary(items: string[], head = 2): string | undefined {
 export default async function ProfilePage() {
   const tenant = getTenantConfig();
   const siteConfig = await getSiteConfig();
-  const brandName = siteConfig.site_title || tenant.name || "News Portal";
+  const reqTenant = await resolveRequestTenant();
+  const ah = (p: string) => tenantAdminHref(p, reqTenant.pathPrefix);
+  const brandName = siteConfig.site_title || reqTenant.name || "News Portal";
   const session = await auth();
   if (!session?.user) redirect("/login");
   const userId = (session.user as any).id as string | undefined;
@@ -336,7 +340,7 @@ export default async function ProfilePage() {
         {/* Personal info - bio / father / gender / specialization summary */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/personal"
+            href={ah("/admin/profile/personal")}
             iconBg="#3b82f614"
             iconColor="#3b82f6"
             icon={<User size={14} />}
@@ -348,7 +352,7 @@ export default async function ProfilePage() {
         {/* Address (lives on ReporterProfile, same row the reporter has) */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/address"
+            href={ah("/admin/profile/address")}
             iconBg="#0ea5e914"
             iconColor="#0ea5e9"
             icon={<MapPin size={14} />}
@@ -360,7 +364,7 @@ export default async function ProfilePage() {
         {/* KYC documents - Aadhaar / PAN / photo / docs */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/kyc"
+            href={ah("/admin/profile/kyc")}
             iconBg="#ef444414"
             iconColor="#ef4444"
             icon={<FileCheck size={14} />}
@@ -372,7 +376,7 @@ export default async function ProfilePage() {
         {/* Press ID card - self-service for every staff role */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/press-card"
+            href={ah("/admin/profile/press-card")}
             iconBg="#d9770614"
             iconColor="#d97706"
             icon={<BadgeCheck size={14} />}
@@ -384,7 +388,7 @@ export default async function ProfilePage() {
         {/* Bank / payment */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/bank"
+            href={ah("/admin/profile/bank")}
             iconBg="#10b98114"
             iconColor="#10b981"
             icon={<Landmark size={14} />}
@@ -396,7 +400,7 @@ export default async function ProfilePage() {
         {/* Editorial - years exp + articles count */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/editorial"
+            href={ah("/admin/profile/editorial")}
             iconBg="#16a34a14"
             iconColor="#16a34a"
             icon={<Briefcase size={14} />}
@@ -408,7 +412,7 @@ export default async function ProfilePage() {
         {/* Expertise */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/expertise"
+            href={ah("/admin/profile/expertise")}
             iconBg="#f59e0b14"
             iconColor="#f59e0b"
             icon={<Award size={14} />}
@@ -420,7 +424,7 @@ export default async function ProfilePage() {
         {/* Assigned categories */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/categories"
+            href={ah("/admin/profile/categories")}
             iconBg="#FF2C2C14"
             iconColor="#FF2C2C"
             icon={<Tags size={14} />}
@@ -433,7 +437,7 @@ export default async function ProfilePage() {
         {/* Social */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/social"
+            href={ah("/admin/profile/social")}
             iconBg="#a855f714"
             iconColor="#a855f7"
             icon={<Share2 size={14} />}
@@ -457,7 +461,7 @@ export default async function ProfilePage() {
         {/* Phone */}
         <MenuGroup>
           <MenuRow
-            href="/admin/profile/phone"
+            href={ah("/admin/profile/phone")}
             iconBg="#FF2C2C14"
             iconColor="#FF2C2C"
             icon={<Phone size={14} />}

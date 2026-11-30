@@ -24,7 +24,9 @@ export async function GET(req: NextRequest) {
     const to = searchParams.get("to");
     const search = searchParams.get("search") || "";
 
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const where: any = {};
+    if (tenantId) where.actor = { tenantId };
     if (actorId) where.actorId = actorId;
     if (action) where.action = { contains: action };
     if (resource) where.resource = resource;

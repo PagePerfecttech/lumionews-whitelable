@@ -329,28 +329,36 @@ async function generateSingleEdition({
 }) {
   const { volumeNumber, issueNumber } = await computeVolumeIssue(date);
 
-  const edition = await prisma.epaperEdition.upsert({
-    where: { date_edition: { date, edition: editionKey } },
-    update: {
-      status: "generating",
-      workflowState: "PUBLISHED",
-      active: true,
-      title,
-      volumeNumber,
-      issueNumber,
-    },
-    create: {
-      date,
-      edition: editionKey,
-      status: "generating",
-      workflowState: "PUBLISHED",
-      active: true,
-      title,
-      volumeNumber,
-      issueNumber,
-      pageCount: templates.length,
-    },
+  const existingEdition = await prisma.epaperEdition.findFirst({
+    where: { date, edition: editionKey, tenantId: null },
+    select: { id: true },
   });
+  const edition = existingEdition
+    ? await prisma.epaperEdition.update({
+        where: { id: existingEdition.id },
+        data: {
+          status: "generating",
+          workflowState: "PUBLISHED",
+          active: true,
+          title,
+          volumeNumber,
+          issueNumber,
+        },
+      })
+    : await prisma.epaperEdition.create({
+        data: {
+          date,
+          edition: editionKey,
+          tenantId: null,
+          status: "generating",
+          workflowState: "PUBLISHED",
+          active: true,
+          title,
+          volumeNumber,
+          issueNumber,
+          pageCount: templates.length,
+        },
+      });
 
   // Wipe previous draft pages for clean generation
   await prisma.epaperPage.deleteMany({ where: { editionId: edition.id } });

@@ -11,8 +11,8 @@
 // Auth: shared secret in MENU_REVALIDATE_SECRET (already set in both apps for
 // prod - reused so no new env var). If unset (local dev) the call is allowed.
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import crypto from "crypto";
+import { revalidateTenantCache } from "@/lib/revalidate-web";
 
 function timingSafeMatch(a?: string | null, b?: string | null): boolean {
   if (!a || !b) return false;
@@ -41,23 +41,23 @@ export async function POST(req: NextRequest) {
   }
 
   let paths: string[] = [];
+  let tags: string[] = [];
+  let tenantSlug: string | null = null;
   try {
     const body = await req.json();
     if (Array.isArray(body?.paths)) {
       paths = body.paths.filter((p: unknown): p is string => typeof p === "string" && p.startsWith("/"));
     }
+    if (Array.isArray(body?.tags)) {
+      tags = body.tags.filter((t: unknown): t is string => typeof t === "string" && t.length > 0);
+    }
+    if (typeof body?.tenantSlug === "string" && body.tenantSlug.trim()) {
+      tenantSlug = body.tenantSlug.trim().toLowerCase();
+    }
   } catch {
     /* no/invalid body - just revalidate the homepage */
   }
 
-  // Always refresh the homepage; de-dupe the rest.
-  const all = Array.from(new Set(["/", ...paths]));
-  for (const p of all) {
-    try {
-      revalidatePath(p);
-    } catch {
-      /* an individual bad path must not fail the whole call */
-    }
-  }
-  return NextResponse.json({ ok: true, revalidated: all });
+  const all = revalidateTenantCache({ tenantSlug, paths, tags });
+  return NextResponse.json({ ok: true, revalidated: all, tags });
 }

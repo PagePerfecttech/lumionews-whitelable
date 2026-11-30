@@ -11,6 +11,7 @@
 import { cache } from "react";
 import { prisma, AdPosition } from "@rayalaseema/db";
 import { sanitizeAdHtml } from "./sanitize";
+import { resolveRequestTenant, getTenantContentWhere } from "./request-tenant";
 
 // Positions the Ad.position enum actually accepts. A component or page-builder
 // block may ask for a position the DB enum doesn't yet have - guard so an
@@ -166,16 +167,9 @@ function projectBreakingNews<T extends { title: string; payload?: unknown }>(row
 
 // ---------- Site config & Tenant Helper ----------
 
-async function resolveTenantFilter(): Promise<{ tenant?: { slug: string } }> {
-  try {
-    const { headers } = await import("next/headers");
-    const h = await headers();
-    const slug = h.get("x-tenant-slug");
-    if (slug) {
-      return { tenant: { slug } };
-    }
-  } catch { }
-  return {};
+async function resolveTenantFilter(): Promise<{ tenantId: string } | { tenantId: null }> {
+  const reqTenant = await resolveRequestTenant();
+  return getTenantContentWhere(reqTenant);
 }
 
 export const getSiteConfig = cache(async (tenantSlug?: string): Promise<Record<string, string>> => {
@@ -366,7 +360,7 @@ export async function getHomepageData() {
     prisma.category.findMany({
       where: {
         active: true,
-        ...(tFilter.tenant ? { OR: [tFilter, { tenantId: null }] } : {}),
+        ...tFilter,
       },
       orderBy: { sortOrder: "asc" },
     }),
@@ -411,8 +405,9 @@ export async function getHomepageData() {
 }
 
 export async function getArticleBySlug(slug: string) {
-  const row = await prisma.content.findUnique({
-    where: { slug },
+  const tFilter = await resolveTenantFilter();
+  const row = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tFilter },
     include: {
       category: { select: { name: true, nameEn: true, slug: true, color: true } },
       // Author fields extended (Spec #4 B1 #197) so the NewsArticle JSON-LD
@@ -435,8 +430,9 @@ export async function getArticleBySlug(slug: string) {
 // PUBLISHED - so the calling page can render a clean notFound().
 
 export async function getVideoBySlug(slug: string) {
-  const row = await prisma.content.findUnique({
-    where: { slug },
+  const tFilter = await resolveTenantFilter();
+  const row = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tFilter },
     include: { category: { select: { name: true, slug: true, color: true } }, author: { select: { name: true } } },
   });
   if (!row || row.type !== "VIDEO" || row.status !== "PUBLISHED") return null;
@@ -444,8 +440,9 @@ export async function getVideoBySlug(slug: string) {
 }
 
 export async function getReelBySlug(slug: string) {
-  const row = await prisma.content.findUnique({
-    where: { slug },
+  const tFilter = await resolveTenantFilter();
+  const row = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tFilter },
     include: { category: { select: { name: true, slug: true, color: true } }, author: { select: { name: true } } },
   });
   if (!row || row.type !== "REEL" || row.status !== "PUBLISHED") return null;
@@ -453,8 +450,9 @@ export async function getReelBySlug(slug: string) {
 }
 
 export async function getWebStoryBySlug(slug: string) {
-  const row = await prisma.content.findUnique({
-    where: { slug },
+  const tFilter = await resolveTenantFilter();
+  const row = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tFilter },
     include: { category: { select: { name: true, slug: true } } },
   });
   if (!row || row.type !== "WEB_STORY" || row.status !== "PUBLISHED") return null;
@@ -462,8 +460,9 @@ export async function getWebStoryBySlug(slug: string) {
 }
 
 export async function getPhotoGalleryBySlug(slug: string) {
-  const row = await prisma.content.findUnique({
-    where: { slug },
+  const tFilter = await resolveTenantFilter();
+  const row = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tFilter },
     include: { category: { select: { name: true, slug: true, color: true } } },
   });
   if (!row || row.type !== "PHOTO_GALLERY" || row.status !== "PUBLISHED") return null;
@@ -471,8 +470,9 @@ export async function getPhotoGalleryBySlug(slug: string) {
 }
 
 export async function getCartoonBySlug(slug: string) {
-  const row = await prisma.content.findUnique({
-    where: { slug },
+  const tFilter = await resolveTenantFilter();
+  const row = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tFilter },
     include: { category: { select: { name: true, slug: true, color: true } } },
   });
   if (!row || row.type !== "CARTOON" || row.status !== "PUBLISHED") return null;

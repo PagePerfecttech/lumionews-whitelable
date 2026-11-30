@@ -1,13 +1,27 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
 import { AdsTabsClient } from "./ads-tabs-client";
 import { type AdRow } from "@/components/ads-manager";
-import { prisma } from "@rayalaseema/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdsPage() {
-  const data = await prisma.ad.findMany({ orderBy: { createdAt: "desc" } });
+  const h = await headers();
+  const headerTenantSlug = h.get("x-tenant-slug");
+  const isCustomDomain = Boolean(h.get("x-tenant-custom-domain"));
+  const tenantPrefix = headerTenantSlug && !isCustomDomain ? `/${headerTenantSlug}` : "";
 
-  // Serialize Date instances for the client boundary.
+  const session = await auth();
+  if (!session?.user) redirect(`${tenantPrefix}/admin/login`);
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+
+  const data = await prisma.ad.findMany({
+    where: tenantId ? { tenantId } : { tenantId: null },
+    orderBy: { createdAt: "desc" },
+  });
+
   const initialAds: AdRow[] = data.map((a) => ({
     id: a.id,
     name: a.name,
@@ -27,8 +41,8 @@ export default async function AdsPage() {
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f8fafc" }}>
-      <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
-        <AdsTabsClient initialAds={initialAds} />
+      <main className="admin-main">
+        <AdsTabsClient initialAds={initialAds} isPlatformOwner={!tenantId} />
       </main>
     </div>
   );

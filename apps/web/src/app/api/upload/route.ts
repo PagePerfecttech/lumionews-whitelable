@@ -56,31 +56,11 @@ export async function POST(req: NextRequest) {
         console.warn("[upload] processImageBuffer failed, uploading raw:", e);
       }
     }
-    // Resolve tenant BYOK R2 overrides if configured
+    // Resolve tenant BYOK R2 overrides strictly preferring authenticated session tenantId
+    const userTenantId = (session.user as any).tenantId as string | null | undefined;
     const tenantSlug = req.headers.get("x-tenant-slug");
-    const userTenantId = (session.user as any).tenantId;
-    let tenantOverrides: TenantStorageOverrides | undefined = undefined;
-
-    if (tenantSlug || userTenantId) {
-      const tenant = await prisma.tenant.findFirst({
-        where: {
-          OR: [
-            ...(tenantSlug ? [{ slug: tenantSlug }] : []),
-            ...(userTenantId ? [{ id: userTenantId }] : []),
-          ],
-        },
-      }).catch(() => null);
-
-      if (tenant?.r2AccountId && tenant?.r2AccessKeyId && tenant?.r2SecretAccessKey) {
-        tenantOverrides = {
-          accountId: tenant.r2AccountId,
-          accessKeyId: tenant.r2AccessKeyId,
-          secretAccessKey: (await import("@/lib/crypto/secrets")).decryptSecret(tenant.r2SecretAccessKey) || tenant.r2SecretAccessKey,
-          bucketName: tenant.r2BucketName || undefined,
-          publicUrl: tenant.r2PublicUrl || undefined,
-        };
-      }
-    }
+    const { resolveTenantStorageOverrides } = await import("@/lib/blob");
+    const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
 
     const url = await uploadBuffer(outBuf, outExt, outCt, tenantOverrides);
 

@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import crypto from "crypto";
+import { menuTag } from "@/lib/cache-utils";
 
 function timingSafeMatch(a?: string | null, b?: string | null): boolean {
   if (!a || !b) return false;
@@ -36,6 +37,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   }
+
+  let tenantSlug: string | null = null;
+  try {
+    const body = await req.json();
+    if (typeof body?.tenantSlug === "string" && body.tenantSlug.trim()) {
+      tenantSlug = body.tenantSlug.trim().toLowerCase();
+    }
+  } catch {
+    /* optional body */
+  }
+
+  const tag = menuTag(tenantSlug);
   revalidateTag("menu", "global");
-  return NextResponse.json({ ok: true, revalidated: "menu" });
+  revalidateTag(tag, "global");
+  return NextResponse.json({ ok: true, revalidated: tag });
 }

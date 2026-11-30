@@ -4,10 +4,7 @@ import "@/styles/video-section.css";
 import { useState } from "react";
 import Link from "next/link";
 import { SmartImg } from "@/components/smart-img";
-import { getTenantConfig } from "@rayalaseema/config";
-
-const tenant = getTenantConfig();
-const brandShort = tenant.shortName || "";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 export interface VideoItem {
   id: string;
@@ -40,6 +37,7 @@ function fmtViews(n: number): string {
  * Hero plays inline (YouTube iframe swap on click); rail items also play inline.
  */
 export function VideoSection({ videos }: { videos: VideoItem[] }) {
+  const { publicHref } = useTenantPaths();
   const [playingId, setPlayingId] = useState<string | null>(null);
 
   if (!videos.length) return null;
@@ -55,9 +53,9 @@ export function VideoSection({ videos }: { videos: VideoItem[] }) {
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5v14l11-7z" />
           </svg>
-          {brandShort ? `${brandShort} వీడియోలు` : "తాజా వీడియోలు"}
+          తాజా వీడియోలు
         </span>
-        <Link href="/videos" className="vs-all">అన్నీ చూడండి →</Link>
+        <Link href={publicHref("/videos")} className="vs-all">అన్నీ చూడండి →</Link>
       </div>
 
       <div className="vs-body">

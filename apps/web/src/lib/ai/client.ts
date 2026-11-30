@@ -132,26 +132,31 @@ export function detectContentFilter(data: {
 
 export async function chat(opts: ChatOpts): Promise<ChatResult> {
   const ep = opts.endpoint || ENDPOINT;
-  let geminiKey = opts.key || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!geminiKey) {
-    try {
-      const cfg = await prisma.siteConfig.findUnique({ where: { key: "gemini_api_key" } });
-      if (cfg?.value) geminiKey = cfg.value;
-    } catch {}
-  }
+  let geminiKey = opts.key;
+  let tenantSlug: string | null = null;
   if (!geminiKey) {
     try {
       const { headers } = await import("next/headers");
       const h = await headers();
-      const slug = h.get("x-tenant-slug");
-      if (slug) {
-        const t = await prisma.tenant.findUnique({ where: { slug }, select: { aiApiKey: true } });
+      tenantSlug = h.get("x-tenant-slug");
+      if (tenantSlug) {
+        const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true, aiApiKey: true } });
         if (t?.aiApiKey) {
           const { decryptSecret } = await import("@/lib/crypto/secrets");
           geminiKey = decryptSecret(t.aiApiKey) || undefined;
         }
+        if (!geminiKey && t?.id) {
+          const cfg = await prisma.siteConfig.findFirst({ where: { tenantId: t.id, key: "gemini_api_key" } });
+          if (cfg?.value) geminiKey = cfg.value;
+        }
+      } else {
+        const cfg = await prisma.siteConfig.findFirst({ where: { tenantId: null, key: "gemini_api_key" } });
+        if (cfg?.value) geminiKey = cfg.value;
       }
     } catch {}
+  }
+  if (!geminiKey) {
+    geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   }
   const k = opts.key || KEY;
 

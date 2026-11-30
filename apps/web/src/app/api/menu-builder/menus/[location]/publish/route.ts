@@ -4,7 +4,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, MenuLocation, safeValidateMenuItems, Prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
-import { revalidateTag } from "next/cache";
+import { revalidateTenantCache } from "@/lib/revalidate-web";
+import { menuTag } from "@/lib/cache-utils";
 
 function parseLocation(slug: string): MenuLocation | null {
   const upper = slug.toUpperCase();
@@ -20,7 +21,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ loc
     const location = parseLocation(slug);
     if (!location) return NextResponse.json({ error: "Invalid location" }, { status: 400 });
 
-    const menu = await prisma.menu.findUnique({ where: { location } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantSlug = req.headers.get("x-tenant-slug");
+    const menu = await prisma.menu.findFirst({ where: { location, tenantId } });
     if (!menu) return NextResponse.json({ error: "Menu not found" }, { status: 404 });
 
     const itemsToPublish = menu.draftItems ?? menu.items;
@@ -32,8 +35,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ loc
       }, { status: 400 });
     }
 
-    // Snapshot the OUTGOING published state before overwriting it so the
-    // version history list shows what each publish replaced.
     await prisma.menuVersion.create({
       data: {
         menuId: menu.id,
@@ -53,21 +54,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ loc
       },
     });
 
-    // Bust this app's "menu" tag (harmless; admin doesn't cache the menu).
-    try { revalidateTag("menu", "global"); } catch {}
-
-    // apps/web is a SEPARATE Next.js process, so the revalidateTag above can't
-    // reach its menu cache. Ping its on-demand revalidation endpoint so the
-    // published menu shows up immediately instead of after the web TTL.
-    try {
-      const siteUrl = process.env.SITE_URL || "http://localhost:3000";
-      await fetch(`${siteUrl}/api/revalidate-menu`, {
-        method: "POST",
-        headers: { "x-revalidate-secret": process.env.MENU_REVALIDATE_SECRET || "" },
-        // Don't let a slow/unreachable web app block the publish response.
-        signal: AbortSignal.timeout(3000),
-      });
-    } catch { /* non-fatal - the web TTL still refreshes it within ~15s */ }
+    revalidateTenantCache({
+      tenantSlug,
+      tags: ["menu", menuTag(tenantSlug)],
+    });
 
     return NextResponse.json({ ok: true, publishedAt: updated.publishedAt });
   } catch (e) { return apiError(e); }

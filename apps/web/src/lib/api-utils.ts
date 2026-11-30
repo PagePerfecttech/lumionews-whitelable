@@ -39,7 +39,7 @@ async function resolveSession(): Promise<AuthSession | NextResponse> {
         email: session.user.email!,
         name: session.user.name!,
         role: state.role as Role,
-        tenantId: ((session.user as any).tenantId as string | null) ?? null,
+        tenantId: state.tenantId ?? ((session.user as any).tenantId as string | null) ?? null,
       },
     };
   } catch {

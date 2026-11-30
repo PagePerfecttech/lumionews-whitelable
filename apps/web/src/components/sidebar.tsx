@@ -1,31 +1,54 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  LayoutDashboard,
+  BarChart3,
+  Newspaper,
+  FolderTree,
+  Zap,
+  Clock,
+  Rss,
+  Users,
+  UserCheck,
+  GitBranch,
+  CheckSquare,
+  Image as ImageIcon,
+  Video,
+  TrendingUp,
+  Film,
+  BookOpen,
+  Radio,
+  Sparkles,
+  Vote,
+  MessageSquare,
+  Smartphone,
+  Bell,
+  Megaphone,
+  Wallet,
+  LayoutTemplate,
+  ListTree,
+  ExternalLink,
+  Palette,
+  Search as SearchIcon,
+  KeyRound,
+  Activity,
+  Settings,
+  CreditCard,
+  ShieldCheck,
+  UserCog,
+  FileCheck,
+  Coins,
+  Wheat,
+} from "lucide-react";
 import type { Role } from "@/lib/roles";
-import { getTenantConfig } from "@rayalaseema/config";
+import { getTenantConfig, type TenantFeatureFlags } from "@rayalaseema/config";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
-// Stable id on the <nav> so the inline auto-scroll script below can find
-// it without depending on a class. The script runs while the HTML is
-// still being parsed, before first paint, so a hard refresh on /users
-// (or any deep nav item) lands with the active row already centred -
-// no scrollTop=0 paint followed by a late jump.
 const SIDEBAR_NAV_ID = "admin-sidebar-nav";
-
-// Each nav item declares which roles can see it. The set is the same as
-// canVisit() in lib/roles.ts - if a route is blocked there, it's hidden
-// here too so a user never sees a link that 403s when clicked.
-//
-//   ADMIN       - everything
-//   EDITOR      - full editorial surface (Content, Review, ePaper, polls,
-//                 comments, mandi, profile-requests, audit log) but blocked
-//                 from HR / finance / settings / categories / desks / ads /
-//                 ePaper Templates
-//   SUB_EDITOR  - review-focused only: Dashboard, Content, Review Queue
-//   REPORTER    - never sees this sidebar (uses /reporter portal)
-import type { TenantFeatureFlags } from "@rayalaseema/config";
 
 const ALL: Role[] = ["ADMIN", "EDITOR", "SUB_EDITOR"];
 const EDITORIAL: Role[] = ["ADMIN", "EDITOR"];
@@ -34,66 +57,110 @@ const ADMIN_ONLY: Role[] = ["ADMIN"];
 interface NavItem {
   name: string;
   href: string;
-  icon: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
   roles: Role[];
-  feature?: keyof TenantFeatureFlags;
+  feature?: keyof TenantFeatureFlags | "enableMobileApi";
+  matchExact?: boolean;
 }
 
-const navItems: NavItem[] = [
-  { name: "Dashboard", href: "/admin", roles: ALL, icon: "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" },
-  // Unified Content (Spec #1 #113) - single menu replaces Articles, Breaking News,
-  // Videos, Photo Gallery, Web Stories, Reels, Cartoons, News Feed. Type filter
-  // chips on the /content page let editors narrow to one content type.
-  { name: "Content", href: "/admin/content", roles: ALL, icon: "M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" },
-  // RSS & Media Wire Import - import articles with media directly into CMS
-  { name: "RSS Import", href: "/admin/rss-import", roles: EDITORIAL, icon: "M6 5c7.18 0 13 5.82 13 13M6 11a7 7 0 017 7m-6 0a1 1 0 11-2 0 1 1 0 012 0z" },
-  // YouTube studio (spec 2026-10-22): our channel catalog with scores,
-  // upload → Video IQ → publish, article created afterwards on demand.
-  { name: "YouTube", href: "/admin/youtube", roles: ALL, feature: "enableYouTubeSync", icon: "M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" },
-  // Trending desk (Video IQ spec 12.11): what the big Telugu channels are
-  // publishing, with one-click story leads. Own footage only.
-  { name: "Trending", href: "/admin/trending", roles: ALL, feature: "enableYouTubeSync", icon: "M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" },
-  { name: "Review Queue", href: "/admin/review", roles: ALL, icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" },
-  { name: "Categories", href: "/admin/categories", roles: ADMIN_ONLY, icon: "M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" },
-  { name: "Desks", href: "/admin/desks", roles: ADMIN_ONLY, icon: "M4 6h16M4 10h16M4 14h10M4 18h7" },
-  { name: "Mandi Prices", href: "/admin/mandi", roles: EDITORIAL, feature: "enableMandiRates", icon: "M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z" },
-  // Gold + silver rates per Rayalaseema city. Editor enters daily; homepage
-  // ticker and the public /gold-rate page both read the latest active row.
-  { name: "Gold & Silver", href: "/admin/precious-metals", roles: EDITORIAL, feature: "enablePreciousMetals", icon: "M12 8c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4zm0 14c-5.52 0-10-4.48-10-10S6.48 2 12 2s10 4.48 10 10-4.48 10-10 10z" },
-  { name: "Polls", href: "/admin/polls", roles: EDITORIAL, feature: "enablePolls", icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
-  { name: "Comments", href: "/admin/comments", roles: EDITORIAL, icon: "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" },
-  // App Comments (Reader Phase 2 Task 6) - moderation for the mobile app's
-  // AppComment threads (separate model from the web article Comment above).
-  { name: "App Comments", href: "/admin/app-comments", roles: EDITORIAL, icon: "M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" },
-  { name: "ePaper", href: "/admin/epaper", roles: EDITORIAL, feature: "enableEpaper", icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
-  { name: "ePaper Templates", href: "/admin/epaper-templates", roles: ADMIN_ONLY, feature: "enableEpaper", icon: "M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zM7 8h10M7 12h10M7 16h6" },
-  { name: "ePaper Ads", href: "/admin/epaper-ads", roles: EDITORIAL, feature: "enableEpaper", icon: "M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" },
-  { name: "ePaper Images", href: "/admin/epaper-images", roles: EDITORIAL, feature: "enableEpaper", icon: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" },
-  { name: "ePaper Analytics", href: "/admin/epaper-analytics", roles: EDITORIAL, feature: "enableEpaper", icon: "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" },
-  // Page Builder (Spec #2) - admin-editable templates for the public homepage
-  // + every /category/<slug> page. Sub-pages live under /page-builder/.
-  { name: "Page Builder", href: "/admin/page-builder", roles: EDITORIAL, icon: "M4 5a2 2 0 012-2h12a2 2 0 012 2v3H4V5zM4 10h16v9a2 2 0 01-2 2H6a2 2 0 01-2-2v-9zm4 3h2v2H8v-2zm4 0h6v2h-6v-2z" },
-  // Menu Builder (Spec #3 #177) - three named menus (header / footer /
-  // mobile) editable as a drag-drop tree.
-  { name: "Menu Builder", href: "/admin/menu-builder/header", roles: EDITORIAL, icon: "M4 6h16M4 12h16M4 18h7" },
-  { name: "Redirects", href: "/admin/redirects", roles: EDITORIAL, icon: "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" },
-  { name: "Ads", href: "/admin/ads", roles: ADMIN_ONLY, icon: "M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" },
-  // Reporters merged into /users - admins reach reporter KYC + profile
-  // from the merged Users table by filtering Role → Reporter, which auto-
-  // shows Phone / District / KYC / Updates columns. The /reporters route
-  // still exists for direct edits but no longer has its own nav entry.
-  { name: "Payments", href: "/admin/payments", roles: ADMIN_ONLY, icon: "M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" },
-  { name: "Users", href: "/admin/users", roles: ADMIN_ONLY, icon: "M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" },
-  // Sits right under Users - every profile-change request originates from
-  // a user (a reporter) and admins typically jump here from the Users
-  // table's "Review N" deep link, so grouping them visually matches the
-  // workflow.
-  { name: "Profile Requests", href: "/admin/profile-requests", roles: EDITORIAL, icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" },
-  { name: "Audit Log", href: "/admin/audit-log", roles: EDITORIAL, icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z M3 3l18 18" },
-  { name: "API & Service Status", href: "/admin/api-status", roles: EDITORIAL, icon: "M13 10V3L4 14h7v7l9-11h-7z" },
-  { name: "Portal Setup (BYOK)", href: "/admin/setup-portal", roles: ADMIN_ONLY, icon: "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" },
-  { name: "Settings", href: "/admin/settings", roles: ADMIN_ONLY, icon: "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z" },
-  { name: "Subscription & Plan", href: "/admin/subscription", roles: ADMIN_ONLY, icon: "M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" },
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: "OVERVIEW",
+    items: [
+      { name: "Dashboard", href: "/admin", roles: ALL, icon: LayoutDashboard, matchExact: true },
+      { name: "Analytics", href: "/admin/analytics", roles: EDITORIAL, icon: BarChart3 },
+    ],
+  },
+  {
+    label: "NEWSROOM",
+    items: [
+      { name: "Articles", href: "/admin/content", roles: ALL, icon: Newspaper },
+      { name: "Categories", href: "/admin/categories", roles: ADMIN_ONLY, icon: FolderTree },
+      { name: "Breaking News", href: "/admin/content?type=BREAKING_NEWS", roles: EDITORIAL, icon: Zap },
+      { name: "Scheduled News", href: "/admin/content?status=SCHEDULED", roles: EDITORIAL, icon: Clock },
+      { name: "RSS & Wire Import", href: "/admin/rss-import", roles: EDITORIAL, icon: Rss },
+    ],
+  },
+  {
+    label: "EDITORIAL",
+    items: [
+      { name: "Reporters", href: "/admin/users?role=REPORTER", roles: ADMIN_ONLY, icon: UserCheck },
+      { name: "Editors & Staff", href: "/admin/users", roles: ADMIN_ONLY, icon: Users },
+      { name: "Assignments", href: "/admin/assignments", roles: EDITORIAL, icon: GitBranch },
+      { name: "Approvals Queue", href: "/admin/review", roles: ALL, icon: CheckSquare },
+      { name: "Newsroom Desks", href: "/admin/desks", roles: ADMIN_ONLY, icon: FileCheck },
+    ],
+  },
+  {
+    label: "MEDIA",
+    items: [
+      { name: "Photo Galleries", href: "/admin/content?type=PHOTO_GALLERY", roles: EDITORIAL, icon: ImageIcon },
+      { name: "Videos", href: "/admin/content?type=VIDEO", roles: EDITORIAL, icon: Film },
+      { name: "YouTube Sync", href: "/admin/youtube", roles: ALL, feature: "enableYouTubeSync", icon: Video },
+      { name: "Trending Desk", href: "/admin/trending", roles: ALL, feature: "enableYouTubeSync", icon: TrendingUp },
+    ],
+  },
+  {
+    label: "PUBLISHING",
+    items: [
+      { name: "ePaper Studio", href: "/admin/epaper", roles: EDITORIAL, feature: "enableEpaper", icon: BookOpen },
+      { name: "ePaper Templates", href: "/admin/epaper-templates", roles: ADMIN_ONLY, feature: "enableEpaper", icon: LayoutTemplate },
+      { name: "ePaper Ads", href: "/admin/epaper-ads", roles: EDITORIAL, feature: "enableEpaper", icon: Megaphone },
+      { name: "ePaper Analytics", href: "/admin/epaper-analytics", roles: EDITORIAL, feature: "enableEpaper", icon: BarChart3 },
+      { name: "Live TV & Streams", href: "/admin/settings?tab=live-tv", roles: ADMIN_ONLY, icon: Radio },
+      { name: "Web Stories & Shorts", href: "/admin/content?type=WEB_STORY", roles: EDITORIAL, icon: Sparkles },
+      { name: "Mandi Rates", href: "/admin/mandi", roles: EDITORIAL, feature: "enableMandiRates", icon: Wheat },
+      { name: "Gold & Silver", href: "/admin/precious-metals", roles: EDITORIAL, feature: "enablePreciousMetals", icon: Coins },
+    ],
+  },
+  {
+    label: "ENGAGEMENT",
+    items: [
+      { name: "Reader Polls", href: "/admin/polls", roles: EDITORIAL, feature: "enablePolls", icon: Vote },
+      { name: "Web Comments", href: "/admin/comments", roles: EDITORIAL, icon: MessageSquare },
+      { name: "App Comments", href: "/admin/app-comments", roles: EDITORIAL, feature: "enableMobileApi", icon: Smartphone },
+      { name: "Push Notifications", href: "/admin/push", roles: EDITORIAL, icon: Bell },
+    ],
+  },
+  {
+    label: "MONETIZATION",
+    items: [
+      { name: "Advertisements", href: "/admin/ads", roles: ADMIN_ONLY, icon: Megaphone },
+      { name: "AdSense", href: "/admin/settings?tab=adsense", roles: ADMIN_ONLY, icon: Coins },
+      { name: "Contributor Payouts", href: "/admin/payments", roles: ADMIN_ONLY, icon: Wallet },
+    ],
+  },
+  {
+    label: "WEBSITE MANAGEMENT",
+    items: [
+      { name: "Homepage & Pages", href: "/admin/page-builder", roles: EDITORIAL, icon: LayoutTemplate },
+      { name: "Menus & Navigation", href: "/admin/menu-builder/header", roles: EDITORIAL, icon: ListTree },
+      { name: "Redirects", href: "/admin/redirects", roles: EDITORIAL, icon: GitBranch },
+      { name: "Branding & Theme", href: "/admin/settings?tab=branding", roles: ADMIN_ONLY, icon: Palette },
+    ],
+  },
+  {
+    label: "SEO & INTEGRATIONS",
+    items: [
+      { name: "SEO, Sitemap & RSS", href: "/admin/seo", roles: EDITORIAL, icon: SearchIcon },
+      { name: "Integrations & BYOK", href: "/admin/setup-portal", roles: ADMIN_ONLY, icon: KeyRound },
+      { name: "Service Health", href: "/admin/api-status", roles: EDITORIAL, icon: Activity },
+    ],
+  },
+  {
+    label: "SETTINGS",
+    items: [
+      { name: "Portal Settings", href: "/admin/settings", roles: ADMIN_ONLY, icon: Settings },
+      { name: "Profile Requests", href: "/admin/profile-requests", roles: EDITORIAL, icon: UserCog },
+      { name: "Audit Logs", href: "/admin/audit-log", roles: EDITORIAL, icon: ShieldCheck },
+      { name: "Subscription & Plan", href: "/admin/subscription", roles: ADMIN_ONLY, icon: CreditCard },
+    ],
+  },
 ];
 
 export function Sidebar({
@@ -102,20 +169,20 @@ export function Sidebar({
   logoUrl,
   brandColor,
   planFeatures,
+  tenantPrefix: explicitPrefix,
 }: {
   initialRole?: Role;
   siteTitle?: string;
   logoUrl?: string;
   brandColor?: string;
   planFeatures?: Record<string, boolean>;
+  tenantPrefix?: string;
 }) {
   const tenant = getTenantConfig();
-  const pathname = usePathname();
-  // `initialRole` comes from the server (auth() in the dashboard layout)
-  // so SSR already knows which items to render - no empty-nav flash while
-  // useSession() probes on the client. useSession still runs so the nav
-  // updates if the role changes mid-session (rare), but the SSR pass
-  // doesn't depend on it.
+  const { tenantPrefix, internalPathname, adminHref, publicHref } = useTenantPaths(explicitPrefix);
+  const searchParams = useSearchParams();
+  const currentSearch = searchParams?.toString() ? `?${searchParams.toString()}` : "";
+
   let session: any = null;
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -124,30 +191,36 @@ export function Sidebar({
   } catch {
     session = null;
   }
+
   const clientRole = (session?.user as any)?.role as string | undefined;
   const rawRole = (clientRole || initialRole || "ADMIN") as string;
   const normalizedRole = rawRole.toUpperCase() as Role;
   const effectiveRole: Role = (["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"].includes(normalizedRole)
     ? normalizedRole
     : "ADMIN") as Role;
+
   const [open, setOpen] = useState(false);
+  const [navFilter, setNavFilter] = useState("");
   const close = () => setOpen(false);
   const navRef = useRef<HTMLElement>(null);
 
-  // Dynamic branding computation: prefer live database siteConfig values
-  const displayName = siteTitle || tenant.name || "News";
+  const displayName = siteTitle || tenant.name || "NewsLinks";
   const displayShortName =
-    (siteTitle || tenant.shortName || tenant.name || "NP")
+    (siteTitle || tenant.shortName || tenant.name || "NL")
       .split(/\s+/)
       .filter(Boolean)
       .map((w) => w[0])
       .join("")
       .slice(0, 3)
-      .toUpperCase() || "NP";
-  const effectiveLogo = logoUrl || (tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? tenant.assets.logoHorizontalWhite : "");
+      .toUpperCase() || "NL";
+  const effectiveLogo =
+    logoUrl ||
+    (tenant.assets.logoHorizontalWhite &&
+    tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp"
+      ? tenant.assets.logoHorizontalWhite
+      : "");
   const effectiveBrandColor = brandColor || "var(--color-brand, #dc2626)";
 
-  // Lock background scroll while the mobile drawer is open
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
     return () => {
@@ -155,7 +228,6 @@ export function Sidebar({
     };
   }, [open]);
 
-  // Ensure the active nav item is centered smoothly on navigation
   useEffect(() => {
     try {
       const n = navRef.current || document.getElementById(SIDEBAR_NAV_ID);
@@ -167,23 +239,81 @@ export function Sidebar({
           n.scrollTop = Math.max(0, t);
         }
       }
-    } catch { }
-  }, [pathname]);
+    } catch {}
+  }, [internalPathname]);
+
+  const filteredGroups = useMemo(() => {
+    const q = navFilter.trim().toLowerCase();
+    return NAV_GROUPS.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (item.feature && planFeatures && planFeatures[item.feature] === false) return false;
+        if (item.feature && tenant?.features && (tenant.features as unknown as Record<string, boolean | undefined>)[item.feature] === false) return false;
+        if (!item.roles.some((r) => r.toUpperCase() === effectiveRole)) return false;
+        if (q && !item.name.toLowerCase().includes(q) && !group.label.toLowerCase().includes(q)) {
+          return false;
+        }
+        return true;
+      }),
+    })).filter((g) => g.items.length > 0);
+  }, [effectiveRole, navFilter, planFeatures, tenant?.features]);
+
+  const isNavItemActive = (item: NavItem) => {
+    const [baseHref, queryPart] = item.href.split("?");
+    if (queryPart) {
+      return internalPathname === baseHref && currentSearch.includes(queryPart);
+    }
+    if (item.matchExact) {
+      return internalPathname === baseHref;
+    }
+    // Avoid highlighting base `/admin/content` when a query sub-item matches
+    if (baseHref === "/admin/content" && currentSearch) {
+      const matchesSub = ["type=BREAKING_NEWS", "status=SCHEDULED", "type=PHOTO_GALLERY", "type=VIDEO", "type=WEB_STORY"].some((q) =>
+        currentSearch.includes(q),
+      );
+      if (matchesSub) return false;
+    }
+    if (baseHref === "/admin/settings" && currentSearch) {
+      const matchesSub = ["tab=live-tv", "tab=adsense", "tab=branding"].some((q) =>
+        currentSearch.includes(q),
+      );
+      if (matchesSub) return false;
+    }
+    if (baseHref === "/admin/users" && currentSearch.includes("role=REPORTER")) {
+      return false;
+    }
+    return (
+      internalPathname === baseHref ||
+      (baseHref !== "/" && baseHref !== "/admin" && internalPathname.startsWith(baseHref + "/"))
+    );
+  };
 
   return (
     <>
-      {/* Mobile top bar (hidden on desktop) */}
+      {/* Mobile top bar */}
       <header className="admin-topbar">
         <button
           aria-label="Open menu"
           onClick={() => setOpen(true)}
-          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 38, height: 38, border: "none", background: "transparent", borderRadius: 8, cursor: "pointer", color: "#111827" }}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: 38,
+            height: 38,
+            border: "none",
+            background: "transparent",
+            borderRadius: 8,
+            cursor: "pointer",
+            color: "#111827",
+          }}
         >
           <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
         {effectiveLogo ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img src={effectiveLogo} alt={displayName} style={{ height: 26, objectFit: "contain" }} />
         ) : (
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -195,83 +325,145 @@ export function Sidebar({
         )}
       </header>
 
-      {/* Drawer backdrop (mobile only, when open) */}
       <div className={`admin-backdrop${open ? " open" : ""}`} onClick={close} aria-hidden="true" />
 
-      {/* Sidebar / off-canvas drawer */}
       <aside
         className={`admin-sidebar${open ? " open" : ""}`}
-        style={{ width: 240, height: "100vh", background: "#111827", color: "#fff", position: "fixed", left: 0, top: 0, display: "flex", flexDirection: "column", overflow: "hidden", zIndex: 50 }}
+        style={{
+          width: 240,
+          height: "100vh",
+          background: "#0f172a",
+          color: "#fff",
+          position: "fixed",
+          left: 0,
+          top: 0,
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+          zIndex: 50,
+          borderRight: "1px solid #1e293b",
+        }}
       >
-        {/* Logo - wordmark alone, vertically centered. Mobile drawer closes
-            by tapping the backdrop (admin-backdrop), so no explicit close
-            button is rendered. */}
-        <div style={{ padding: "18px 20px", borderBottom: "1px solid #1f2937", display: "flex", alignItems: "center" }}>
-          {effectiveLogo ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={effectiveLogo} alt={displayName} style={{ height: 40, maxWidth: 190, objectFit: "contain", display: "block" }} />
-          ) : (
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div style={{ background: effectiveBrandColor, color: "#fff", fontWeight: 900, fontSize: 16, padding: "4px 8px", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", minWidth: 36, minHeight: 36 }}>
-                {displayShortName}
-              </div>
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontWeight: 800, fontSize: 16, color: "#fff", lineHeight: 1.2 }}>{displayName}</span>
-                <span style={{ fontSize: 11, color: "#9ca3af", fontWeight: 500 }}>Admin CMS</span>
-              </div>
-            </div>
-          )}
+        {/* Publication Masthead + Quick Site Preview */}
+        <div style={{ padding: "14px 16px", borderBottom: "1px solid #1e293b", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <Link href={adminHref("/admin")} onClick={close} style={{ textDecoration: "none", display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+            {effectiveLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={effectiveLogo} alt={displayName} style={{ height: 32, maxWidth: 148, objectFit: "contain", display: "block" }} />
+            ) : (
+              <>
+                <div style={{ background: effectiveBrandColor, color: "#fff", fontWeight: 900, fontSize: 14, padding: "4px 8px", borderRadius: 6, minWidth: 32, textAlign: "center" }}>
+                  {displayShortName}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 14, color: "#fff", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {displayName}
+                  </div>
+                  <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 600 }}>Newsroom CMS</div>
+                </div>
+              </>
+            )}
+          </Link>
+          <a
+            href={publicHref("/")}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="View live website"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 28,
+              height: 28,
+              borderRadius: 6,
+              background: "#1e293b",
+              color: "#cbd5e1",
+              flexShrink: 0,
+            }}
+          >
+            <ExternalLink size={14} />
+          </a>
         </div>
 
-        {/* Nav - filtered by the signed-in user's role. Always visible by default. */}
+        {/* Quick Nav Filter */}
+        <div style={{ padding: "10px 12px 6px" }}>
+          <input
+            type="search"
+            value={navFilter}
+            onChange={(e) => setNavFilter(e.target.value)}
+            placeholder="Jump to tool..."
+            style={{
+              width: "100%",
+              padding: "6px 10px",
+              fontSize: 12,
+              background: "#1e293b",
+              border: "1px solid #334155",
+              borderRadius: 6,
+              color: "#f1f5f9",
+              outline: "none",
+            }}
+          />
+        </div>
+
+        {/* Grouped Newsroom Navigation */}
         <nav
           ref={navRef}
           id={SIDEBAR_NAV_ID}
           className="sidebar-nav"
-          style={{ flex: 1, overflowY: "auto", padding: "8px 0", visibility: "visible" }}
+          style={{ flex: 1, overflowY: "auto", padding: "6px 0 14px", visibility: "visible" }}
         >
-          {navItems.filter((item) => {
-            // SaaS plan feature gate - if the tenant's tier disables a module, hide it cleanly
-            if (item.feature && planFeatures && planFeatures[item.feature] === false) return false;
-            // Feature flag gate - if the tenant disables a module, hide it cleanly
-            if (item.feature && tenant?.features && tenant.features[item.feature] === false) return false;
-            // Always display items matching effectiveRole (case-insensitive check)
-            return item.roles.some((r) => r.toUpperCase() === effectiveRole);
-          }).map((item) => {
-            // Exact-match OR child-route match. The trailing slash on the
-            // prefix check is what stops sibling paths like /epaper-analytics
-            // from lighting up /epaper as well as themselves.
-            const isActive =
-              pathname === item.href ||
-              (item.href !== "/" && pathname.startsWith(item.href + "/"));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={close}
-                data-active-nav={isActive ? "" : undefined}
+          {filteredGroups.map((group) => (
+            <div key={group.label} style={{ marginBottom: 10 }}>
+              <div
                 style={{
-                  display: "flex", alignItems: "center", gap: 10,
-                  padding: "10px 20px", fontSize: 13, fontWeight: 600,
-                  color: isActive ? "#fff" : "#9ca3af",
-                  background: isActive ? effectiveBrandColor : "transparent",
-                  textDecoration: "none",
-                  borderLeft: isActive ? "3px solid #fff" : "3px solid transparent",
+                  padding: "6px 16px 4px",
+                  fontSize: 10,
+                  fontWeight: 700,
+                  letterSpacing: "0.08em",
+                  color: "#64748b",
+                  textTransform: "uppercase",
                 }}
               >
-                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ opacity: isActive ? 1 : 0.6 }}>
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={item.icon} />
-                </svg>
-                {item.name}
-              </Link>
-            );
-          })}
+                {group.label}
+              </div>
+              {group.items.map((item) => {
+                const active = isNavItemActive(item);
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={adminHref(item.href)}
+                    onClick={close}
+                    data-active-nav={active ? "" : undefined}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "7px 16px",
+                      fontSize: 13,
+                      fontWeight: active ? 700 : 500,
+                      color: active ? "#ffffff" : "#cbd5e1",
+                      background: active ? effectiveBrandColor : "transparent",
+                      textDecoration: "none",
+                      borderLeft: active ? "3px solid #ffffff" : "3px solid transparent",
+                      transition: "background 120ms, color 120ms",
+                    }}
+                  >
+                    <Icon size={16} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {item.name}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
-        {/* User - clicking the avatar + name strip opens the profile page. */}
-        <div style={{ padding: "12px 20px", borderTop: "1px solid #1f2937", fontSize: 12 }}>
+        {/* User Profile & Tenant-Aware Sign Out */}
+        <div style={{ padding: "12px 16px", borderTop: "1px solid #1e293b", fontSize: 12, background: "#0b1220" }}>
           <Link
-            href={pathname.startsWith("/admin") ? "/admin/profile" : "/profile"}
+            href={adminHref("/admin/profile")}
             onClick={close}
             style={{
               display: "flex",
@@ -280,25 +472,50 @@ export function Sidebar({
               marginBottom: 8,
               textDecoration: "none",
               padding: "4px 6px",
-              margin: "-4px -6px 4px -6px",
+              margin: "-4px -6px 6px -6px",
               borderRadius: 6,
-              transition: "background 120ms",
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = "#1f2937")}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
             title="View profile"
           >
-            <div style={{ width: 32, height: 32, borderRadius: "50%", background: effectiveBrandColor, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, color: "#fff" }}>
+            <div
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: "50%",
+                background: effectiveBrandColor,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 12,
+                fontWeight: 800,
+                color: "#fff",
+                flexShrink: 0,
+              }}
+            >
               {session?.user?.name?.[0] || "A"}
             </div>
-            <div>
-              <p style={{ color: "#fff", fontWeight: 600 }}>{session?.user?.name || "Admin"}</p>
-              <p style={{ color: "#6b7280", fontSize: 11 }}>{(session?.user as any)?.role || effectiveRole}</p>
+            <div style={{ minWidth: 0 }}>
+              <p style={{ color: "#f8fafc", fontWeight: 600, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {session?.user?.name || "Admin"}
+              </p>
+              <p style={{ color: "#94a3b8", fontSize: 10, margin: 0 }}>
+                {(session?.user as any)?.role || effectiveRole}
+              </p>
             </div>
           </Link>
           <button
-            onClick={() => signOut({ callbackUrl: "/admin/login" })}
-            style={{ width: "100%", padding: "6px 0", background: "#1f2937", color: "#9ca3af", border: "none", borderRadius: 6, fontSize: 12, cursor: "pointer" }}
+            onClick={() => signOut({ callbackUrl: adminHref("/admin/login") })}
+            style={{
+              width: "100%",
+              padding: "6px 0",
+              background: "#1e293b",
+              color: "#cbd5e1",
+              border: "1px solid #334155",
+              borderRadius: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
           >
             Sign Out
           </button>

@@ -13,29 +13,28 @@ import { prisma } from "@rayalaseema/db";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { buildBreadcrumbListSchema, buildLiveBlogPostingSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
-
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 type Params = Promise<{ examyear: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { examyear } = await params;
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const slug = `${examyear}-results`;
-  const content = await prisma.content.findUnique({
-    where: { slug },
+  const content = await prisma.content.findFirst({
+    where: { slug, type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tWhere },
     select: { title: true, summary: true, featuredImage: true },
   });
   if (!content) return { title: "Exam results not found" };
-  const tenant = getTenantConfig();
+  const brandName = reqTenant.name || "NewsLinks Portal";
   return {
-    title: `${content.title} | ${tenant.name}`,
+    title: `${content.title} | ${brandName}`,
     description: content.summary || content.title,
-    alternates: { canonical: `${SITE_URL}/results/${examyear}` },
+    alternates: { canonical: `${reqTenant.siteUrl}/results/${examyear}` },
     openGraph: {
       title: content.title,
-      url: `${SITE_URL}/results/${examyear}`,
+      url: `${reqTenant.siteUrl}/results/${examyear}`,
       type: "article",
       locale: "te_IN",
       images: content.featuredImage ? [{ url: content.featuredImage }] : undefined,
@@ -52,9 +51,11 @@ interface LiveEntryStored {
 
 export default async function ExamResultsPage({ params }: { params: Params }) {
   const { examyear } = await params;
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const slug = `${examyear}-results`;
   const content = await prisma.content.findFirst({
-    where: { slug, type: "ARTICLE", status: "PUBLISHED" },
+    where: { slug, type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tWhere },
     include: {
       author: { select: { name: true, publicProfileSlug: true, avatar: true, bio: true, role: true, twitterHandle: true, linkedinUrl: true, facebookUrl: true, expertise: true, affiliations: true } },
       desk: { select: { name: true } },
@@ -68,8 +69,8 @@ export default async function ExamResultsPage({ params }: { params: Params }) {
 
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [
-      { name: "Home", url: SITE_URL },
-      { name: "Results", url: `${SITE_URL}/exam-results` },
+      { name: "Home", url: reqTenant.siteUrl },
+      { name: "Results", url: `${reqTenant.siteUrl}/exam-results` },
       { name: content.title },
     ],
   });
@@ -94,12 +95,12 @@ export default async function ExamResultsPage({ params }: { params: Params }) {
       affiliations: content.author.affiliations,
     },
     publisher: {
-      siteUrl: SITE_URL,
-      publicationName: getTenantConfig().name,
-      publicationNameTe: getTenantConfig().nameLocal || getTenantConfig().name,
-      logoUrl: getTenantConfig().assets?.logoHorizontalRed || getTenantConfig().assets?.logoLightUrl || `${SITE_URL}/logo.png`,
+      siteUrl: reqTenant.siteUrl,
+      publicationName: reqTenant.name || "NewsLinks",
+      publicationNameTe: reqTenant.nameLocal || reqTenant.name || "NewsLinks",
+      logoUrl: reqTenant.logoUrl || `${reqTenant.siteUrl}/placeholder-news.svg`,
     },
-    canonicalUrl: `${SITE_URL}/results/${examyear}`,
+    canonicalUrl: `${reqTenant.siteUrl}/results/${examyear}`,
   }) : null;
 
   return (

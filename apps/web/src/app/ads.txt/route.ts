@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const config = await getSiteConfig();
-  const adsenseId = (config.google_adsense_id || "").trim();
+  const adsenseId = (config.google_adsense_id || config.google_adsense_client || "").trim();
   // ca-pub-XXXX -> pub-XXXX (IAB spec wants no "ca-" prefix)
   const publisherId = adsenseId.replace(/^ca-/, "");
 

@@ -14,6 +14,7 @@ import {
   contentCreateSchema,
 } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
+import { canSetStatus } from "@/lib/permissions";
 import { rehostDataUrlFields, rehostBodyImages } from "@/lib/rehost-data-url";
 import { ensureBlobHosted } from "@/lib/blob";
 import { requireKyc } from "@/lib/kyc-guard";
@@ -58,24 +59,24 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status") || "";
     const category = searchParams.get("category") || "";
 
+    const sessionTenantId: string | null = (session.user as any)?.tenantId ?? null;
+
     // `?ids=a,b,c` short-circuits - returns just those rows (lookup helper).
     const idsParam = searchParams.get("ids");
     if (idsParam) {
       const ids = idsParam.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 500);
       const items = await prisma.content.findMany({
-        where: { id: { in: ids } },
+        where: { id: { in: ids }, deletedAt: null, ...(sessionTenantId ? { tenantId: sessionTenantId } : {}) },
         select: { id: true, type: true, title: true, slug: true, summary: true, featuredImage: true },
       });
       return NextResponse.json({ items, total: items.length, hasMore: false, nextCursor: null });
     }
 
-    // Safety-net cleanup: soft-delete never-touched placeholder drafts
-    // ("New Content" picks abandoned >1h ago) so they don't accumulate.
-    // Fire-and-forget + gated to the default first-page list so it doesn't
-    // run on every keystroke / pagination request.
-    if (page === 1 && !cursor && !search) {
+    // Safety-net cleanup: soft-delete never-touched placeholder drafts scoped to this tenant
+    if (page === 1 && !cursor && !search && sessionTenantId) {
       prisma.content.updateMany({
         where: {
+          tenantId: sessionTenantId,
           status: "DRAFT",
           title: { startsWith: "Untitled " },
           featuredImage: null,
@@ -149,7 +150,6 @@ export async function GET(req: NextRequest) {
     }
 
     // Tenant Isolation: tenant-scoped users only see their own tenant's content
-    const sessionTenantId = session.user.tenantId || null;
     const tenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
     let resolvedTenantId = sessionTenantId;
     if (!resolvedTenantId && tenantSlug) {
@@ -294,13 +294,25 @@ export async function POST(req: NextRequest) {
       if (block) return block;
     }
 
+    // Authoritative tenant resolution: NEVER trust client-supplied body.tenantId
+    const sessionTenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantSlug = req.headers.get("x-tenant-slug");
+    let resolvedTenantId = sessionTenantId;
+    if (!resolvedTenantId && tenantSlug) {
+      const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
+      if (t) resolvedTenantId = t.id;
+    }
+
     // Slug optional for BREAKING_NEWS (no public URL); required for everything else.
-    // Sanitize + uniqueness check when present.
+    // Sanitize + uniqueness check scoped strictly to resolvedTenantId.
     let cleanSlug: string | null = null;
     if (slug && slug.trim()) {
       cleanSlug = sanitizeSlug(slug);
       if (!cleanSlug) return NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 });
-      const existing = await prisma.content.findUnique({ where: { slug: cleanSlug } });
+      const existing = await prisma.content.findFirst({
+        where: { slug: cleanSlug, tenantId: resolvedTenantId },
+        select: { id: true },
+      });
       if (existing) return NextResponse.json({ error: "Slug already exists" }, { status: 400 });
     } else if (type !== ContentType.BREAKING_NEWS) {
       return NextResponse.json({ error: "Slug is required for this content type" }, { status: 400 });
@@ -323,43 +335,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid scheduledAt date" }, { status: 400 });
     }
 
-    // Per-type default status. Breaking news goes straight to SUBMITTED so it
-    // hits the review queue instantly (drafting a one-line ticker is pointless).
+    // Per-type default status & RBAC status check.
     let finalStatus = status || (type === ContentType.BREAKING_NEWS ? "SUBMITTED" : "DRAFT");
     if (scheduledDate && scheduledDate.getTime() > Date.now()) {
       finalStatus = "SCHEDULED";
     } else if (finalStatus === "SCHEDULED" && (!scheduledDate || scheduledDate.getTime() <= Date.now())) {
       return NextResponse.json({ error: "SCHEDULED status requires a future scheduledAt date" }, { status: 400 });
     }
+    if (!canSetStatus(session.user.role, finalStatus)) {
+      return NextResponse.json(
+        { error: `Role ${session.user.role} cannot set status ${finalStatus}` },
+        { status: 403 },
+      );
+    }
 
-    // Auto-resolve desk if not explicitly set. ARTICLE follows the same fallback
-    // chain as before (manual → constituency → district → category → root).
     const resolvedDeskId = await resolveDeskId({
       deskId: deskId || null,
       categoryId: categoryId || null,
       constituencyId: constituencyId || null,
+      tenantId: resolvedTenantId,
     });
 
-    // Auto-rehost external featuredImage URLs to our Blob CDN before
-    // the row hits the DB. Without this guard, news-import flows that
-    // store the publisher's raw thumbnail URL leak into every public
-    // surface that renders the article (homepage rail, category page,
-    // OG tags). PSI flagged 30+ external thumbs on the homepage on
-    // 2026-06-05.
-    const safeFeaturedImage = await ensureBlobHosted(featuredImage?.trim() || null);
+    const safeFeaturedImage = await ensureBlobHosted(featuredImage?.trim() || null, resolvedTenantId);
+    const requestedLang = typeof (rawBody as any)?.language === "string" ? (rawBody as any).language.toUpperCase() : "TELUGU";
+    const safeLanguage = ["TELUGU", "ENGLISH", "HINDI"].includes(requestedLang) ? requestedLang : "TELUGU";
 
-    // Resolve tenant assignment
-    const tenantSlug = req.headers.get("x-tenant-slug");
-    let resolvedTenantId = (rawBody as any).tenantId || (session.user as any).tenantId || null;
-    if (!resolvedTenantId && tenantSlug) {
-      const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
-      if (t) resolvedTenantId = t.id;
-    }
-
-    // Atomic write: Content row + cross-listed categories + tags all land
-    // together or none of them do. Without the transaction, an N+1 .catch()
-    // loop could leave a half-tagged article on disk if the DB blipped
-    // mid-loop (silent corruption - the worst kind).
     const slugify = (s: string) => s.toLowerCase().trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "-").substring(0, 80);
     const content = await prisma.$transaction(async (tx) => {
       const created = await tx.content.create({
@@ -380,7 +380,7 @@ export async function POST(req: NextRequest) {
           featured: featured ?? false,
           breaking: breaking ?? false,
           indexTier: indexTier ?? "STANDARD",
-          language: "TELUGU",
+          language: safeLanguage as any,
           sourceUrl: sourceUrl?.trim() || null,
           needsPibApproval: needsPibApproval ?? false,
           publishedAt: finalStatus === "PUBLISHED" ? new Date() : null,
@@ -388,8 +388,6 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Multi-category cross-listing. Dedupe + skip the primary (redundant
-      // join + would violate the composite PK).
       if (Array.isArray(additionalCategoryIds) && additionalCategoryIds.length > 0) {
         const extras = [...new Set(additionalCategoryIds.filter((id) => id && id !== created.categoryId))];
         if (extras.length > 0) {
@@ -400,7 +398,6 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Tags (auto-create missing). Same slugify rules as the legacy article API.
       if (Array.isArray(tagNames) && tagNames.length > 0) {
         const seen = new Set<string>();
         for (const raw of tagNames) {
@@ -409,15 +406,12 @@ export async function POST(req: NextRequest) {
           const tagSlug = slugify(name);
           if (!tagSlug || seen.has(tagSlug)) continue;
           seen.add(tagSlug);
-          // Find-or-create keyed on BOTH unique columns (name AND slug). A
-          // plain upsert on slug 500'd when a tag already existed with the same
-          // NAME but a different slug (older slugify rules): the create then
-          // violated the `name` unique constraint. Matching on name OR slug
-          // reuses the existing row instead.
-          let tag = await tx.tag.findFirst({ where: { OR: [{ name }, { slug: tagSlug }] } });
-          if (!tag) tag = await tx.tag.create({ data: { name, slug: tagSlug } });
-          // Upsert: the NER hook can race this loop on freshly created
-          // content; a duplicate (contentId, tagId) must not 500 the save.
+          let tag = await tx.tag.findFirst({
+            where: { tenantId: resolvedTenantId, OR: [{ name }, { slug: tagSlug }] },
+          });
+          if (!tag) {
+            tag = await tx.tag.create({ data: { name, slug: tagSlug, tenantId: resolvedTenantId } });
+          }
           await tx.contentTag.upsert({
             where: { contentId_tagId: { contentId: created.id, tagId: tag.id } },
             update: {},
@@ -433,14 +427,12 @@ export async function POST(req: NextRequest) {
       action: "content.create",
       resource: "content",
       resourceId: content.id,
-      meta: { type: content.type, title: content.title, slug: content.slug, status: content.status, scheduledAt: content.scheduledAt },
+      meta: { type: content.type, title: content.title, slug: content.slug, status: content.status, scheduledAt: content.scheduledAt, tenantId: resolvedTenantId },
       actor: { id: session.user.id, email: session.user.email, role: (session.user as any).role },
       req,
     });
 
-    // Created directly as PUBLISHED - refresh the public homepage so it shows
-    // up immediately instead of after the page's ISR TTL.
-    if (finalStatus === "PUBLISHED") pingWebRevalidate();
+    if (finalStatus === "PUBLISHED") pingWebRevalidate([], tenantSlug);
 
     return NextResponse.json(content, { status: 201 });
   } catch (error) {

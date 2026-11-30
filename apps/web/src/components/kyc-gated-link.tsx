@@ -29,11 +29,13 @@ import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { useCallback } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 function showBlockedToast(
   action: string,
   kycStatus: string | undefined,
   router: ReturnType<typeof useRouter>,
+  kycHref: string,
 ) {
   toast.error(`Your KYC must be verified to ${action}.`, {
     description:
@@ -42,22 +44,14 @@ function showBlockedToast(
         : kycStatus === "REJECTED"
           ? "Your last submission was rejected. Re-upload from the KYC page."
           : "Upload your documents from the KYC page to unlock editorial actions.",
-    action: { label: "Complete KYC", onClick: () => router.push("/onboarding/kyc") },
+    action: { label: "Complete KYC", onClick: () => router.push(kycHref) },
     duration: 8000,
   });
 }
 
-/**
- * Hook variant - returns `{ blocked, guard }`. `guard(action)` returns a
- * function: call it instead of the original handler. If KYC is fine the
- * original handler runs; otherwise the toast fires and the handler is
- * skipped.
- *
- *   const { guard } = useKycGate();
- *   <Button onClick={guard("fetch articles", () => setModalOpen(true))} />
- */
 export function useKycGate() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   let session: any = null;
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -69,17 +63,18 @@ export function useKycGate() {
   const role = (session?.user as any)?.role as string | undefined;
   const kycStatus = (session?.user as any)?.kycStatus as string | undefined;
   const blocked = role !== "ADMIN" && kycStatus !== "VERIFIED";
+  const kycHref = adminHref("/admin/onboarding/kyc");
 
   const guard = useCallback(
     <Args extends unknown[]>(action: string, fn?: (...args: Args) => void) =>
       (...args: Args) => {
         if (blocked) {
-          showBlockedToast(action, kycStatus, router);
+          showBlockedToast(action, kycStatus, router, kycHref);
           return;
         }
         fn?.(...args);
       },
-    [blocked, kycStatus, router],
+    [blocked, kycStatus, router, kycHref],
   );
 
   return { blocked, guard, kycStatus, role };
@@ -100,11 +95,14 @@ export function KycGatedLink({
   action?: string;
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const { blocked, kycStatus } = useKycGate();
+  const scopedHref = adminHref(href);
+  const kycHref = adminHref("/admin/onboarding/kyc");
 
   if (!blocked) {
     return (
-      <Link href={href} className={className} style={style}>
+      <Link href={scopedHref} className={className} style={style}>
         {children}
       </Link>
     );
@@ -112,12 +110,12 @@ export function KycGatedLink({
 
   return (
     <a
-      href={href}
+      href={scopedHref}
       className={className}
       style={style}
       onClick={(e) => {
         e.preventDefault();
-        showBlockedToast(action, kycStatus, router);
+        showBlockedToast(action, kycStatus, router, kycHref);
       }}
     >
       {children}

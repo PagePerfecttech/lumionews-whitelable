@@ -11,7 +11,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const ad = ads[0] ?? null;
   return NextResponse.json(
     { ad },
-    { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" } },
+    {
+      headers: {
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
+        Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
+      },
+    },
   );
 }
 
@@ -20,28 +25,32 @@ async function updateAd(req: NextRequest, params: Promise<{ id: string }>) {
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.ad.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : {}) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Ad not found" }, { status: 404 });
+
     const b = await req.json();
     const data: any = {};
     for (const key of ["name", "position", "imageUrl", "linkUrl", "htmlContent", "bgColor", "textColor", "active"] as const) {
       if (b[key] !== undefined) data[key] = b[key];
     }
-    // Page targeting - normalize "" to null (global).
     if (b.targetPath !== undefined) data.targetPath = b.targetPath?.trim() || null;
-    // Schedule columns - accept ISO date string or yyyy-mm-dd; nullable.
     const startDate = b.startDate ? new Date(b.startDate) : null;
     const endDate = b.endDate ? new Date(b.endDate) : null;
-    
-    // Validate date range (endDate must be after startDate if both provided)
+
     if (startDate && endDate && endDate < startDate) {
       return NextResponse.json(
         { error: "End date must be after start date" },
         { status: 400 }
       );
     }
-    
+
     if (b.startDate !== undefined) data.startDate = startDate;
     if (b.endDate !== undefined) data.endDate = endDate;
-    
+
     return NextResponse.json(await prisma.ad.update({ where: { id }, data }));
   } catch (error) {
     return apiError(error);
@@ -61,6 +70,12 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.ad.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : {}) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Ad not found" }, { status: 404 });
     await prisma.ad.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

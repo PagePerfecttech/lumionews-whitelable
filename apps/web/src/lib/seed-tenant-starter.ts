@@ -62,11 +62,17 @@ export async function seedTenantStarterData(
     }
   }
 
-  // Create tenant-scoped starter categories
+  // Create tenant-scoped starter categories (use clean per-tenant slugs now that Category @@unique([tenantId, slug]) exists)
   const categoryIds: string[] = [];
   for (const cat of STARTER_CATEGORIES) {
-    const slug = `${tenant.slug}-${cat.key}`;
-    const existingCat = await prisma.category.findUnique({ where: { slug } });
+    const legacySlug = `${tenant.slug}-${cat.key}`;
+    const existingCat = await prisma.category.findFirst({
+      where: {
+        tenantId: tenant.id,
+        slug: { in: [cat.key, legacySlug] },
+      },
+      select: { id: true },
+    });
     if (existingCat) {
       categoryIds.push(existingCat.id);
     } else {
@@ -74,7 +80,7 @@ export async function seedTenantStarterData(
         data: {
           name: cat.name,
           nameEn: cat.nameEn,
-          slug,
+          slug: cat.key,
           color: tenant.primaryColor || cat.color,
           sortOrder: cat.sortOrder,
           active: true,

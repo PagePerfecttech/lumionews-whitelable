@@ -11,7 +11,8 @@ import { cleanHeadline } from "@/lib/slug";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { HUB_PAGE_SIZE, getHubPage, tagWhere } from "@/lib/hub-pagination";
 import { isTagIndexable } from "@/lib/tag-indexing";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -19,13 +20,15 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const tag = await prisma.tag.findUnique({ where: { slug } });
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const tag = await prisma.tag.findFirst({ where: { slug, ...tenantWhere } });
   if (!tag) return { title: "Tag not found" };
-  const tenant = getTenantConfig();
   const siteConfig = await getSiteConfig();
-  const brandName = siteConfig.site_title || tenant.name || "News Portal";
-  const siteUrl = process.env.SITE_URL || tenant.siteUrl;
+  const brandName = siteConfig.site_title || reqTenant.name || "News Portal";
+  const siteUrl = reqTenant.siteUrl;
   const indexable = await isTagIndexable(tag);
+  const pageUrl = `${siteUrl}${tenantPublicHref(`/tag/${slug}`, reqTenant.pathPrefix)}`;
 
   // Use absolute metadata title here so the root template does not duplicate the suffix.
   const title = `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} - వార్తలు | ${brandName}`;
@@ -34,7 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical: `${siteUrl}/tag/${slug}` },
+    alternates: { canonical: pageUrl },
     robots: indexable
       ? { index: true, follow: true }
       : // Tag pages are crawl paths, not ranking targets: noindex,follow keeps
@@ -43,7 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         { index: false, follow: true },
     openGraph: {
       title: tag.name,
-      url: `${siteUrl}/tag/${slug}`,
+      url: pageUrl,
       type: "website",
     },
   };
@@ -51,7 +54,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function TagPage({ params }: Props) {
   const { slug } = await params;
-  const tag = await prisma.tag.findUnique({ where: { slug } });
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const tag = await prisma.tag.findFirst({ where: { slug, ...tenantWhere } });
   if (!tag) notFound();
 
   const [config, { articles, total, pages }] = await Promise.all([
@@ -60,10 +66,9 @@ export default async function TagPage({ params }: Props) {
   ]);
 
   const indexable = await isTagIndexable(tag);
-  const tenant = getTenantConfig();
-  const siteName = config.site_title || tenant.name || "News";
-  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
-  const pageUrl = `${siteUrl}/tag/${slug}`;
+  const siteName = config.site_title || reqTenant.name || "News";
+  const siteUrl = config.site_url || reqTenant.siteUrl;
+  const pageUrl = `${siteUrl}${ph(`/tag/${slug}`)}`;
   const description = tag.description || `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} గురించి అన్ని కథనాలు, తాజా వార్తలు, విశ్లేషణలు ఒకే చోట - ${siteName} topic page.`;
 
   const breadcrumbLd = buildBreadcrumbListSchema({
@@ -107,7 +112,7 @@ export default async function TagPage({ params }: Props) {
             {articles.map((a) => (
               <Link
                 key={a.id}
-                href={articleHref(a)}
+                href={ph(articleHref(a))}
                 className="category-card"
                 style={{ display: "flex", flexDirection: "column", textDecoration: "none", color: "inherit" }}
               >
@@ -142,7 +147,7 @@ export default async function TagPage({ params }: Props) {
           </div>
         )}
 
-        <OlderStoriesLink basePath={`/tag/${slug}`} pages={pages} />
+        <OlderStoriesLink basePath={ph(`/tag/${slug}`)} pages={pages} />
       </main>
       <SiteFooter config={config} />
     </div>

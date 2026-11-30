@@ -13,9 +13,9 @@
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -34,8 +34,10 @@ function textPages(html: string, max = 3): string[] {
 
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const a = await prisma.content.findUnique({
-    where: { slug },
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const a = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tWhere },
     select: {
       type: true, status: true, title: true, summary: true, body: true,
       featuredImage: true, publishedAt: true, updatedAt: true, deletedAt: true,
@@ -52,16 +54,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     return new Response("Not found", { status: 404 });
   }
 
-  const [config, tenant] = await Promise.all([
-    getSiteConfig().catch(() => ({} as any)),
-    Promise.resolve(getTenantConfig()),
-  ]);
-
-  const siteUrl = config.site_url || tenant.siteUrl || "http://localhost:3000";
-  const publisher = config.site_title || tenant.name || "News";
-  const logoUrl = config.site_logo_url || tenant.assets?.logoLightUrl || `${siteUrl}/placeholder-news.svg`;
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as Record<string, string>));
+  const siteUrl = reqTenant.siteUrl;
+  const publisher = config.site_title || reqTenant.name || "NewsLinks";
+  const logoUrl = config.logo_url || config.site_logo_url || reqTenant.logoUrl || `${siteUrl}/placeholder-news.svg`;
   const storyUrl = `${siteUrl}/web-stories/${slug}`;
-  const articleUrl = `${siteUrl}${articleHref({ slug, category: a.category, constituency: a.constituency })}`;
+  const articlePath = articleHref({ slug, category: a.category, constituency: a.constituency });
+  const articleUrl = `${siteUrl}${articlePath}`;
   const pages = textPages(a.summary ? `${a.summary} ${a.body ?? ""}` : a.body ?? "");
   const byline = a.desk?.name ?? publisher;
 

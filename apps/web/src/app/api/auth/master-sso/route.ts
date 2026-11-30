@@ -32,30 +32,47 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    // Find an active ADMIN user to establish the dashboard context
+    const reqTenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
+    const targetTenant = reqTenantSlug
+      ? await prisma.tenant.findUnique({ where: { slug: reqTenantSlug }, select: { id: true, slug: true } })
+      : null;
+
+    if (reqTenantSlug && !targetTenant) {
+      return NextResponse.redirect(
+        new URL("/admin/login?error=Tenant+not+found+for+SSO", origin)
+      );
+    }
+
+    // Find an active ADMIN user scoped strictly to targetTenant when specified
     let targetUser = await prisma.user.findFirst({
       where: {
         role: "ADMIN",
         active: true,
+        ...(targetTenant ? { tenantId: targetTenant.id } : {}),
       },
       orderBy: { createdAt: "asc" },
     });
 
-    // If no active admin exists in the database, provision an authorized master delegate
+    // If no active admin exists for this context, provision an authorized master delegate
     if (!targetUser) {
+      const delegateEmail = targetTenant
+        ? `superadmin+${targetTenant.slug}@newslinks.in`
+        : verification.email || "superadmin@lumio.network";
       targetUser = await prisma.user.upsert({
-        where: { email: verification.email || "superadmin@lumio.network" },
+        where: { email: delegateEmail },
         update: {
           role: "ADMIN",
           active: true,
+          ...(targetTenant ? { tenantId: targetTenant.id } : {}),
         },
         create: {
-          email: verification.email || "superadmin@lumio.network",
+          email: delegateEmail,
           name: verification.name || "SaaS Super Admin",
           passwordHash: "$2a$12$eX4mPL3DUMMYHASHFORSSOONLYNOTUSABLEVIAFORM...",
           role: "ADMIN",
           active: true,
           mustChangePassword: false,
+          tenantId: targetTenant?.id ?? null,
         },
       });
     }
@@ -72,6 +89,7 @@ export async function GET(req: NextRequest) {
         email: targetUser.email,
         name: targetUser.name,
         role: "ADMIN",
+        tenantId: targetUser.tenantId ?? null,
         mustChangePassword: false,
         kycStatus: "VERIFIED",
       },
@@ -80,7 +98,11 @@ export async function GET(req: NextRequest) {
       maxAge,
     });
 
-    const destination = targetRedirect.startsWith("/admin") ? targetRedirect : "/admin";
+    const baseRedirect = targetRedirect.startsWith("/admin") ? targetRedirect : "/admin";
+    const destination =
+      targetTenant && !req.headers.get("x-tenant-custom-domain")
+        ? `/${targetTenant.slug}${baseRedirect}`
+        : baseRedirect;
     const response = NextResponse.redirect(new URL(destination, origin));
 
     response.cookies.set(cookieName, sessionJwt, {

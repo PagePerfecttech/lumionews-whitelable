@@ -24,6 +24,8 @@ import { injectInlineByline, formatRelativeTelugu } from "@/lib/byline";
 import { sanitizeArticleHtml } from "@/lib/sanitize";
 import { categoryHref } from "@/lib/category-href";
 import { articleHref } from "@/lib/article-href";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 import { cleanHeadline } from "@/lib/slug";
 import { buildNewsArticleSchema, buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { cache } from "react";
@@ -94,6 +96,8 @@ interface Props {
 }
 
 export async function ArticleView({ article, related, trending, siteUrl }: Props) {
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   const canonical = `${siteUrl}${articleHref(article)}`;
   // Eenadu breadcrumb: geo articles crumb through the DISTRICT (kurnool
   // vaarthalu), not the category; no "Home" label anywhere.
@@ -205,14 +209,14 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
           {/* Breadcrumb aligned with the article card's left edge (Eenadu
               alignment - it starts at the article column, not the page edge). */}
           <nav className="text-gray-500 dark:text-gray-400" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 10, flexWrap: "wrap" }}>
-            <Link href="/" className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>తెలుగు వార్తలు</Link>
+            <Link href={ph("/")} className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>తెలుగు వార్తలు</Link>
             <span>/</span>
             {districtName && article.constituency?.district?.slug ? (
-              <Link href={`/${article.constituency.district.slug}`} className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>
+              <Link href={ph(`/${article.constituency.district.slug}`)} className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>
                 {districtName} వార్తలు
               </Link>
             ) : (
-              <Link href={categoryHref(article.category.slug)} className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>{article.category.name}</Link>
+              <Link href={ph(categoryHref(article.category.slug))} className="text-gray-600 dark:text-gray-300 hover:underline" style={{ textDecoration: "none", fontWeight: 700 }}>{article.category.name}</Link>
             )}
             <span>/</span>
             <span className="text-gray-500 dark:text-gray-400">{article.title.substring(0, 44)}…</span>
@@ -401,7 +405,7 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 24, paddingTop: 16, borderTop: "1px solid var(--paper-edge, #eee)" }}>
               <span style={{ fontSize: 14, fontWeight: 800, color: "var(--n-900, #111)" }}>Tags :</span>
               {article.tags.map((t) => (
-                <Link key={t.tag.slug} href={`/tag/${t.tag.slug}`} style={{ padding: "4px 12px", background: "var(--n-100, #f3f4f6)", border: "1px solid var(--paper-edge, #e5e5e5)", borderRadius: 20, fontSize: 12, color: "var(--n-700, #555)", textDecoration: "none", fontWeight: 600 }}>
+                <Link key={t.tag.slug} href={ph(`/tag/${t.tag.slug}`)} style={{ padding: "4px 12px", background: "var(--n-100, #f3f4f6)", border: "1px solid var(--paper-edge, #e5e5e5)", borderRadius: 20, fontSize: 12, color: "var(--n-700, #555)", textDecoration: "none", fontWeight: 600 }}>
                   #{t.tag.name}
                 </Link>
               ))}
@@ -430,7 +434,7 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                 </h2>
                 <div className="related-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                   {related.filter((r) => r.id !== article.id).slice(0, 4).map((r) => (
-                    <Link key={r.id} href={articleHref(r)} style={{ display: "flex", gap: 10, textDecoration: "none" }}>
+                    <Link key={r.id} href={ph(articleHref(r))} style={{ display: "flex", gap: 10, textDecoration: "none" }}>
                       {r.featuredImage && (
                         /* SmartImg, not next/image: related cards can carry a
                            legacy external featuredImage on a host that 405s
@@ -489,7 +493,7 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
                 Trending
               </h2>
               {trending.map((t, i) => (
-                <Link key={t.id} href={articleHref(t)} style={{ display: "flex", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--paper-edge, #f5f5f5)", textDecoration: "none" }}>
+                <Link key={t.id} href={ph(articleHref(t))} style={{ display: "flex", gap: 8, padding: "8px 0", borderBottom: "1px solid var(--paper-edge, #f5f5f5)", textDecoration: "none" }}>
                   {/* #7b8290, not the old #ddd (1.35:1 on white - the exact
                       nodes PSI named). 20px/900 counts as large text, so the
                       floor is 3:1; #7b8290 is ~3.9:1 and still clearly muted

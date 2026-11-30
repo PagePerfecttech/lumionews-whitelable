@@ -5,6 +5,8 @@ import { rateLimit } from "@/lib/rate-limit";
 import { logAudit } from "@/lib/audit";
 import { sanitizeSlug } from "@/lib/slug";
 import { resolveDeskId } from "@/lib/desk-resolver";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { canSetStatus } from "@/lib/permissions";
 
 // GET /api/articles - supports both public reader feeds and admin management
 export async function GET(req: NextRequest) {
@@ -17,11 +19,16 @@ export async function GET(req: NextRequest) {
   if (idsParam || search || (status && status !== "PUBLISHED")) {
     const session = await requireAuth();
     if (isAuthError(session) && !idsParam) return session;
+    const reqTenant = await resolveRequestTenant();
+    const tenantWhere =
+      !isAuthError(session) && (session.user as any)?.tenantId
+        ? { tenantId: (session.user as any).tenantId as string }
+        : getTenantContentWhere(reqTenant);
 
     if (idsParam) {
       const ids = idsParam.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 500);
       const articles = await prisma.content.findMany({
-        where: { type: "ARTICLE", id: { in: ids } },
+        where: { type: "ARTICLE", id: { in: ids }, deletedAt: null, ...tenantWhere },
         select: { id: true, title: true, slug: true, summary: true, featuredImage: true },
       });
       return NextResponse.json({ articles, total: articles.length });
@@ -32,7 +39,7 @@ export async function GET(req: NextRequest) {
     const category = searchParams.get("category") || "";
     const offset = (page - 1) * limit;
 
-    const where: any = { type: "ARTICLE" };
+    const where: any = { type: "ARTICLE", deletedAt: null, ...tenantWhere };
     if (search) {
       where.OR = [
         { title: { contains: search, mode: "insensitive" } },
@@ -67,22 +74,18 @@ export async function GET(req: NextRequest) {
   const category = searchParams.get("category");
   const featured = searchParams.get("featured");
   const breaking = searchParams.get("breaking");
-  const tenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
+  const explicitTenant = searchParams.get("tenant");
+  const reqTenant = await resolveRequestTenant(explicitTenant);
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const limit = parseInt(searchParams.get("limit") || "20");
   const offset = parseInt(searchParams.get("offset") || "0");
 
-  const where: any = { type: "ARTICLE", status: "PUBLISHED", deletedAt: null };
+  const where: any = { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere };
   if (category) where.category = { slug: category };
   if (featured === "true") where.featured = true;
   if (breaking === "1" || breaking === "true") {
     where.breaking = true;
     where.publishedAt = { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) };
-  }
-  if (tenantSlug) {
-    where.OR = [
-      { tenant: { slug: tenantSlug } },
-      { tenantId: null },
-    ];
   }
 
   const [rows, total] = await Promise.all([
@@ -102,7 +105,10 @@ export async function GET(req: NextRequest) {
   const articles = rows.map((a: any) => ({ ...a, isBreaking: !!a.breaking }));
 
   return NextResponse.json({ articles, total, limit, offset }, {
-    headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=30" },
+    headers: {
+      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=30",
+      Vary: "Host, x-tenant-slug",
+    },
   });
 }
 
@@ -112,6 +118,7 @@ export async function POST(req: NextRequest) {
   if (isAuthError(session)) return session;
   try {
     const authorId = session.user.id;
+    const resolvedTenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const { title, slug, summary, body: articleBody, categoryId, featuredImage, status, featured, constituencyId, deskId, scheduledAt, tagNames } = body;
 
@@ -123,7 +130,10 @@ export async function POST(req: NextRequest) {
     const cleanSlug = sanitizeSlug(slug);
     if (!cleanSlug) return NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 });
 
-    const existing = await prisma.content.findUnique({ where: { slug: cleanSlug } });
+    const existing = await prisma.content.findFirst({
+      where: { slug: cleanSlug, tenantId: resolvedTenantId },
+      select: { id: true },
+    });
     if (existing) return NextResponse.json({ error: "Slug already exists" }, { status: 400 });
 
     const scheduledDate = scheduledAt ? new Date(scheduledAt) : null;
@@ -132,25 +142,25 @@ export async function POST(req: NextRequest) {
     }
     let finalStatus = status || "DRAFT";
     if (scheduledDate && scheduledDate.getTime() > Date.now()) finalStatus = "SCHEDULED";
+    if (!canSetStatus(session.user.role, finalStatus)) {
+      return NextResponse.json({ error: `Role ${session.user.role} cannot set status ${finalStatus}` }, { status: 403 });
+    }
 
-    const resolvedDeskId = await resolveDeskId({ deskId: deskId || null, categoryId, constituencyId: constituencyId || null });
+    const resolvedDeskId = await resolveDeskId({
+      deskId: deskId || null,
+      categoryId,
+      constituencyId: constituencyId || null,
+      tenantId: resolvedTenantId,
+    });
 
     let hostedImage = featuredImage?.trim() || null;
     if (hostedImage) {
       try {
         const { ensureBlobHosted } = await import("@/lib/blob");
-        hostedImage = await ensureBlobHosted(hostedImage);
+        hostedImage = await ensureBlobHosted(hostedImage, resolvedTenantId);
       } catch (imgErr) {
         console.warn("[articles] ensureBlobHosted warning:", imgErr);
       }
-    }
-
-    // Resolve tenant assignment
-    const tenantSlug = req.headers.get("x-tenant-slug");
-    let resolvedTenantId = body.tenantId || null;
-    if (!resolvedTenantId && tenantSlug) {
-      const t = await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true } });
-      if (t) resolvedTenantId = t.id;
     }
 
     const article = await prisma.content.create({

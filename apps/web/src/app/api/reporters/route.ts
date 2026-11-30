@@ -182,8 +182,7 @@ export async function POST(req: NextRequest) {
       if (exists) return NextResponse.json({ error: "Email already registered" }, { status: 400 });
 
       // Single transaction: if the ReporterProfile insert fails (FK
-      // violation, validation, etc.) the User insert rolls back too. Stops
-      // orphan User-with-no-profile rows that the KYC workflow can't handle.
+      // violation, validation, etc.) the User insert rolls back too.
       const passwordHash = await hash(d.password as string, 12);
       const user = await prisma.$transaction(async (tx) => {
         const created = await tx.user.create({
@@ -193,6 +192,7 @@ export async function POST(req: NextRequest) {
             phone: d.phone ? String(d.phone).trim() : null,
             passwordHash,
             role: "REPORTER",
+            tenantId: session.user.tenantId ?? null,
             active: d.active === undefined ? true : Boolean(d.active),
           },
         });
@@ -210,15 +210,18 @@ export async function POST(req: NextRequest) {
       if (!d.name || !d.email) {
         return NextResponse.json({ error: "Name and email are required" }, { status: 400 });
       }
-      
-      // Email format validation
+      const owner = await prisma.user.findFirst({
+        where: { id: userId, role: "REPORTER", ...(session.user.tenantId ? { tenantId: session.user.tenantId } : {}) },
+        select: { id: true },
+      });
+      if (!owner) return NextResponse.json({ error: "Reporter not found" }, { status: 404 });
+
       const email = String(d.email).trim().toLowerCase();
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
         return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
       }
-      
-      // Phone validation (if provided)
+
       if (d.phone) {
         const phone = String(d.phone).trim();
         const phoneRegex = /^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/;
@@ -226,7 +229,7 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: "Invalid phone number format" }, { status: 400 });
         }
       }
-      
+
       const dup = await prisma.user.findFirst({
         where: { email, NOT: { id: userId } },
       });
@@ -249,19 +252,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true });
     }
 
-    // ---- deactivate one or more journalists (soft-delete) ----
-    // We flip `active: false` instead of hard-deleting. That keeps every
-    // article / payment / KYC document intact, leaves an obvious "Inactive"
-    // marker in the journalists list, and is one click away from
-    // reactivation (Edit details → tick Active, or Reset password -
-    // resetting their password automatically flips active back to true).
     if (action === "delete") {
       const userIds = body.userIds as string[];
       if (!Array.isArray(userIds) || userIds.length === 0) {
         return NextResponse.json({ error: "userIds required" }, { status: 400 });
       }
       const users = await prisma.user.findMany({
-        where: { id: { in: userIds }, role: "REPORTER" },
+        where: { id: { in: userIds }, role: "REPORTER", ...(session.user.tenantId ? { tenantId: session.user.tenantId } : {}) },
         select: { id: true, name: true, email: true },
       });
       const deactivatable: string[] = [];
@@ -312,7 +309,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "userIds required" }, { status: 400 });
       }
       const result = await prisma.user.updateMany({
-        where: { id: { in: userIds }, role: "REPORTER" },
+        where: { id: { in: userIds }, role: "REPORTER", ...(session.user.tenantId ? { tenantId: session.user.tenantId } : {}) },
         data: { active: true },
       });
       await Promise.all(
@@ -334,12 +331,19 @@ export async function POST(req: NextRequest) {
     const { profileId, note } = body as { profileId?: string; note?: string };
     if (!profileId) return NextResponse.json({ error: "profileId required" }, { status: 400 });
 
+    const profileOwner = await prisma.reporterProfile.findFirst({
+      where: {
+        id: profileId,
+        ...(session.user.tenantId ? { user: { tenantId: session.user.tenantId } } : {}),
+      },
+      select: { id: true, userId: true, kycStatus: true },
+    });
+    if (!profileOwner) {
+      return NextResponse.json({ error: "Reporter profile not found" }, { status: 404 });
+    }
+
     if (action === "verify") {
-      // Capture prior state so the audit log shows the transition.
-      const prior = await prisma.reporterProfile.findUnique({
-        where: { id: profileId },
-        select: { userId: true, kycStatus: true },
-      });
+      const prior = profileOwner;
       await prisma.reporterProfile.update({
         where: { id: profileId },
         data: { kycStatus: "VERIFIED", verifiedAt: new Date() },
@@ -348,23 +352,16 @@ export async function POST(req: NextRequest) {
         action: "kyc.verify",
         resource: "reporterProfile",
         resourceId: profileId,
-        meta: { userId: prior?.userId, from: prior?.kycStatus, to: "VERIFIED" },
+        meta: { userId: prior.userId, from: prior.kycStatus, to: "VERIFIED" },
         actor: session.user,
         req,
       });
     } else if (action === "reject") {
-      // Rejection reason is mandatory - the reporter sees this text in the
-      // app's KYC banner and uses it to fix their re-submission. Without it
-      // the rejection is unactionable, so the admin UI also blocks empty
-      // submissions; this is defense in depth for any non-UI caller.
       const trimmedNote = typeof note === "string" ? note.trim() : "";
       if (!trimmedNote) {
         return NextResponse.json({ error: "Rejection reason is required" }, { status: 400 });
       }
-      const prior = await prisma.reporterProfile.findUnique({
-        where: { id: profileId },
-        select: { userId: true, kycStatus: true },
-      });
+      const prior = profileOwner;
       await prisma.reporterProfile.update({
         where: { id: profileId },
         data: { kycStatus: "REJECTED", kycRejectionNote: trimmedNote },
@@ -373,17 +370,11 @@ export async function POST(req: NextRequest) {
         action: "kyc.reject",
         resource: "reporterProfile",
         resourceId: profileId,
-        meta: { userId: prior?.userId, from: prior?.kycStatus, to: "REJECTED", note: trimmedNote },
+        meta: { userId: prior.userId, from: prior.kycStatus, to: "REJECTED", note: trimmedNote },
         actor: session.user,
         req,
       });
     } else if (action === "reset-password") {
-      // Two knobs the admin modal can send in addition to `profileId`:
-      //   customPassword - admin typed a specific value; we use it as-is.
-      //                    Falls back to a random temp password when absent
-      //                    or shorter than 8 chars.
-      //   oneTime        - true means "force them to change it at next
-      //                    sign-in" (User.mustChangePassword flag).
       const customPassword =
         typeof (body as { customPassword?: unknown }).customPassword === "string"
           ? ((body as { customPassword: string }).customPassword).trim()
@@ -397,15 +388,9 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const profile = await prisma.reporterProfile.findUnique({
-        where: { id: profileId },
-        select: { userId: true },
-      });
-      if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
-
       const password = customPassword || generateTempPassword();
       await prisma.user.update({
-        where: { id: profile.userId },
+        where: { id: profileOwner.userId },
         data: {
           passwordHash: await hash(password, 12),
           mustChangePassword: oneTime,
@@ -422,7 +407,7 @@ export async function POST(req: NextRequest) {
       await logAudit({
         action: "user.password.reset",
         resource: "user",
-        resourceId: profile.userId,
+        resourceId: profileOwner.userId,
         meta: { oneTime, customPassword: !!customPassword, reactivated: true },
         actor: session.user,
         req,

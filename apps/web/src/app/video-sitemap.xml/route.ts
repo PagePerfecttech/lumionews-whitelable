@@ -13,7 +13,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@rayalaseema/db";
-import { resolveRequestTenant } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 function escXml(s: string): string {
   return s
@@ -36,7 +36,7 @@ export async function GET() {
           status: "PUBLISHED",
           deletedAt: null,
           slug: { not: null },
-          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+          ...getTenantContentWhere(reqTenant),
         },
     orderBy: { publishedAt: "desc" },
     take: 1000,
@@ -72,10 +72,9 @@ export async function GET() {
       <video:thumbnail_loc>${escXml(thumb)}</video:thumbnail_loc>
       <video:title>${escXml(r.title)}</video:title>
       <video:description>${escXml(description)}</video:description>
-      <video:player_loc allow_embed="yes">https://www.youtube.com/embed/${videoId}</video:player_loc>${
-        r.publishedAt
-          ? `\n      <video:publication_date>${r.publishedAt.toISOString()}</video:publication_date>`
-          : ""
+      <video:player_loc allow_embed="yes">https://www.youtube.com/embed/${videoId}</video:player_loc>${r.publishedAt
+        ? `\n      <video:publication_date>${r.publishedAt.toISOString()}</video:publication_date>`
+        : ""
       }
       <video:family_friendly>yes</video:family_friendly>
       <video:live>no</video:live>

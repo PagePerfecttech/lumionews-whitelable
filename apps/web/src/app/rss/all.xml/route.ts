@@ -6,7 +6,7 @@ import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
-import { resolveRequestTenant } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 function escXml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
@@ -32,8 +32,9 @@ export async function GET() {
         where: {
           type: "ARTICLE",
           status: "PUBLISHED",
+          deletedAt: null,
           indexTier: { not: "BRIEF" },
-          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+          ...getTenantContentWhere(reqTenant),
         },
     select: {
       id: true, slug: true, title: true, summary: true, publishedAt: true,

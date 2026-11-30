@@ -8,6 +8,7 @@ import { useState } from "react";
 import { BandEmpty } from "@/components/band-empty";
 import { RailAd } from "@/components/rail-ad";
 import { cleanHeadline } from "@/lib/slug";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 interface CinemaArticle {
   id: string;
@@ -83,6 +84,7 @@ export function CinemaBand({
   reviews: CinemaReview[];
   tabs?: CinemaTab[];
 }) {
+  const { publicHref } = useTenantPaths();
   // null = default సినిమా view. A number selects a sub-genre tab panel.
   const [active, setActive] = useState<number | null>(null);
   const activePanel = active != null ? tabs[active]?.panel : null;
@@ -94,7 +96,7 @@ export function CinemaBand({
     <section className="cb">
       {/* Branded header */}
       <div className="cb-head">
-        <Link href="/cinema" className="cb-brand">సినిమా</Link>
+        <Link href={publicHref("/cinema")} className="cb-brand">సినిమా</Link>
         <nav className="cb-tabs">
           {tabs.map((t, i) =>
             t.panel ? (
@@ -108,7 +110,7 @@ export function CinemaBand({
                 {t.label}
               </button>
             ) : (
-              <Link key={t.label} href={t.href}>{t.label}</Link>
+              <Link key={t.label} href={publicHref(t.href)}>{t.label}</Link>
             ),
           )}
         </nav>
@@ -123,7 +125,7 @@ export function CinemaBand({
           <div className="cb-lead">
             <div className="cb-lead-text">
               {viewLead.label && <span className="cb-kicker">{viewLead.label}</span>}
-              <Link href={articleHref(viewLead)} className="cb-lead-link">
+              <Link href={publicHref(articleHref(viewLead))} className="cb-lead-link">
                 <h3 className="cb-lead-title">{cleanHeadline(viewLead.title)}</h3>
               </Link>
               {viewLead.summary && <p className="cb-lead-dek">{cleanHeadline(viewLead.summary)}</p>}
@@ -131,13 +133,13 @@ export function CinemaBand({
                 <ul className="cb-lead-more">
                   {viewMore.map((a) => (
                     <li key={a.id}>
-                      <Link href={articleHref(a)}>{cleanHeadline(a.title)}</Link>
+                      <Link href={publicHref(articleHref(a))}>{cleanHeadline(a.title)}</Link>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <Link href={articleHref(viewLead)} className="cb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
+            <Link href={publicHref(articleHref(viewLead))} className="cb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
               <SmartImg src={viewLead.featuredImage} width={640} alt={cleanHeadline(viewLead.title)} />
             </Link>
           </div>
@@ -145,7 +147,7 @@ export function CinemaBand({
           {/* 2x2 GRID */}
           <div className="cb-grid">
             {viewGrid.map((a) => (
-              <Link key={a.id} href={articleHref(a)} className="cb-grid-item">
+              <Link key={a.id} href={publicHref(articleHref(a))} className="cb-grid-item">
                 <div className="cb-grid-text">
                   {a.label && <span className="cb-kicker">{a.label}</span>}
                   <h4 className="cb-grid-title">{cleanHeadline(a.title)}</h4>
@@ -168,7 +170,7 @@ export function CinemaBand({
             మూవీ రివ్యూ <span aria-hidden="true">›</span>
           </div>
           {reviews.slice(0, 5).map((rv) => (
-            <Link key={rv.id} href={articleHref(rv)} className="cb-rail-item">
+            <Link key={rv.id} href={publicHref(articleHref(rv))} className="cb-rail-item">
               <h4 className="cb-rail-title">{rv.title}</h4>
               <div className="cb-rail-meta">
                 {rv.reviewerName && <span className="cb-reviewer">{rv.reviewerName}</span>}

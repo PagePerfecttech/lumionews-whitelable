@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 // Sanitize search input to prevent injection
 function sanitizeSearchInput(input: string): string {
@@ -15,9 +16,11 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get("q")?.trim();
   if (!q || q.length < 2) return NextResponse.json({ articles: [], total: 0 });
 
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const sanitizedQ = sanitizeSearchInput(q);
 
-  const page = parseInt(req.nextUrl.searchParams.get("page") || "1");
+  const page = Math.max(1, parseInt(req.nextUrl.searchParams.get("page") || "1") || 1);
   const limit = 15;
   const offset = (page - 1) * limit;
 
@@ -25,6 +28,7 @@ export async function GET(req: NextRequest) {
     type: "ARTICLE" as const,
     status: "PUBLISHED" as const,
     deletedAt: null,
+    ...tWhere,
     OR: [
       { title: { contains: sanitizedQ, mode: "insensitive" as const } },
       { summary: { contains: sanitizedQ, mode: "insensitive" as const } },
@@ -47,6 +51,9 @@ export async function GET(req: NextRequest) {
   ]);
 
   return NextResponse.json({ articles, total, page }, {
-    headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=30" },
+    headers: {
+      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=30",
+      Vary: "Host, x-tenant-slug",
+    },
   });
 }

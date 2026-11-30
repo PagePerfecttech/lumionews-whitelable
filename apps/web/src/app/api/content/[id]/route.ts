@@ -183,7 +183,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     
     const UPDATABLE = [
       "title", "slug", "summary", "body", "categoryId", "featuredImage",
-      "payload", "status", "featured", "breaking", "indexTier", "constituencyId", "deskId",
+      "payload", "status", "featured", "breaking", "indexTier", "language", "constituencyId", "deskId",
       "sourceUrl", "needsPibApproval",
     ] as const;
     for (const key of UPDATABLE) {
@@ -246,36 +246,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       });
     }
 
-    // Backend safety net for the auto-slug feature: if the slug being saved
-    // is still one of our placeholders (`untitled-…` / `breaking-…` /
-    // `news-…`) AND we have a meaningful title to work with, regenerate the
-    // slug from the title via transliteration. The frontend already does
-    // this with AI as the user types, but this catches:
-    //   - mobile reporter app saves where the AI hook isn't wired
-    //   - articles created before the auto-slug feature shipped
-    //   - any code path that PUTs raw `untitled-<ts>` without typing a title
-    // The generated slug then flows into the sanitization + collision block
-    // below exactly as if the user had typed it.
-    if (data.slug !== undefined && isPlaceholderSlug(String(data.slug ?? ""))) {
-      const fromData = typeof data.title === "string" ? data.title.trim() : "";
-      const titleForSlug = fromData
-        || (await prisma.content.findUnique({ where: { id }, select: { title: true } }))?.title
-        || "";
-      if (titleForSlug && !/^untitled\b/i.test(titleForSlug)) {
-        data.slug = buildSlugFromTitle(titleForSlug);
-      }
-    }
-
-    // Sanitize slug if present in update payload.
-    if (data.slug !== undefined && data.slug !== null) {
-      const clean = sanitizeSlug(String(data.slug));
-      if (!clean) return NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 });
-      // Block slug collision with a different row.
-      const other = await prisma.content.findUnique({ where: { slug: clean }, select: { id: true } });
-      if (other && other.id !== id) return NextResponse.json({ error: "Slug already exists" }, { status: 400 });
-      data.slug = clean;
-    }
-
     // Snapshot current state into ContentRevision BEFORE applying update (only
     // when something content-shaped actually changed).
     const current = await prisma.content.findUnique({
@@ -283,13 +253,37 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       select: {
         type: true, title: true, slug: true, summary: true, body: true,
         featuredImage: true, categoryId: true, status: true, payload: true,
-        needsPibApproval: true, pibApprovedAt: true, authorId: true,
+        needsPibApproval: true, pibApprovedAt: true, authorId: true, tenantId: true,
       },
     });
     if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (session.user.tenantId && current.tenantId !== session.user.tenantId) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
     // REPORTERs may only edit their own rows.
     if (session.user.role === "REPORTER" && current.authorId !== session.user.id) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+
+    // Backend safety net for the auto-slug feature
+    if (data.slug !== undefined && isPlaceholderSlug(String(data.slug ?? ""))) {
+      const fromData = typeof data.title === "string" ? data.title.trim() : "";
+      const titleForSlug = fromData || current.title || "";
+      if (titleForSlug && !/^untitled\b/i.test(titleForSlug)) {
+        data.slug = buildSlugFromTitle(titleForSlug);
+      }
+    }
+
+    // Sanitize slug if present in update payload & check collision strictly within tenant.
+    if (data.slug !== undefined && data.slug !== null) {
+      const clean = sanitizeSlug(String(data.slug));
+      if (!clean) return NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 });
+      const other = await prisma.content.findFirst({
+        where: { slug: clean, tenantId: current.tenantId ?? null },
+        select: { id: true },
+      });
+      if (other && other.id !== id) return NextResponse.json({ error: "Slug already exists" }, { status: 400 });
+      data.slug = clean;
     }
 
     // Re-validate payload if changed.

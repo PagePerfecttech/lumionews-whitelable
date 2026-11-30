@@ -7,14 +7,16 @@ const EXT: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
 };
 
-async function findEdition(req: NextRequest) {
+async function findEdition(req: NextRequest, tenantId: string | null) {
   const sp = new URL(req.url).searchParams;
   const dateParam = sp.get("date");
   if (!dateParam) return null;
   const editionKey = sp.get("edition") || "main";
   const date = new Date(dateParam);
   date.setHours(0, 0, 0, 0);
-  return prisma.epaperEdition.findUnique({ where: { date_edition: { date, edition: editionKey } } });
+  return prisma.epaperEdition.findFirst({
+    where: { date, edition: editionKey, ...(tenantId ? { tenantId } : { tenantId: null }) },
+  });
 }
 
 // GET /api/epaper/ads?date=&edition= - list ads for the edition
@@ -22,7 +24,8 @@ export async function GET(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
-    const edition = await findEdition(req);
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await findEdition(req, tenantId);
     if (!edition) return NextResponse.json([]);
     const ads = await prisma.epaperAd.findMany({ where: { editionId: edition.id }, orderBy: { pageNumber: "asc" } });
     return NextResponse.json(ads);
@@ -37,7 +40,8 @@ export async function POST(req: NextRequest) {
   if (isAuthError(session)) return session;
   if (!blobConfigured()) return NextResponse.json({ error: "Storage not configured" }, { status: 503 });
   try {
-    const edition = await findEdition(req);
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await findEdition(req, tenantId);
     if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
 
     const form = await req.formData();
@@ -48,8 +52,10 @@ export async function POST(req: NextRequest) {
     if (!file || !EXT[file.type]) return NextResponse.json({ error: "Image file required" }, { status: 400 });
     if (file.size > 4 * 1024 * 1024) return NextResponse.json({ error: "Ad too large (max 4MB)" }, { status: 400 });
 
+    const { resolveTenantStorageOverrides } = await import("@/lib/blob");
+    const tenantOverrides = await resolveTenantStorageOverrides(tenantId);
     const buffer = Buffer.from(await file.arrayBuffer());
-    const imageUrl = await uploadBuffer(buffer, EXT[file.type], file.type);
+    const imageUrl = await uploadBuffer(buffer, EXT[file.type], file.type, tenantOverrides);
 
     const ad = await prisma.epaperAd.create({
       data: { editionId: edition.id, pageNumber, slot, imageUrl, linkUrl },

@@ -21,28 +21,36 @@ import { SectionHub } from "@/lib/section-hub";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { HUB_PAGE_SIZE, categoryWhere, getHubPageCount } from "@/lib/hub-pagination";
 import { metaTitle, metaDescription } from "@/lib/meta-text";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
-function siteUrl(): string {
-  return process.env.SITE_URL || getTenantConfig().siteUrl;
+async function findTenantCategory(slug: string) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const candidates = reqTenant.slug
+    ? [slug, `${reqTenant.slug}-${slug}`]
+    : [slug];
+  const category = await prisma.category.findFirst({
+    where: {
+      slug: { in: candidates },
+      ...tenantWhere,
+    },
+  });
+  return { reqTenant, tenantWhere, category };
 }
 
 export async function buildCategoryMetadata(slug: string): Promise<Metadata> {
-  const cat = await prisma.category.findUnique({ where: { slug } });
+  const { reqTenant, category: cat } = await findTenantCategory(slug);
   if (!cat) return { title: "Category not found" };
-  const url = `${siteUrl()}${categoryHref(slug)}`;
-  // Market pattern (2026-08-09 competitor check): keyword variants in the
-  // title body, brand as suffix; the old fallback description was 30-47 chars
-  // - one thin line - so the template now writes a full one from what the
-  // category actually is. cat.description still wins when the admin set it.
+  const baseUrl = reqTenant.siteUrl;
+  const href = categoryHref(slug);
+  const url = `${baseUrl}${href === "/" ? "" : href}`;
+  const brandName = reqTenant.name || "NewsLinks Portal";
   const nameEn = cat.nameEn || cat.name;
   return {
-    // absolute - metaTitle() handles the suffix; the root template must not
-    // append a second one.
-    title: { absolute: metaTitle(`${nameEn} News in Telugu - ${cat.name} వార్తలు`) },
+    title: { absolute: metaTitle(`${nameEn} News - ${cat.name}`) },
     description: metaDescription(
       cat.description ||
-        `${cat.name} (${nameEn}) తాజా వార్తలు, విశ్లేషణలు, ప్రత్యేక కథనాలు. Latest ${nameEn} news in Telugu from ${getTenantConfig().name || "News Portal"}.`,
+        `${cat.name} (${nameEn}) latest news, analysis, and special stories from ${brandName}.`,
     ),
     alternates: { canonical: url },
     openGraph: {
@@ -54,66 +62,49 @@ export async function buildCategoryMetadata(slug: string): Promise<Metadata> {
   };
 }
 
-// District-page-style category hub (same layout as /kurnool): header → lead +
-// 2-col grid + rest list → sticky Trending rail, fed by this category's own
-// published articles. Used for the జిల్లా వార్తలు / district-news category so it
-// reads like a district hub instead of the page-builder template grid.
 export async function CategoryHubView({ slug }: { slug: string }) {
-  const category = await prisma.category.findUnique({ where: { slug } });
+  const { reqTenant, tenantWhere, category } = await findTenantCategory(slug);
   if (!category) return notFound();
 
-  let tenantSlug: string | undefined;
-  try {
-    const { headers } = await import("next/headers");
-    tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
-  } catch {}
-  const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
-
+  const tenantSlug = reqTenant.slug || undefined;
   const [config, articles, trending] = await Promise.all([
     getSiteConfig(tenantSlug),
     prisma.content.findMany({
-      where: { categoryId: category.id, type: "ARTICLE", status: "PUBLISHED", ...tenantFilter },
+      where: { categoryId: category.id, type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       take: 30,
       select: { id: true, title: true, slug: true, summary: true, featuredImage: true, category: { select: { name: true, slug: true } } },
     }),
-    // Trending scoped to THIS category only (and active tenant).
     getCategoryTrending(category.id, 8),
   ]);
 
-  // Page count for the "older stories" link. Cheap COUNT, and it is what keeps
-  // /<slug>/page/2 from being an orphan.
-  const pages = await getHubPageCount(categoryWhere(category.id), HUB_PAGE_SIZE.category);
+  const pages = await getHubPageCount({ ...categoryWhere(category.id), ...tenantWhere }, HUB_PAGE_SIZE.category);
 
   return (
     <>
       <SectionHub
         config={config}
         slug={slug}
-        // Same H1 principle as district hubs: "సినిమా వార్తలు" matches what
-        // people search; bare "సినిమా" is a label, not a topic. Skip the
-        // suffix when the category name already ends in వార్తలు (e.g. the
-        // "జిల్లా వార్తలు" category) - no double-word headings.
         title={category.name.trim().endsWith("వార్తలు") ? category.name : `${category.name} వార్తలు`}
         breadcrumbName={category.name}
         emptyLabel={category.name}
         articles={articles}
         trending={trending}
-        siteUrl={siteUrl()}
+        siteUrl={reqTenant.siteUrl}
       />
-      <OlderStoriesLink basePath={`/${slug}`} pages={pages} />
+      <OlderStoriesLink basePath={`${reqTenant.pathPrefix}/${slug}`} pages={pages} />
     </>
   );
 }
 
 export async function CategoryView({ slug }: { slug: string }) {
-  const category = await prisma.category.findUnique({ where: { slug } });
+  const { reqTenant, category } = await findTenantCategory(slug);
   if (!category) return notFound();
 
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [
-      { name: "Home", url: siteUrl() },
+      { name: "Home", url: reqTenant.siteUrl },
       { name: category.name },
     ],
   });

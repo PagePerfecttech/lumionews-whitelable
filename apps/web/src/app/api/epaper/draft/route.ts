@@ -104,15 +104,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No published articles" }, { status: 400 });
     }
 
+    const tenantId: string | null = (session?.user as any)?.tenantId ?? null;
     const dateLabel = editionDate.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" });
-    const title = `రాయలసీమ న్యూస్${districtName ? ` - ${districtName} ఎడిషన్` : ""} · ${dateLabel}`;
+    const title = `${districtName ? `${districtName} ఎడిషన్ · ` : ""}${dateLabel}`;
 
-    const existing = await prisma.epaperEdition.findUnique({
-      where: { date_edition: { date: editionDate, edition: editionKey } },
+    const existing = await prisma.epaperEdition.findFirst({
+      where: { date: editionDate, edition: editionKey, ...(tenantId ? { tenantId } : { tenantId: null }) },
     });
-    // District editions share the day's సంపుటి/సంచిక with the main edition
-    // (one issue of the paper, many editions) - computeVolumeIssue counts
-    // only "main" rows, so the same date always yields the same numbers.
     const { volumeNumber, issueNumber } = await computeVolumeIssue(editionDate);
     const edition = existing
       ? await prisma.epaperEdition.update({
@@ -120,7 +118,7 @@ export async function POST(req: NextRequest) {
           data: { layout: { pages } as any, status: "draft", title, volumeNumber, issueNumber },
         })
       : await prisma.epaperEdition.create({
-          data: { date: editionDate, edition: editionKey, layout: { pages } as any, status: "draft", title, pdfUrl: null, volumeNumber, issueNumber },
+          data: { date: editionDate, edition: editionKey, tenantId, layout: { pages } as any, status: "draft", title, pdfUrl: null, volumeNumber, issueNumber },
         });
 
     return NextResponse.json({ success: true, editionId: edition.id, edition: editionKey, pages: pages.length });

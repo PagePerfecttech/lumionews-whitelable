@@ -4,6 +4,8 @@ import { prisma } from "@rayalaseema/db";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 export const metadata: Metadata = {
   title: "సవరణలు & ఉపసంహరణలు",
@@ -18,9 +20,11 @@ function teluguDate(d: Date): string {
 }
 
 export default async function EpaperCorrectionsPage() {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const config = await getSiteConfig();
   const killed = await prisma.epaperEdition.findMany({
-    where: { workflowState: "KILLED" },
+    where: { workflowState: "KILLED", ...tenantWhere },
     orderBy: { killedAt: "desc" },
     select: {
       id: true, date: true, edition: true, title: true,
@@ -77,7 +81,7 @@ export default async function EpaperCorrectionsPage() {
           </ul>
         )}
 
-        <Link href="/epaper" style={{ display: "inline-block", marginTop: 20, color: "var(--brand, #E01B1B)", fontWeight: 700, textDecoration: "none" }}>
+        <Link href={tenantPublicHref("/epaper", reqTenant.pathPrefix)} style={{ display: "inline-block", marginTop: 20, color: "var(--brand, #E01B1B)", fontWeight: 700, textDecoration: "none" }}>
           ← ఈ-పేపర్‌కి తిరిగి వెళ్ళండి
         </Link>
       </main>

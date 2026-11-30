@@ -16,19 +16,87 @@
  * (article URL, district/constituency/category hubs). Pass nothing to refresh
  * just the homepage.
  */
-export function pingWebRevalidate(paths: string[] = []): void {
-  const siteUrl = process.env.SITE_URL || "http://localhost:3000";
-  // Fire-and-forget: don't await, don't surface errors to the caller.
-  void fetch(`${siteUrl}/api/revalidate-content`, {
+import { revalidatePath, revalidateTag } from "next/cache";
+
+export interface RevalidateOptions {
+  tenantSlug?: string | null;
+  paths?: string[];
+  tags?: string[];
+}
+
+export function buildTenantRevalidationPaths(
+  paths: string[] = [],
+  tenantSlug?: string | null,
+): string[] {
+  const cleanPaths = ["/", ...paths].filter(
+    (p): p is string => typeof p === "string" && p.startsWith("/"),
+  );
+  const expanded = new Set<string>(cleanPaths);
+  const slug = tenantSlug?.trim().toLowerCase();
+  if (slug) {
+    for (const p of cleanPaths) {
+      if (p === "/") {
+        expanded.add(`/${slug}`);
+      } else if (!p.startsWith(`/${slug}/`) && p !== `/${slug}`) {
+        expanded.add(`/${slug}${p}`);
+      }
+    }
+  }
+  return Array.from(expanded);
+}
+
+/**
+ * Revalidate tenant-scoped routes and cache tags directly in the running
+ * Next.js process, and optionally notify an external web URL if configured.
+ */
+export function revalidateTenantCache({
+  tenantSlug,
+  paths = [],
+  tags = [],
+}: RevalidateOptions = {}): string[] {
+  const allPaths = buildTenantRevalidationPaths(paths, tenantSlug);
+  for (const p of allPaths) {
+    try {
+      revalidatePath(p);
+      revalidatePath(p, "layout");
+    } catch {
+      /* individual bad path must not abort revalidation */
+    }
+  }
+  for (const t of tags) {
+    if (!t) continue;
+    try {
+      revalidateTag(t, "global");
+    } catch {
+      /* non-fatal */
+    }
+  }
+  return allPaths;
+}
+
+/**
+ * Backward-compatible revalidation trigger used after content, settings,
+ * category, menu, or page-builder mutations.
+ */
+export function pingWebRevalidate(
+  paths: string[] = [],
+  tenantSlug?: string | null,
+  tags: string[] = [],
+): void {
+  revalidateTenantCache({ tenantSlug, paths, tags });
+
+  const externalUrl = process.env.EXTERNAL_WEB_REVALIDATE_URL;
+  if (!externalUrl) return;
+
+  void fetch(`${externalUrl.replace(/\/+$/, "")}/api/revalidate-content`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       "x-revalidate-secret": process.env.MENU_REVALIDATE_SECRET || "",
     },
-    body: JSON.stringify({ paths }),
-    // Don't let a slow/unreachable web app hang the publish response.
+    body: JSON.stringify({ paths, tenantSlug, tags }),
     signal: AbortSignal.timeout(3000),
   }).catch(() => {
-    /* non-fatal - the page's ISR TTL still refreshes it within its window */
+    /* non-fatal */
   });
 }

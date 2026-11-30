@@ -152,15 +152,16 @@ export default async function RootLayout({
   const isPlatformLanding = headerList.get("x-is-platform-landing") === "true" || isPlatformDomain;
   const isBackstageRoute =
     isPlatformLanding ||
-    currentPath.startsWith("/admin") ||
+    /^\/(?:[^/]+\/)?admin(?:\/|$)/.test(currentPath) ||
     currentPath.startsWith("/superadmin") ||
     currentPath.startsWith("/setup") ||
     currentPath.startsWith("/install");
 
   const config = isPlatformLanding ? {} : await getSiteConfig();
   const gaId = config.google_analytics_id;
+  const rawAdsenseId = config.google_adsense_id || config.google_adsense_client || "";
   const localAdsenseId =
-    !isBackstageRoute && config.adsense_enabled === "true" ? config.google_adsense_id : "";
+    !isBackstageRoute && (config.adsense_enabled === "true" || Boolean(rawAdsenseId)) ? rawAdsenseId : "";
 
   // Check for SaaS Network global AdSense ONLY on publisher sites (never on platform landing/admin)
   let adsenseId = localAdsenseId;
@@ -175,7 +176,7 @@ export default async function RootLayout({
   }
   const gtmId = config.google_tag_manager_id;
   // Spec #4 H3 (#236) - Bing Webmaster verification meta tag.
-  const googleVerify = config.google_site_verification || process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
+  const googleVerify = config.google_site_verification || (!tenantSlug ? (process.env.GOOGLE_SITE_VERIFICATION || process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION) : undefined);
   const bingVerify = config.bing_webmaster_id;
   // Spec #4 H5 (#238) - Microsoft Clarity heatmap + session replay.
   const clarityId = config.clarity_project_id;

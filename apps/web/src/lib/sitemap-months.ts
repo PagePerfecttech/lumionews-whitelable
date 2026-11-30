@@ -107,6 +107,7 @@ export async function listArticleMonths(): Promise<SitemapMonth[]> {
             AND "status"::text = 'PUBLISHED'
             AND "deletedAt" IS NULL
             AND "indexTier"::text != 'BRIEF'
+            AND "tenantId" IS NULL
           GROUP BY 1
           ORDER BY 1 DESC
         `;

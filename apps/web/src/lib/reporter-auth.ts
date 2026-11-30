@@ -77,8 +77,7 @@ export function verifyReporterToken(token?: string | null): string | null {
 // The DB check on (b) is what makes "admin toggles reporter inactive â†’
 // reporter's Expo app force-logs-out" work: the next API call returns 401,
 // and the app's `api()` clears the stored token and bounces to /login.
-export async function getReporterId(req: Request): Promise<string | null> {
-  // Path 1 - Bearer token (the Expo app sends this).
+export async function getReporterContext(req: Request): Promise<{ userId: string; tenantId: string | null } | null> {
   const header = req.headers.get("authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : null;
   if (token) {
@@ -86,23 +85,25 @@ export async function getReporterId(req: Request): Promise<string | null> {
     if (!uid) return null;
     const user = await prisma.user.findUnique({
       where: { id: uid },
-      select: { active: true },
+      select: { active: true, tenantId: true },
     });
     if (!user || !user.active) return null;
-    return uid;
+    return { userId: uid, tenantId: user.tenantId ?? null };
   }
 
-  // Path 2 - NextAuth session cookie (the reporter web portal). Same
-  // active-check applies so a reporter the admin has deactivated can't keep
-  // hitting the API just because their browser still has a session.
   const session = await auth();
   const uid = (session?.user as any)?.id as string | undefined;
   const role = (session?.user as any)?.role as string | undefined;
   if (!uid || role !== "REPORTER") return null;
   const user = await prisma.user.findUnique({
     where: { id: uid },
-    select: { active: true },
+    select: { active: true, tenantId: true },
   });
   if (!user || !user.active) return null;
-  return uid;
+  return { userId: uid, tenantId: user.tenantId ?? null };
+}
+
+export async function getReporterId(req: Request): Promise<string | null> {
+  const ctx = await getReporterContext(req);
+  return ctx ? ctx.userId : null;
 }

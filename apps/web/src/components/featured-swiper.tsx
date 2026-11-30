@@ -20,10 +20,12 @@ import { FeaturedSlide, type FeaturedArticle } from "@/components/featured-slide
 export default function FeaturedSwiper({
   items,
   startIndex = 0,
+  tenantPrefix = "",
 }: {
   items: FeaturedArticle[];
   /** Slide the static hero was showing, so the handover doesn't jump. */
   startIndex?: number;
+  tenantPrefix?: string;
 }) {
   const swiperRef = useRef<SwiperClass | null>(null);
   const [active, setActive] = useState(startIndex);
@@ -66,7 +68,7 @@ export default function FeaturedSwiper({
       >
         {items.map((a, i) => (
           <SwiperSlide key={a.id}>
-            <FeaturedSlide article={a} priority={i === 0} renderImage={i <= reached + 1} />
+            <FeaturedSlide article={a} priority={i === 0} renderImage={i <= reached + 1} tenantPrefix={tenantPrefix} />
           </SwiperSlide>
         ))}
       </Swiper>

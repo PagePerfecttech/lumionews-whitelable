@@ -148,21 +148,18 @@ export async function POST(req: NextRequest) {
 
     const editionDate = new Date(`${dateStr}T00:00:00.000Z`);
 
-    // Resolve tenant assignment and namespace edition
+    // Resolve tenant assignment preferring authenticated session tenantId
     const tenantSlug = req.headers.get("x-tenant-slug");
-    const userTenantId = (session.user as any).tenantId;
-    let resolvedTenantId: string | null = null;
+    const userTenantId = (session.user as any).tenantId as string | undefined;
+    let resolvedTenantId: string | null = userTenantId || null;
     let namespacedEditionKey = editionKey;
 
-    if (tenantSlug || userTenantId) {
-      const tenant = await prisma.tenant.findFirst({
-        where: {
-          OR: [
-            ...(tenantSlug ? [{ slug: tenantSlug }] : []),
-            ...(userTenantId ? [{ id: userTenantId }] : []),
-          ],
-        },
-      }).catch(() => null);
+    if (resolvedTenantId || tenantSlug) {
+      const tenant = resolvedTenantId
+        ? await prisma.tenant.findUnique({ where: { id: resolvedTenantId }, select: { id: true, slug: true } }).catch(() => null)
+        : tenantSlug
+          ? await prisma.tenant.findUnique({ where: { slug: tenantSlug }, select: { id: true, slug: true } }).catch(() => null)
+          : null;
 
       if (tenant) {
         resolvedTenantId = tenant.id;
@@ -172,37 +169,43 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Upsert EpaperEdition
-    const edition = await prisma.epaperEdition.upsert({
+    // Upsert EpaperEdition scoped to tenantId
+    const existingEd = await prisma.epaperEdition.findFirst({
       where: {
-        date_edition: {
-          date: editionDate,
-          edition: namespacedEditionKey,
-        },
-      },
-      update: {
-        title: title || `${dateStr} Edition`,
-        pdfUrl: pdfUrl || pages[0]?.imageUrl || "",
-        thumbnailUrl: pages[0]?.imageUrl || "",
-        pageCount: pages.length,
-        status: "ready",
-        workflowState: "PUBLISHED",
-        active: true,
-        tenantId: resolvedTenantId,
-      },
-      create: {
         date: editionDate,
         edition: namespacedEditionKey,
-        title: title || `${dateStr} Edition`,
-        pdfUrl: pdfUrl || pages[0]?.imageUrl || "",
-        thumbnailUrl: pages[0]?.imageUrl || "",
-        pageCount: pages.length,
-        status: "ready",
-        workflowState: "PUBLISHED",
-        active: true,
         tenantId: resolvedTenantId,
       },
+      select: { id: true },
     });
+    const edition = existingEd
+      ? await prisma.epaperEdition.update({
+          where: { id: existingEd.id },
+          data: {
+            title: title || `${dateStr} Edition`,
+            pdfUrl: pdfUrl || pages[0]?.imageUrl || "",
+            thumbnailUrl: pages[0]?.imageUrl || "",
+            pageCount: pages.length,
+            status: "ready",
+            workflowState: "PUBLISHED",
+            active: true,
+            tenantId: resolvedTenantId,
+          },
+        })
+      : await prisma.epaperEdition.create({
+          data: {
+            date: editionDate,
+            edition: namespacedEditionKey,
+            title: title || `${dateStr} Edition`,
+            pdfUrl: pdfUrl || pages[0]?.imageUrl || "",
+            thumbnailUrl: pages[0]?.imageUrl || "",
+            pageCount: pages.length,
+            status: "ready",
+            workflowState: "PUBLISHED",
+            active: true,
+            tenantId: resolvedTenantId,
+          },
+        });
 
     // Delete existing pages for this edition to allow clean re-upload
     await prisma.epaperPage.deleteMany({

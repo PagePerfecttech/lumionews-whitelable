@@ -16,6 +16,7 @@ import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 import { notFound } from "next/navigation";
 
 function escXml(s: string): string {
@@ -33,13 +34,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
   if (!rawSlug) return notFound();
   const slug = rawSlug.endsWith(".xml") ? rawSlug.slice(0, -4) : rawSlug;
 
-  const reqTenant = await (await import("@/lib/request-tenant")).resolveRequestTenant();
+  const reqTenant = await resolveRequestTenant();
   if (reqTenant.isPlatformHost) return notFound();
+  const tenantWhere = getTenantContentWhere(reqTenant);
 
   const category = await prisma.category.findFirst({
     where: {
       slug,
-      ...(reqTenant.tenantId ? { OR: [{ tenantId: reqTenant.tenantId }, { tenantId: null }] } : {}),
+      ...tenantWhere,
     },
     select: { id: true, name: true, nameEn: true, slug: true },
   });
@@ -55,8 +57,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,
       categoryId: category.id,
-      ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+      ...tenantWhere,
     },
     select: {
       id: true, slug: true, title: true, summary: true, publishedAt: true,

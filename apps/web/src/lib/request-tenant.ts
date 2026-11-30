@@ -1,11 +1,17 @@
 import { headers } from "next/headers";
 import { prisma } from "@rayalaseema/db";
+import { isReservedPathSegment } from "./tenant-resolver";
 
 export interface ResolvedRequestTenant {
   tenantId: string | null;
   slug: string | null;
+  name: string | null;
+  nameLocal: string | null;
+  logoUrl: string | null;
   siteUrl: string;
+  pathPrefix: string;
   isPlatformHost: boolean;
+  isCustomDomain: boolean;
 }
 
 const PLATFORM_HOSTS = new Set([
@@ -15,62 +21,146 @@ const PLATFORM_HOSTS = new Set([
   "www.newslink.in",
 ]);
 
-/**
- * Resolves the active tenant from request headers (`x-tenant-slug` or `host`).
- * Works even on `.xml` / `.txt` routes that bypass Next.js middleware matcher.
- */
-export async function resolveRequestTenant(explicitSlug?: string | null): Promise<ResolvedRequestTenant> {
-  const h = await headers();
-  const rawHost = (h.get("host") || "").toLowerCase().split(":")[0];
-  const cleanHost = rawHost.replace(/^www\./, "").replace(/^epaper\./, "");
-  const headerSlug = explicitSlug || h.get("x-tenant-slug");
-  const proto = h.get("x-forwarded-proto") || "https";
+function extractSubdomainSlug(cleanHost: string): string | null {
+  if (!cleanHost.endsWith(".newslinks.in")) return null;
+  const sub = cleanHost.slice(0, -".newslinks.in".length);
+  if (!sub || sub === "www" || sub === "cname" || sub === "app") return null;
+  return sub;
+}
 
-  if (headerSlug) {
-    const tenant = await prisma.tenant
-      .findUnique({
-        where: { slug: headerSlug },
-        select: { id: true, slug: true, customDomain: true },
-      })
-      .catch(() => null);
-    if (tenant) {
-      const siteUrl = tenant.customDomain
-        ? `https://${tenant.customDomain}`
-        : rawHost && !PLATFORM_HOSTS.has(rawHost)
-        ? `${proto}://${rawHost}`
-        : `https://newslinks.in/${tenant.slug}`;
-      return {
-        tenantId: tenant.id,
-        slug: tenant.slug,
-        siteUrl,
-        isPlatformHost: false,
-      };
-    }
-  }
+function buildTenantResolution(
+  tenant: { id: string; slug: string; name: string; nameLocal: string | null; logoUrl: string | null; customDomain: string | null },
+  rawHost: string,
+  proto: string,
+  viaCustomDomain: boolean,
+): ResolvedRequestTenant {
+  const cleanHost = rawHost.toLowerCase().split(":")[0];
+  const isLocal = cleanHost.includes("localhost") || cleanHost.startsWith("127.0.0.1");
+  const isSubdomain = cleanHost.endsWith(".newslinks.in") && !PLATFORM_HOSTS.has(cleanHost);
+  const pathPrefix = viaCustomDomain || isSubdomain ? "" : `/${tenant.slug}`;
 
-  if (cleanHost && !PLATFORM_HOSTS.has(cleanHost) && !cleanHost.includes("localhost")) {
-    const tenant = await prisma.tenant
-      .findFirst({
-        where: {
-          OR: [{ customDomain: cleanHost }, { customDomain: `www.${cleanHost}` }],
-        },
-        select: { id: true, slug: true, customDomain: true },
-      })
-      .catch(() => null);
-    if (tenant) {
-      return {
-        tenantId: tenant.id,
-        slug: tenant.slug,
-        siteUrl: `https://${tenant.customDomain || cleanHost}`,
-        isPlatformHost: false,
-      };
-    }
+  let siteUrl: string;
+  if (viaCustomDomain && cleanHost) {
+    siteUrl = `${proto}://${cleanHost}`;
+  } else if (isSubdomain && cleanHost) {
+    siteUrl = `https://${cleanHost}`;
+  } else if (isLocal) {
+    siteUrl = `http://${rawHost}/${tenant.slug}`;
+  } else if (tenant.customDomain) {
+    siteUrl = `https://${tenant.customDomain}`;
+  } else {
+    siteUrl = `https://newslinks.in/${tenant.slug}`;
   }
 
   return {
-    tenantId: null,
-    slug: null,
-    siteUrl: process.env.SITE_URL || "https://newslinks.in",
-    isPlatformHost: PLATFORM_HOSTS.has(rawHost),
+    tenantId: tenant.id,
+    slug: tenant.slug,
+    name: tenant.name,
+    nameLocal: tenant.nameLocal,
+    logoUrl: tenant.logoUrl,
+    siteUrl,
+    pathPrefix,
+    isPlatformHost: false,
+    isCustomDomain: viaCustomDomain || isSubdomain,
   };
+}
+
+/**
+ * Authoritatively resolves the active tenant from request headers (`x-tenant-slug`,
+ * `host`, custom domain, subdomain, or same-origin `referer` path on newslinks.in).
+ * Safe on `.xml`, `.txt`, `manifest.json`, and `/api/*` routes.
+ */
+export async function resolveRequestTenant(explicitSlug?: string | null): Promise<ResolvedRequestTenant> {
+  try {
+    const h = await headers();
+    const rawHost = (h.get("host") || "").toLowerCase();
+    const hostNoPort = rawHost.split(":")[0];
+    const cleanHost = hostNoPort.replace(/^www\./, "").replace(/^epaper\./, "");
+    const proto = h.get("x-forwarded-proto") || "https";
+
+    let headerSlug = explicitSlug || h.get("x-tenant-slug");
+    const customDomainHeader = h.get("x-tenant-custom-domain");
+
+    // 1. Resolve via subdomain (<slug>.newslinks.in)
+    if (!headerSlug) {
+      headerSlug = extractSubdomainSlug(cleanHost);
+    }
+
+    // 2. Fallback for same-origin client API fetches from newslinks.in/<slug>/...
+    if (!headerSlug && (PLATFORM_HOSTS.has(hostNoPort) || hostNoPort === "localhost" || hostNoPort === "127.0.0.1")) {
+      const ref = h.get("referer");
+      if (ref) {
+        try {
+          const refUrl = new URL(ref);
+          const refHost = refUrl.hostname.toLowerCase();
+          if (refHost === hostNoPort || refHost === `www.${cleanHost}` || refHost === cleanHost) {
+            const firstSeg = refUrl.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+            if (firstSeg && !isReservedPathSegment(firstSeg)) {
+              headerSlug = firstSeg;
+            }
+          }
+        } catch {
+          // ignore malformed referer
+        }
+      }
+    }
+
+    if (headerSlug) {
+      const tenant = await prisma.tenant
+        .findUnique({
+          where: { slug: headerSlug.toLowerCase() },
+          select: { id: true, slug: true, name: true, nameLocal: true, logoUrl: true, customDomain: true },
+        })
+        .catch(() => null);
+      if (tenant) {
+        return buildTenantResolution(tenant, rawHost, proto, Boolean(customDomainHeader));
+      }
+    }
+
+    // 3. Resolve via custom domain Host lookup
+    if (cleanHost && !PLATFORM_HOSTS.has(cleanHost) && !cleanHost.includes("localhost") && cleanHost !== "127.0.0.1") {
+      const tenant = await prisma.tenant
+        .findFirst({
+          where: {
+            OR: [{ customDomain: cleanHost }, { customDomain: `www.${cleanHost}` }],
+          },
+          select: { id: true, slug: true, name: true, nameLocal: true, logoUrl: true, customDomain: true },
+        })
+        .catch(() => null);
+      if (tenant) {
+        return buildTenantResolution(tenant, rawHost, proto, true);
+      }
+    }
+
+    return {
+      tenantId: null,
+      slug: null,
+      name: null,
+      nameLocal: null,
+      logoUrl: null,
+      siteUrl: process.env.SITE_URL || "https://newslinks.in",
+      pathPrefix: "",
+      isPlatformHost: PLATFORM_HOSTS.has(hostNoPort),
+      isCustomDomain: false,
+    };
+  } catch {
+    return {
+      tenantId: null,
+      slug: null,
+      name: null,
+      nameLocal: null,
+      logoUrl: null,
+      siteUrl: process.env.SITE_URL || "https://newslinks.in",
+      pathPrefix: "",
+      isPlatformHost: false,
+      isCustomDomain: false,
+    };
+  }
+}
+
+/**
+ * Returns a strict Prisma tenant filter that NEVER leaks `{}` across tenants.
+ */
+export function getTenantContentWhere(reqTenant: ResolvedRequestTenant): { tenantId: string } | { tenantId: null } {
+  return reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : { tenantId: null };
 }

@@ -80,15 +80,20 @@ export async function POST(req: Request) {
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized. Please login to CMS." }, { status: 401 });
     }
+    const role = (session.user as any).role as string | undefined;
+    const tenantId: string | null = (session.user as any).tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
 
     const body = await req.json();
     const { url, items, categoryId, deskId, status = "DRAFT", type = "VIDEO" } = body;
+    const canPublish = role === "ADMIN" || role === "EDITOR";
+    const safeStatus = status === "PUBLISHED" && canPublish ? "PUBLISHED" : "DRAFT";
 
-    // Resolve or create default category
+    // Resolve or create default category scoped to this tenant
     let targetCatId = categoryId;
     if (!targetCatId) {
       const defaultCategory = await prisma.category.findFirst({
-        where: { active: true },
+        where: { active: true, ...tenantWhere },
         select: { id: true },
       });
       targetCatId = defaultCategory?.id;
@@ -100,6 +105,7 @@ export async function POST(req: Request) {
           name: "వీడియోలు",
           nameEn: "Videos",
           slug: "videos",
+          tenantId,
         },
       });
       targetCatId = newCat.id;
@@ -130,9 +136,9 @@ export async function POST(req: Request) {
           .slice(0, 60);
         const slug = `${cleanTitle || "video"}-${vid}`;
 
-        // Deduplication check
-        const existing = await prisma.content.findUnique({
-          where: { slug },
+        // Deduplication check scoped to tenant
+        const existing = await prisma.content.findFirst({
+          where: { slug, ...tenantWhere },
           select: { id: true },
         });
 
@@ -163,8 +169,9 @@ export async function POST(req: Request) {
             categoryId: targetCatId,
             deskId: deskId || null,
             authorId: session.user.id,
-            status: status === "PUBLISHED" ? "PUBLISHED" : "DRAFT",
-            publishedAt: status === "PUBLISHED" ? new Date() : null,
+            tenantId,
+            status: safeStatus,
+            publishedAt: safeStatus === "PUBLISHED" ? new Date() : null,
           },
         });
 
@@ -225,9 +232,9 @@ export async function POST(req: Request) {
       .slice(0, 70);
     const slug = `${cleanTitle || "video"}-${videoId}`;
 
-    // Check if content with this slug already exists
-    const existing = await prisma.content.findUnique({
-      where: { slug },
+    // Check if content with this slug already exists for tenant
+    const existing = await prisma.content.findFirst({
+      where: { slug, ...tenantWhere },
       select: { id: true },
     });
 
@@ -262,8 +269,9 @@ export async function POST(req: Request) {
         categoryId: targetCatId,
         deskId: deskId || null,
         authorId: session.user.id,
-        status: status === "PUBLISHED" ? "PUBLISHED" : "DRAFT",
-        publishedAt: status === "PUBLISHED" ? new Date() : null,
+        tenantId,
+        status: safeStatus,
+        publishedAt: safeStatus === "PUBLISHED" ? new Date() : null,
       },
     });
 

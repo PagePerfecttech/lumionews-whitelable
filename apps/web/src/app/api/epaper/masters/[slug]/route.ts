@@ -11,7 +11,10 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ slug: 
   if (isAuthError(session)) return session;
   try {
     const { slug } = await params;
-    const master = await prisma.epaperMaster.findUnique({ where: { slug } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const master = await prisma.epaperMaster.findFirst({
+      where: { slug, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!master) return NextResponse.json({ error: "Master not found" }, { status: 404 });
     return NextResponse.json({ master });
   } catch (e) { return apiError(e); }
@@ -22,8 +25,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
   if (isAuthError(session)) return session;
   try {
     const { slug } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
-    const current = await prisma.epaperMaster.findUnique({ where: { slug } });
+    const current = await prisma.epaperMaster.findFirst({
+      where: { slug, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!current) return NextResponse.json({ error: "Master not found" }, { status: 404 });
     if (typeof body.expectedVersion === "number" && body.expectedVersion !== current.version) {
       return NextResponse.json({
@@ -32,7 +38,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
       }, { status: 409 });
     }
     const updated = await prisma.epaperMaster.update({
-      where: { slug },
+      where: { id: current.id },
       data: {
         ...(typeof body.name === "string" ? { name: body.name } : {}),
         ...(body.layout !== undefined ? { layout: body.layout } : {}),
@@ -49,14 +55,18 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ slu
   if (isAuthError(session)) return session;
   try {
     const { slug } = await params;
-    const refs = await prisma.epaperTemplate.count({ where: { masterSlug: slug } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+    const current = await prisma.epaperMaster.findFirst({ where: { slug, ...tenantWhere }, select: { id: true } });
+    if (!current) return NextResponse.json({ error: "Master not found" }, { status: 404 });
+    const refs = await prisma.epaperTemplate.count({ where: { masterSlug: slug, ...tenantWhere } });
     if (refs > 0) {
       return NextResponse.json({
         error: `Master in use by ${refs} template${refs > 1 ? "s" : ""} - detach those templates before deleting.`,
         code: "MASTER_IN_USE", references: refs,
       }, { status: 409 });
     }
-    await prisma.epaperMaster.delete({ where: { slug } });
+    await prisma.epaperMaster.delete({ where: { id: current.id } });
     return NextResponse.json({ ok: true });
   } catch (e) { return apiError(e); }
 }

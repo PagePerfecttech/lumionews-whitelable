@@ -3,6 +3,7 @@
 // Video model was dropped in Spec #1 A1C #189.
 
 import { prisma, Prisma } from "@rayalaseema/db";
+import { resolveRequestTenant, getTenantContentWhere } from "./request-tenant";
 
 export const VIDEO_TYPES = ["VIDEO", "REEL"] as const;
 
@@ -79,6 +80,8 @@ export async function getVideos({
   skip?: number;
   excludeSlug?: string;
 } = {}): Promise<VideoCardItem[]> {
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const typeFilter: Prisma.ContentWhereInput["type"] =
     kind === "video" ? "VIDEO" : kind === "short" ? "REEL" : { in: ["VIDEO", "REEL"] };
 
@@ -86,6 +89,8 @@ export async function getVideos({
     where: {
       type: typeFilter,
       status: "PUBLISHED",
+      deletedAt: null,
+      ...tWhere,
       ...(excludeSlug ? { slug: { not: excludeSlug } } : {}),
     },
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
@@ -97,15 +102,21 @@ export async function getVideos({
 }
 
 export async function countVideos(kind: "all" | "video" | "short" = "all"): Promise<number> {
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const typeFilter: Prisma.ContentWhereInput["type"] =
     kind === "video" ? "VIDEO" : kind === "short" ? "REEL" : { in: ["VIDEO", "REEL"] };
-  return prisma.content.count({ where: { type: typeFilter, status: "PUBLISHED" } });
+  return prisma.content.count({
+    where: { type: typeFilter, status: "PUBLISHED", deletedAt: null, ...tWhere },
+  });
 }
 
-/** Full row for /videos/<slug>. Returns null for anything unpublished. */
+/** Full row for /videos/<slug>. Returns null for anything unpublished or cross-tenant. */
 export async function getVideoBySlug(slug: string) {
-  const row = await prisma.content.findUnique({
-    where: { slug },
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const row = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tWhere },
     include: {
       category: { select: { name: true, slug: true } },
       constituency: { select: { name: true, slug: true, district: { select: { name: true, slug: true } } } },
@@ -174,6 +185,8 @@ export async function getRelatedArticlesForVideo({
     category: { slug: string } | null;
     constituency: { slug: string; district: { slug: string } } | null;
   };
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const seen = new Set<string>();
   const out: RelatedRow[] = [];
 
@@ -184,7 +197,7 @@ export async function getRelatedArticlesForVideo({
   ]) {
     if (!where || out.length >= take) continue;
     const rows = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED", ...where, id: { notIn: [...seen] } },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tWhere, ...where, id: { notIn: [...seen] } },
       orderBy: { publishedAt: "desc" },
       take: take - out.length,
       select,

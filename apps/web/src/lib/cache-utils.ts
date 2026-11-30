@@ -77,11 +77,25 @@ export async function cachedQuery<T>(
  *   - Tag: `categoryTag('sports')` → 'category:sports'
  *   - Invalidate: `revalidateTag(categoryTag('sports'))`
  */
-export const categoryTag = (slug: string) => `category:${slug}`;
-export const deskTag = (slug: string) => `desk:${slug}`;
-export const configTag = () => 'config';
-export const categoriesTag = () => 'categories';
-export const desksTag = () => 'desks';
+function normalizeTenantScope(tenantSlug?: string | null): string {
+  const clean = (tenantSlug || '').trim().toLowerCase();
+  return clean || 'global';
+}
+
+export const categoryTag = (slug: string, tenantSlug?: string | null) =>
+  `category:${normalizeTenantScope(tenantSlug)}:${slug}`;
+export const deskTag = (slug: string, tenantSlug?: string | null) =>
+  `desk:${normalizeTenantScope(tenantSlug)}:${slug}`;
+export const configTag = (tenantSlug?: string | null) =>
+  `config:${normalizeTenantScope(tenantSlug)}`;
+export const categoriesTag = (tenantSlug?: string | null) =>
+  `categories:${normalizeTenantScope(tenantSlug)}`;
+export const desksTag = (tenantSlug?: string | null) =>
+  `desks:${normalizeTenantScope(tenantSlug)}`;
+export const menuTag = (tenantSlug?: string | null) =>
+  `menu:${normalizeTenantScope(tenantSlug)}`;
+export const pageBuilderTag = (tenantSlug?: string | null) =>
+  `page-builder:${normalizeTenantScope(tenantSlug)}`;
 
 /**
  * Typed cache wrapper for common queries.
@@ -91,45 +105,60 @@ export const desksTag = () => 'desks';
 import { prisma } from '@rayalaseema/db';
 
 /**
- * Fetch all active categories, cached for 1 hour.
+ * Fetch all active categories for a tenant, cached for 1 hour.
  * Invalidated when categories are created/updated/deleted.
  */
-export async function getCachedActiveCategories() {
+export async function getCachedActiveCategories(tenantId?: string | null, tenantSlug?: string | null) {
+  const scope = normalizeTenantScope(tenantSlug || tenantId);
   return cachedQuery(
-    ['categories', 'active'],
+    ['categories', 'active', scope],
     () => prisma.category.findMany({
-      where: { active: true },
+      where: {
+        active: true,
+        ...(tenantId ? { tenantId } : { tenantId: null }),
+      },
       orderBy: { sortOrder: 'asc' },
       include: { _count: { select: { contents: true } } },
     }),
-    { revalidate: 3600, tags: [categoriesTag()] }
+    { revalidate: 3600, tags: [categoriesTag(tenantSlug)] }
   );
 }
 
 /**
- * Fetch all desks by branch, cached for 1 hour.
+ * Fetch all desks by branch for a tenant, cached for 1 hour.
  * Invalidated when desks are created/updated/deleted.
  */
-export async function getCachedDesksByBranch(branch?: string) {
+export async function getCachedDesksByBranch(
+  branch?: string,
+  tenantId?: string | null,
+  tenantSlug?: string | null
+) {
+  const scope = normalizeTenantScope(tenantSlug || tenantId);
   return cachedQuery(
-    ['desks', branch || 'all'],
+    ['desks', branch || 'all', scope],
     () => prisma.desk.findMany({
-      where: branch ? { branch: branch as any } : undefined,
+      where: {
+        ...(branch ? { branch: branch as any } : {}),
+        ...(tenantId ? { tenantId } : { tenantId: null }),
+      },
       include: { _count: { select: { contents: true } } },
       orderBy: [{ branch: 'asc' }, { sortOrder: 'asc' }, { nameEn: 'asc' }],
     }),
-    { revalidate: 3600, tags: [desksTag()] }
+    { revalidate: 3600, tags: [desksTag(tenantSlug)] }
   );
 }
 
 /**
- * Fetch site configuration, cached for 1 hour.
+ * Fetch site configuration for a tenant, cached for 1 hour.
  * Invalidated when config is updated.
  */
-export async function getCachedSiteConfig() {
+export async function getCachedSiteConfig(tenantId?: string | null, tenantSlug?: string | null) {
+  const scope = normalizeTenantScope(tenantSlug || tenantId);
   return cachedQuery(
-    ['config', 'site'],
-    () => prisma.siteConfig.findMany(),
-    { revalidate: 3600, tags: [configTag()] }
+    ['config', 'site', scope],
+    () => prisma.siteConfig.findMany({
+      where: tenantId ? { tenantId } : { tenantId: null },
+    }),
+    { revalidate: 3600, tags: [configTag(tenantSlug)] }
   );
 }

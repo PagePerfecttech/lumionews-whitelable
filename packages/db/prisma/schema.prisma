@@ -312,7 +312,7 @@ model Category {
   id          String  @id @default(cuid())
   name        String
   nameEn      String? // English name
-  slug        String  @unique
+  slug        String
   description String?
   color       String? @default("#DC2626")
   sortOrder   Int     @default(0)
@@ -337,6 +337,8 @@ model Category {
   tenantId String?
   tenant   Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  @@unique([tenantId, slug])
+  @@index([slug])
   @@index([active, sortOrder])
   @@index([tenantId])
   @@map("categories")
@@ -422,10 +424,12 @@ model Tag {
   description   String?                 @db.Text
   status        TagStatus               @default(CANDIDATE)
   articleCount  Int                     @default(0)
+  tenantId      String?
   aliases       TagAlias[]
   contentTags   ContentTag[]
   categorySeeds CategoryTagSuggestion[]
 
+  @@index([tenantId])
   @@index([status, articleCount])
   @@map("tags")
 }
@@ -564,6 +568,7 @@ model EpaperRenderJob {
   id            String    @id @default(cuid())
   editionId     String
   triggeredById String?
+  tenantId      String?
   status        String // "queued" | "running" | "succeeded" | "failed"
   startedAt     DateTime?
   completedAt   DateTime?
@@ -574,6 +579,7 @@ model EpaperRenderJob {
   lastError     String?
   createdAt     DateTime  @default(now())
 
+  @@index([tenantId])
   @@index([editionId])
   @@index([status])
   @@index([createdAt])
@@ -634,7 +640,7 @@ model EpaperEdition {
   tenantId      String?
   tenant        Tenant?                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([date, edition])
+  @@unique([tenantId, date, edition])
   @@index([date])
   @@index([tenantId])
   @@map("epaper_editions")
@@ -682,9 +688,11 @@ model EpaperImageAsset {
   licenseExpiresAt DateTime?
   copyrightHolder  String?
   attributionText  String? // rendered under image as required
+  tenantId         String?
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
 
+  @@index([tenantId])
   @@index([category, active])
   @@index([licenseType])
   @@map("epaper_image_assets")
@@ -703,9 +711,11 @@ model EpaperAdAsset {
   active     Boolean   @default(true)
   price      Int? // monthly run price in paise; informational
   notes      String?   @db.Text
+  tenantId   String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
+  @@index([tenantId])
   @@index([active, validFrom, validTo])
   @@map("epaper_ad_assets")
 }
@@ -827,7 +837,7 @@ enum EpaperTemplateType {
 /// auto-fill engine then drops the day's articles into matching slots.
 model EpaperTemplate {
   id           String             @id @default(cuid())
-  slug         String             @unique // "front", "district-kurnool", "section-sports", ...
+  slug         String // "front", "district-kurnool", "section-sports", ...
   name         String // "Front Page" / "Sports Section"
   type         EpaperTemplateType
   // Default label rendered in the section-band block of the produced page
@@ -844,9 +854,12 @@ model EpaperTemplate {
   masterSlug   String?
   sortOrder    Int                @default(0)
   active       Boolean            @default(true)
+  tenantId     String?
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
 
+  @@unique([tenantId, slug])
+  @@index([tenantId])
   @@index([type])
   @@index([masterSlug])
   @@map("epaper_templates")
@@ -865,14 +878,17 @@ model EpaperTemplate {
 /// per-edition selection lives in EpaperEdition.mastheadAds.
 model EpaperMaster {
   id               String   @id @default(cuid())
-  slug             String   @unique
+  slug             String
   name             String
   geometryOverride Json? // optional PageGeometry override (defaults apply if null)
   layout           Json // { blocks: Block[] } - every block has isMaster:true
   version          Int      @default(1) // bumps on update for optimistic concurrency
+  tenantId         String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  @@unique([tenantId, slug])
+  @@index([tenantId])
   @@map("epaper_masters")
 }
 
@@ -990,7 +1006,7 @@ model Desk {
   id       String     @id @default(cuid())
   name     String // Telugu display name (the byline string)
   nameEn   String // English name (admin UI + slug source)
-  slug     String     @unique
+  slug     String
   branch   DeskBranch
   parentId String?
   parent   Desk?      @relation("DeskHierarchy", fields: [parentId], references: [id])
@@ -1008,9 +1024,12 @@ model Desk {
   contents  Content[]
   sortOrder Int       @default(0)
   active    Boolean   @default(true)
+  tenantId  String?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
+  @@unique([tenantId, slug])
+  @@index([tenantId])
   @@index([branch])
   @@index([parentId])
   // ✅ PERFORMANCE: Multi-column sort for desk listing (/api/desks)
@@ -1135,9 +1154,11 @@ model MandiPrice {
   price       Float // price per quintal in Rs
   unit        String   @default("క్వింటల్")
   change      Float    @default(0) // daily change percentage
+  tenantId    String?
   date        DateTime @default(now())
   active      Boolean  @default(true)
 
+  @@index([tenantId])
   @@index([date, active])
   @@map("mandi_prices")
 }
@@ -1311,7 +1332,7 @@ model ProfileUpdateRequest {
 
 model PaymentConfig {
   id            String   @id @default(cuid())
-  articleType   String   @unique // "text_news", "photo_news", "video_story", "exclusive", "breaking"
+  articleType   String   // "text_news", "photo_news", "video_story", "exclusive", "breaking"
   name          String // Display name: "Text News (300+ words)"
   nameTE        String? // Telugu name
   rate          Float // Base rate in Rs
@@ -1320,11 +1341,14 @@ model PaymentConfig {
   requiresVideo Boolean  @default(false)
   bonusRate     Float    @default(0) // Bonus per 1000 views
   active        Boolean  @default(true)
+  tenantId      String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   contentPayments ContentPayment[] @relation("ContentPaymentConfig")
 
+  @@unique([tenantId, articleType])
+  @@index([tenantId])
   @@map("payment_configs")
 }
 
@@ -1357,9 +1381,11 @@ model PayoutBatch {
   approvedAt       DateTime?
   completedAt      DateTime?
   note             String?
+  tenantId         String?
   createdAt        DateTime  @default(now())
 
-  @@unique([month, year])
+  @@unique([tenantId, month, year])
+  @@index([tenantId])
   @@map("payout_batches")
 }
 
@@ -1388,7 +1414,7 @@ model Content {
   type          ContentType
   title         String
   // Null for BREAKING_NEWS (ticker headline, no public URL). All other types require slug.
-  slug          String?     @unique
+  slug          String?
   summary       String?     @db.Text
   // HTML body - ARTICLE only. Other types render from `payload`.
   body          String?     @db.Text
@@ -1433,8 +1459,8 @@ model Content {
   pibApprovedAt      DateTime?
   pibReferenceNumber String?
 
-  // Ingestion dedup - source news URL, unique so the same item can't be imported twice
-  sourceUrl String? @unique
+  // Ingestion dedup - source news URL, unique per tenant so two tenants don't block each other
+  sourceUrl String?
 
   // Soft-delete (Spec #1 follow-up). Non-null = hidden from list/public.
   // Reporters soft-delete their own DRAFT/SUBMITTED. Editors soft-delete
@@ -1533,6 +1559,9 @@ model Content {
   @@index([assignedReviewerId, status, createdAt(sort: Desc)])
   // ✅ Full-text search index for article body (PostgreSQL GIN)
   // Note: To enable, run: CREATE INDEX idx_content_fts ON "contents" USING GIN (to_tsvector('english', "body"));
+  @@unique([tenantId, slug])
+  @@unique([tenantId, sourceUrl])
+  @@index([slug])
   @@index([tenantId])
   @@index([tenantId, type, status, publishedAt])
   @@map("contents")
@@ -1610,9 +1639,11 @@ model ContentPayment {
   paymentMethod String?
 
   note      String?
+  tenantId  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([tenantId])
   @@index([journalistId, status])
   @@index([status])
   @@map("content_payments")
@@ -1629,7 +1660,7 @@ model ContentPayment {
 model Template {
   id          String               @id @default(cuid())
   name        String
-  slug        String               @unique
+  slug        String
   description String?
   // Published layout (block tree). Shape validated by Zod (layoutSchema).
   layout      Json
@@ -1645,6 +1676,7 @@ model Template {
   versions    TemplateVersion[]
   tenantId    String?
 
+  @@unique([tenantId, slug])
   @@index([tenantId])
   @@index([slug])
   @@map("templates")
@@ -1672,9 +1704,11 @@ model TemplateAssignment {
   pattern    String
   priority   Int      @default(10)
   active     Boolean  @default(true)
+  tenantId   String?
   createdAt  DateTime @default(now())
 
   @@unique([pattern, templateId])
+  @@index([tenantId])
   @@index([active, priority])
   @@map("template_assignments")
 }
@@ -1682,15 +1716,18 @@ model TemplateAssignment {
 model CompositeBlock {
   id          String   @id @default(cuid())
   name        String
-  slug        String   @unique
+  slug        String
   description String?
   // Array of block configs (same shape as layout.blocks). Zod-validated.
   blocks      Json
   createdById String
   createdBy   User     @relation("CompositeCreator", fields: [createdById], references: [id])
+  tenantId    String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@unique([tenantId, slug])
+  @@index([tenantId])
   @@map("composite_blocks")
 }
 
@@ -1701,7 +1738,7 @@ model CompositeBlock {
 model VisualPage {
   id          String    @id @default(cuid())
   name        String
-  slug        String    @unique
+  slug        String
   projectData Json?
   html        String?   @db.Text
   css         String?   @db.Text
@@ -1711,6 +1748,8 @@ model VisualPage {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
+  @@unique([tenantId, slug])
+  @@index([slug])
   @@index([tenantId])
   @@map("visual_pages")
 }
@@ -1723,9 +1762,11 @@ model VisualBlock {
   category  String   @default("Saved")
   // GrapesJS block component definition (HTML/components JSON).
   content   Json
+  tenantId  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([tenantId])
   @@map("visual_blocks")
 }
 
@@ -1759,9 +1800,8 @@ enum MenuItemTargetType {
 
 model Menu {
   id          String        @id @default(cuid())
-  // One menu per location - UI never needs more than one of each, and the
-  // unique constraint keeps the seed script idempotent.
-  location    MenuLocation  @unique
+  // One menu per location per tenant
+  location    MenuLocation
   name        String
   items       Json // published tree visitors see
   draftItems  Json? // in-progress edits; promoted on publish
@@ -1772,6 +1812,7 @@ model Menu {
   updatedAt   DateTime      @updatedAt
   versions    MenuVersion[]
 
+  @@unique([tenantId, location])
   @@index([tenantId])
   @@map("menus")
 }
@@ -1798,7 +1839,7 @@ model MenuVersion {
 // never 404s. `fromPath` and `toPath` are root-relative ("/ananthapuram").
 model Redirect {
   id         String   @id @default(cuid())
-  fromPath   String   @unique
+  fromPath   String
   toPath     String
   // 308 (permanent, method-preserving) by default; 307 for temporary moves.
   statusCode Int      @default(308)
@@ -1808,6 +1849,7 @@ model Redirect {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
+  @@unique([tenantId, fromPath])
   @@index([tenantId])
   @@index([createdAt])
   @@map("redirects")
@@ -1905,9 +1947,11 @@ model PreciousMetalRate {
   pricePerGram Float
   unit         String        @default("per gram") // "per gram" / "per 10g" / "per kg"
   source       String? // IBJA / IIFL / publisher's own desk
+  tenantId     String?
   date         DateTime      @default(now())
   active       Boolean       @default(true)
 
+  @@index([tenantId])
   @@index([metal, city, date])
   @@index([date, active])
   @@map("precious_metal_rates")
@@ -1979,11 +2023,13 @@ model MediaMirror {
   /// Last error message when status=failed. Truncated to 500 chars.
   lastError String?
   attempts  Int     @default(0)
+  tenantId  String?
 
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   mirroredAt DateTime?
 
+  @@index([tenantId])
   @@index([contentId, role, roleIndex])
   @@index([status, createdAt])
   @@index([spFolderPath])
@@ -2007,12 +2053,14 @@ model AppUser {
   /// Moderator kill-switch. Blocked users keep their session but every
   /// write endpoint answers 403 and their comments are hidden from reads.
   blocked   Boolean  @default(false)
+  tenantId  String?
   createdAt DateTime @default(now())
 
   comments AppComment[]
   likes    AppCommentLike[]
   reports  AppCommentReport[]
 
+  @@index([tenantId])
   @@index([blocked, createdAt])
   @@map("app_users")
 }
@@ -2036,11 +2084,13 @@ model AppComment {
   likeCount Int      @default(0)
   /// Moderator hide - excluded from every read endpoint.
   hidden    Boolean  @default(false)
+  tenantId  String?
   createdAt DateTime @default(now())
 
   likes   AppCommentLike[]
   reports AppCommentReport[]
 
+  @@index([tenantId])
   @@index([contentId, hidden, createdAt])
   @@index([parentId, hidden, createdAt])
   @@index([userId])
@@ -2110,9 +2160,11 @@ model PressCard {
   user         User?           @relation(fields: [userId], references: [id], onDelete: Restrict)
   issuedById   String?
   renewedFromId String?
+  tenantId     String?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 
+  @@index([tenantId])
   @@index([userId])
   @@map("press_cards")
 }
@@ -2172,9 +2224,11 @@ model VideoOptimization {
   attempts    Int           @default(0)
   createdById String
   createdBy   User          @relation("VideoIqCreator", fields: [createdById], references: [id])
+  tenantId    String?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
+  @@index([tenantId])
   @@index([status, createdAt])
   @@index([contentId, createdAt(sort: Desc)])
   @@map("video_optimizations")
@@ -2201,8 +2255,10 @@ model ChannelVideo {
   rank          Int?
   rankQuery     String?
   rankCheckedAt DateTime?
+  tenantId      String?
   syncedAt      DateTime  @default(now())
 
+  @@index([tenantId])
   @@index([publishedAt(sort: Desc)])
   @@index([isShort, publishedAt(sort: Desc)])
   @@map("channel_videos")
@@ -2233,9 +2289,11 @@ model CompetitorChannel {
   name      String
   tier      Int               @default(2)
   active    Boolean           @default(true)
+  tenantId  String?
   videos    CompetitorVideo[]
   createdAt DateTime          @default(now())
 
+  @@index([tenantId])
   @@map("competitor_channels")
 }
 
@@ -2253,8 +2311,10 @@ model CompetitorVideo {
   outlier       Float             @default(0)
   towns         String[]          @default([])
   topicKey      String?
+  tenantId      String?
   fetchedAt     DateTime          @default(now())
 
+  @@index([tenantId])
   @@index([publishedAt(sort: Desc)])
   @@index([velocity(sort: Desc)])
   @@index([topicKey])

@@ -19,15 +19,24 @@ export async function POST(req: NextRequest) {
     if (!editionId) {
       return NextResponse.json({ error: "editionId required" }, { status: 400 });
     }
-    // Blank-page mode: empty canvas the operator draws onto. No template
-    // applied; layout = { blocks: [] }. Picks templateSlug='blank' for the
-    // page record so the renderer treats it as a freeform layout.
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const editionCheck = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : {}) },
+      select: { id: true, tenantId: true },
+    });
+    if (!editionCheck) {
+      return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    }
     let template: { slug: string; layout: unknown; defaultLabel?: string | null; name: string } | null = null;
     if (blank) {
       template = { slug: "blank", layout: { blocks: [] }, defaultLabel: "Blank page", name: "Blank page" };
     } else {
       if (!templateSlug) return NextResponse.json({ error: "templateSlug or blank:true required" }, { status: 400 });
-      template = await prisma.epaperTemplate.findUnique({ where: { slug: templateSlug } });
+      template = await prisma.epaperTemplate.findFirst({
+        where: { slug: templateSlug, tenantId: editionCheck.tenantId ?? null },
+      }) || await prisma.epaperTemplate.findFirst({
+        where: { slug: templateSlug, tenantId: null },
+      });
       if (!template) return NextResponse.json({ error: "Template not found" }, { status: 404 });
     }
 

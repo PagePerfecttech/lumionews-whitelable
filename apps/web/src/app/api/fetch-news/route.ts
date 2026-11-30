@@ -448,27 +448,38 @@ export async function POST(req: NextRequest) {
 
     if (!title) return NextResponse.json({ error: "Title required" }, { status: 400 });
 
+    const tenantId: string | null = (session2.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
     const cleanTitle = cleanHeadline(title);
 
-    // Find category or use default
+    // Find category or use default within tenant
     let categoryId = "";
     if (categorySlug) {
-      const cat = await prisma.category.findUnique({ where: { slug: categorySlug } });
+      const cat = await prisma.category.findFirst({
+        where: { slug: categorySlug, ...tenantWhere },
+        select: { id: true },
+      });
       categoryId = cat?.id || "";
     }
     if (!categoryId) {
-      const defaultCat = await prisma.category.findFirst({ orderBy: { sortOrder: "asc" } });
+      const defaultCat = await prisma.category.findFirst({
+        where: { ...tenantWhere },
+        orderBy: { sortOrder: "asc" },
+        select: { id: true },
+      });
       categoryId = defaultCat?.id || "";
     }
 
-    // Dedup - skip if this source URL is already in Content (Spec #1 #109).
+    // Dedup - skip if this source URL is already in Content for this tenant
     if (sourceUrl) {
-      const dupe = await prisma.content.findUnique({ where: { sourceUrl }, select: { id: true, slug: true } });
+      const dupe = await prisma.content.findFirst({
+        where: { sourceUrl, ...tenantWhere },
+        select: { id: true, slug: true },
+      });
       if (dupe) return NextResponse.json({ error: "Already imported", existing: dupe }, { status: 409 });
     }
 
-    // Find admin user as author
-    const admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+    const authorId = session2.user.id;
 
     // When rawContent is missing or short, attempt to extract the full story from sourceUrl
     let effectiveStory = (rawContent && rawContent.trim().length > 50) ? rawContent.trim() : "";
@@ -495,7 +506,7 @@ export async function POST(req: NextRequest) {
     if (candidateImage) {
       try {
         const { uploadImageFromUrl } = await import("@/lib/blob");
-        hostedImage = await uploadImageFromUrl(candidateImage);
+        hostedImage = await uploadImageFromUrl(candidateImage, tenantId);
       } catch (uploadErr) {
         console.warn("[fetch-news] Image upload warning:", uploadErr);
         hostedImage = candidateImage;
@@ -504,7 +515,10 @@ export async function POST(req: NextRequest) {
 
     // Default image: use the site logo if no article image is available
     if (!hostedImage) {
-      const siteConfig = await prisma.siteConfig.findUnique({ where: { key: "logo_url" } }).catch(() => null);
+      const logoKey = tenantId ? `${tenantId}:logo_url` : "logo_url";
+      const siteConfig = await prisma.siteConfig.findFirst({
+        where: { ...tenantWhere, key: { in: ["logo_url", logoKey] } },
+      }).catch(() => null);
       hostedImage = siteConfig?.value || null;
     }
 
@@ -531,6 +545,23 @@ export async function POST(req: NextRequest) {
 
     const bodyContent = `${bylineLine}${edNoteLine}${effectiveStory}`.trim();
 
+    let resolvedSourceTagId: string | null = null;
+    if (sourceTag && ["pib", "rbi", "sebi"].includes(sourceTag)) {
+      const existingTag = await prisma.tag.findFirst({
+        where: { slug: sourceTag, ...tenantWhere },
+        select: { id: true },
+      });
+      if (existingTag) {
+        resolvedSourceTagId = existingTag.id;
+      } else {
+        const createdTag = await prisma.tag.create({
+          data: { name: sourceTag.toUpperCase(), slug: sourceTag, tenantId },
+          select: { id: true },
+        });
+        resolvedSourceTagId = createdTag.id;
+      }
+    }
+
     const content = await prisma.content.create({
       data: {
         type: "ARTICLE",
@@ -540,30 +571,13 @@ export async function POST(req: NextRequest) {
         body: bodyContent,
         featuredImage: hostedImage,
         sourceUrl: sourceUrl || null,
-        // PTI ships English wire copy; mark accordingly so the editor
-        // sees the right language badge and the Telugu translation
-        // helper kicks in on edit. NewsData / Google News default to
-        // Telugu because that's the historical assumption.
         language: isPti ? "ENGLISH" : "TELUGU",
         status: "DRAFT",
-        authorId: admin?.id || "",
+        authorId,
         categoryId,
-        // Govt provider (PIB/RBI/SEBI) items carry a sourceTag so the
-        // Tag/Content relation is populated on import, before the
-        // editor's Telugu rewrite pass.
-        ...(sourceTag && ["pib", "rbi", "sebi"].includes(sourceTag)
-          ? {
-            tags: {
-              create: [{
-                tag: {
-                  connectOrCreate: {
-                    where: { slug: sourceTag },
-                    create: { name: sourceTag.toUpperCase(), slug: sourceTag },
-                  },
-                },
-              }],
-            },
-          }
+        tenantId,
+        ...(resolvedSourceTagId
+          ? { tags: { create: [{ tagId: resolvedSourceTagId }] } }
           : {}),
       },
     });

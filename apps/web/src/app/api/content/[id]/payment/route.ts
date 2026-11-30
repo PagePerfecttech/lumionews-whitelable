@@ -22,6 +22,12 @@ export async function GET(
   if (isAuthError(session)) return session;
   try {
     const { id: contentId } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.content.findFirst({
+      where: { id: contentId, ...(tenantId ? { tenantId } : {}) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const payment = await prisma.contentPayment.findUnique({
       where: { contentId },
       include: { journalist: { select: { id: true, name: true } } },
@@ -40,6 +46,12 @@ export async function PATCH(
   if (isAuthError(session)) return session;
   try {
     const { id: contentId } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.content.findFirst({
+      where: { id: contentId, ...(tenantId ? { tenantId } : {}) },
+      select: { id: true, tenantId: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const body = await req.json();
     const rawAmount = body.baseAmount;
     const note: string | undefined = body.note;

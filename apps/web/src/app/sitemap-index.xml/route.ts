@@ -18,17 +18,16 @@
 // current month instead.
 
 import { listArticleMonths } from "@/lib/sitemap-months";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-// Shorter than the old 3600: the index must reflect a new month shard, and a
-// bumped current-month lastmod, without an hour's delay.
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+  const reqTenant = await resolveRequestTenant();
+  const siteUrl = reqTenant.siteUrl;
   const now = new Date().toISOString();
 
-  const months = await listArticleMonths();
+  const months = reqTenant.isPlatformHost ? [] : await listArticleMonths();
 
   const sitemaps: { loc: string; lastmod: string }[] = [
     { loc: `${siteUrl}/sitemap-sections.xml`, lastmod: now },

@@ -34,7 +34,8 @@ export async function GET(req: NextRequest) {
   const includeExternal = searchParams.get("includeExternal") === "true";
 
   try {
-    const result = await listMirroredMedia({ district, yyyy, mm, q, cursor, limit, includeExternal });
+    const tenantId = (session.user as any).tenantId ?? null;
+    const result = await listMirroredMedia({ district, yyyy, mm, q, cursor, limit, includeExternal, tenantId });
     return NextResponse.json(result);
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || "picker query failed" }, { status: 500 });

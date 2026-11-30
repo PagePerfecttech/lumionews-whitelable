@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCachedSiteConfig } from "@/lib/cache-utils";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 // Only expose public-safe branding, display, navigation, social, and client-side telemetry keys.
 // Private API keys (gemini_api_key, news_api_key, indexnow_key, sentry_dsn_admin, saas_license_cache,
@@ -53,9 +54,10 @@ const PUBLIC_SITE_CONFIG_KEYS = new Set([
   "google_site_verification",
 ]);
 
-// GET /api/config - fetch public-safe site config
+// GET /api/config - fetch public-safe site config (tenant-scoped)
 export async function GET() {
-  const configs = await getCachedSiteConfig();
+  const reqTenant = await resolveRequestTenant();
+  const configs = await getCachedSiteConfig(reqTenant.tenantId, reqTenant.slug);
   const configMap: Record<string, string> = {};
   for (const c of configs) {
     if (PUBLIC_SITE_CONFIG_KEYS.has(c.key)) {
@@ -63,6 +65,9 @@ export async function GET() {
     }
   }
   return NextResponse.json(configMap, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=60" },
+    headers: {
+      "Cache-Control": "public, s-maxage=300, stale-while-revalidate=60",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
+    },
   });
 }

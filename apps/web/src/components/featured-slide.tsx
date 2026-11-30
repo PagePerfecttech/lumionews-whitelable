@@ -4,6 +4,7 @@ import { articleHref } from "@/lib/article-href";
 import { CardMeta } from "@/components/card-meta";
 import { SmartImg } from "@/components/smart-img";
 import { cleanHeadline } from "@/lib/slug";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 export interface FeaturedArticle {
   id: string;
@@ -26,6 +27,7 @@ export function FeaturedSlide({
   article,
   priority,
   renderImage = true,
+  tenantPrefix = "",
 }: {
   article: FeaturedArticle;
   priority?: boolean;
@@ -37,14 +39,16 @@ export function FeaturedSlide({
    * layout shift.
    */
   renderImage?: boolean;
+  tenantPrefix?: string;
 }) {
+  const href = tenantPublicHref(articleHref(article), tenantPrefix);
   return (
     <div className="af-lead">
       {/* Image link is decorative: the title link below provides the same
           destination + accessible name. aria-hidden + tabIndex=-1 keeps the
           click target for sighted users but hides the duplicate from screen
           readers + tab order. */}
-      <Link href={articleHref(article)} className="af-lead-img" aria-hidden="true" tabIndex={-1}>
+      <Link href={href} className="af-lead-img" aria-hidden="true" tabIndex={-1}>
         {!renderImage ? (
           // alt-decorative: stand-in box for a slide that is still off-screen.
           <div className="af-noimg" />
@@ -74,7 +78,7 @@ export function FeaturedSlide({
         )}
       </Link>
       <div className="af-lead-text">
-        <Link href={articleHref(article)} className="af-lead-link" aria-label={cleanHeadline(article.title)}>
+        <Link href={href} className="af-lead-link" aria-label={cleanHeadline(article.title)}>
           {/* Visible headline capped at 80 chars; the full title stays on the
               link's aria-label for a11y/SEO. */}
           <h2 className="af-lead-title" title={cleanHeadline(article.title)}>

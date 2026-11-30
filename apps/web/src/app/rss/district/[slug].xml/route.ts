@@ -13,6 +13,7 @@ import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 import { notFound } from "next/navigation";
 
 function escXml(s: string): string {
@@ -32,8 +33,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
   // dynamic segment value including the extension.
   const slug = rawSlug.endsWith(".xml") ? rawSlug.slice(0, -4) : rawSlug;
 
-  const reqTenant = await (await import("@/lib/request-tenant")).resolveRequestTenant();
+  const reqTenant = await resolveRequestTenant();
   if (reqTenant.isPlatformHost) return notFound();
+  const tenantWhere = getTenantContentWhere(reqTenant);
 
   const district = await prisma.district.findUnique({
     where: { slug },
@@ -51,8 +53,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,
       constituencyId: { in: district.constituencies.map((c) => c.id) },
-      ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+      ...tenantWhere,
     },
     select: {
       id: true, slug: true, title: true, summary: true, publishedAt: true,

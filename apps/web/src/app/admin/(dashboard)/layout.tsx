@@ -37,7 +37,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Server-side active session and revocation validation
   const sessionState = await validateActiveSession(userId);
   if (sessionState.status === "gone") {
-    redirect("/admin/logout?reason=revoked");
+    redirect(headerTenantSlug ? `/${headerTenantSlug}/admin/logout?reason=revoked` : "/admin/logout?reason=revoked");
   }
 
   const pathname = h.get("x-pathname") || h.get("x-invoke-path") || "";
@@ -189,6 +189,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           logoUrl={logoUrl}
           brandColor={brandColor}
           planFeatures={license.features as Record<string, boolean> | undefined}
+          tenantPrefix={tenantPrefix}
         />
       )}
       {/* SaaS Grace Period Renewal Reminder */}

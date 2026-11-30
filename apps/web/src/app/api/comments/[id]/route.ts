@@ -7,6 +7,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.comment.findUnique({ where: { id }, select: { id: true, contentId: true } });
+    if (!existing) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+    if (tenantId) {
+      const owner = await prisma.content.findFirst({ where: { id: existing.contentId, tenantId }, select: { id: true } });
+      if (!owner) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+    }
     const { approved } = await req.json();
     if (typeof approved !== "boolean") {
       return NextResponse.json({ error: "approved must be a boolean" }, { status: 400 });
@@ -23,6 +30,13 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.comment.findUnique({ where: { id }, select: { id: true, contentId: true } });
+    if (!existing) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+    if (tenantId) {
+      const owner = await prisma.content.findFirst({ where: { id: existing.contentId, tenantId }, select: { id: true } });
+      if (!owner) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
+    }
     await prisma.comment.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

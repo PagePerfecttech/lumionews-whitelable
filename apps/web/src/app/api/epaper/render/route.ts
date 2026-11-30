@@ -33,26 +33,31 @@ export async function POST(req: NextRequest) {
   const editionDate = new Date(sp.get("date") || Date.now());
   editionDate.setHours(0, 0, 0, 0);
 
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+  let editionIdForCatch: string | null = null;
+
   try {
-    const edition = await prisma.epaperEdition.findUnique({
-      where: { date_edition: { date: editionDate, edition: editionKey } },
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { date: editionDate, edition: editionKey, ...tenantWhere },
     });
     if (!edition || !edition.layout) {
       return NextResponse.json({ error: "No draft layout - build a draft first" }, { status: 400 });
     }
+    editionIdForCatch = edition.id;
     const pagesPlan = (edition.layout as any).pages as LayoutPage[];
     if (!pagesPlan?.length) {
       return NextResponse.json({ error: "Layout has no pages" }, { status: 400 });
     }
 
-    // Fetch every article referenced by the layout, in one query
+    // Fetch every article referenced by the layout, scoped strictly to tenant
     const ids = new Set<string>();
     for (const p of pagesPlan) {
       if (p.slots.lead) ids.add(p.slots.lead);
       [...p.slots.majors, ...p.slots.secondary, ...p.slots.briefs].forEach((id) => ids.add(id));
     }
     const arts = await prisma.content.findMany({
-      where: { type: "ARTICLE", id: { in: [...ids] } },
+      where: { type: "ARTICLE", id: { in: [...ids] }, ...tenantWhere },
       select: {
         id: true, slug: true, title: true, summary: true, featuredImage: true,
         category: { select: { name: true } },
@@ -161,9 +166,11 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, pages: pageRows.length, pdfUrl });
   } catch (error) {
-    await prisma.epaperEdition
-      .update({ where: { date_edition: { date: editionDate, edition: editionKey } }, data: { status: "failed" } })
-      .catch(() => {});
+    if (editionIdForCatch) {
+      await prisma.epaperEdition
+        .update({ where: { id: editionIdForCatch }, data: { status: "failed" } })
+        .catch(() => {});
+    }
     return apiError(error);
   }
 }

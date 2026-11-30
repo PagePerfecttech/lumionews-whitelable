@@ -17,10 +17,9 @@ export async function GET(req: NextRequest) {
     const reporterId = url.searchParams.get("reporterId");
     const limit = Math.min(Number(url.searchParams.get("limit")) || 100, 500);
 
-    const where: any = {};
+    const tenantId: string | null = (auth.user as any)?.tenantId ?? null;
+    const where: any = tenantId ? { reporterProfile: { user: { tenantId } } } : {};
     if (statusParam !== "ALL") where.status = statusParam;
-    // Note: the DB column on ProfileUpdateRequest is still `reporterProfileId`
-    // (Prisma field). Only the public URL/query-param name changed.
     if (reporterId) where.reporterProfileId = reporterId;
 
     const requests = await prisma.profileUpdateRequest.findMany({
@@ -38,7 +37,12 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    const pendingCount = await prisma.profileUpdateRequest.count({ where: { status: "PENDING" } });
+    const pendingCount = await prisma.profileUpdateRequest.count({
+      where: {
+        status: "PENDING",
+        ...(tenantId ? { reporterProfile: { user: { tenantId } } } : {}),
+      },
+    });
 
     return NextResponse.json({ requests, pendingCount });
   } catch (e) {

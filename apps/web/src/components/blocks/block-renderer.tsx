@@ -325,8 +325,8 @@ export async function BlockRenderer({
     return <PreviewPlaceholder id={block.id} type={block.type} cls={cls} />;
   }
 
-  const Component = entry.component;
-  const rendered = <Component {...(data || {})} />;
+  const Component = entry.component as React.ComponentType<Record<string, unknown>>;
+  const rendered = <Component {...((data || {}) as Record<string, unknown>)} tenantPrefix={ctx.tenantPrefix} />;
 
   return (
     <div data-block-id={block.id} data-block-type={block.type} className={cls}>

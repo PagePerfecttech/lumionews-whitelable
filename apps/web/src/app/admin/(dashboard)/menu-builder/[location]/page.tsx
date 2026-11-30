@@ -36,6 +36,8 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
   const { location: slug } = await params;
   const location = parseLocation(slug);
   if (!location) notFound();
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
 
   let menu: any;
   let rawCategories: any[] = [];
@@ -43,15 +45,18 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
   let rawDistricts: any[] = [];
 
   try {
-    menu = await prisma.menu.upsert({
-      where: { location },
-      create: {
+    const existingMenu = await prisma.menu.findFirst({
+      where: { location, ...tenantWhere },
+      include: { _count: { select: { versions: true } } },
+    });
+    menu = existingMenu || await prisma.menu.create({
+      data: {
         location,
+        tenantId,
         name: LOCATION_LABELS[slug] || slug,
         items: [],
         isPublished: false,
       },
-      update: {},
       include: {
         _count: { select: { versions: true } },
       },
@@ -59,12 +64,12 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
 
     [rawCategories, recentContent, rawDistricts] = await Promise.all([
       prisma.category.findMany({
-        where: { active: true },
+        where: { active: true, ...tenantWhere },
         select: { slug: true, name: true, nameEn: true },
         orderBy: { sortOrder: "asc" },
       }).catch(() => []),
       prisma.content.findMany({
-        where: { status: "PUBLISHED" },
+        where: { status: "PUBLISHED", deletedAt: null, ...tenantWhere },
         select: { id: true, type: true, title: true, slug: true },
         orderBy: { publishedAt: "desc" },
         take: 200,

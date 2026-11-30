@@ -11,7 +11,7 @@
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { MONTH_PATTERN, currentMonth, escXml, monthRangeUtc } from "@/lib/sitemap-months";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ month: 
     return new Response("Not found", { status: 404 });
   }
 
-  const reqTenant = await (await import("@/lib/request-tenant")).resolveRequestTenant();
+  const reqTenant = await resolveRequestTenant();
   const siteUrl = reqTenant.siteUrl;
   const { start, end } = monthRangeUtc(month);
 
@@ -34,7 +34,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ month: 
         status: "PUBLISHED",
         deletedAt: null,
         indexTier: { not: "BRIEF" },
-        ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+        ...getTenantContentWhere(reqTenant),
         OR: [
           { publishedAt: { gte: start, lt: end } },
           { publishedAt: null, createdAt: { gte: start, lt: end } },

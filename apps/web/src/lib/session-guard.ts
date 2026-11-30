@@ -20,7 +20,7 @@ import { prisma } from "@rayalaseema/db";
 
 export type SessionState =
   | { status: "gone" }
-  | { status: "ok"; mustChangePassword: boolean; role: string };
+  | { status: "ok"; mustChangePassword: boolean; role: string; tenantId: string | null };
 
 export const validateActiveSession = cache(
   async (userId: string | undefined | null): Promise<SessionState> => {
@@ -28,10 +28,15 @@ export const validateActiveSession = cache(
     try {
       const u = await prisma.user.findUnique({
         where: { id: userId },
-        select: { active: true, mustChangePassword: true, role: true },
+        select: { active: true, mustChangePassword: true, role: true, tenantId: true },
       });
       if (!u || !u.active) return { status: "gone" };
-      return { status: "ok", mustChangePassword: u.mustChangePassword, role: u.role };
+      return {
+        status: "ok",
+        mustChangePassword: u.mustChangePassword,
+        role: u.role,
+        tenantId: u.tenantId ?? null,
+      };
     } catch (err) {
       console.error("[session-guard] DB lookup failed, rejecting session:", err);
       return { status: "gone" };

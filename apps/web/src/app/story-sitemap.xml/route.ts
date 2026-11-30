@@ -3,7 +3,7 @@
 // story route serves. Referenced from sitemap-index.xml.
 
 import { prisma } from "@rayalaseema/db";
-import { resolveRequestTenant } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ export async function GET() {
           featuredImage: { not: null },
           slug: { not: null },
           publishedAt: { gte: new Date(Date.now() - THIRTY_DAYS_MS) },
-          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+          ...getTenantContentWhere(reqTenant),
         },
         select: { slug: true, updatedAt: true },
         orderBy: { publishedAt: "desc" },

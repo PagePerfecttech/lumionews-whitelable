@@ -2,6 +2,7 @@ import "@/styles/photo-gallery.css";
 import Link from "next/link";
 import { SectionShell } from "./section-shell";
 import { ClampedTitle } from "./clamped-title";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 interface Photo {
   id: string;
@@ -12,14 +13,15 @@ interface Photo {
 }
 
 /** Photo gallery section - IE-style shell, landscape thumbnails with photo-count badge. */
-export function PhotoGallery({ photos }: { photos: Photo[] }) {
+export function PhotoGallery({ photos, tenantPrefix = "" }: { photos: Photo[]; tenantPrefix?: string }) {
   if (!photos || photos.length === 0) return null;
+  const ph = (p: string) => tenantPublicHref(p, tenantPrefix);
 
   return (
-    <SectionShell title="ఫోటో గ్యాలరీ" moreHref="/gallery">
+    <SectionShell title="ఫోటో గ్యాలరీ" moreHref={ph("/gallery")}>
       <div className="pg-grid">
         {photos.slice(0, 4).map((photo) => (
-          <Link key={photo.id} href={`/gallery/${photo.slug}`} className="pg-item">
+          <Link key={photo.id} href={ph(`/gallery/${photo.slug}`)} className="pg-item">
             <div className="pg-img">
               <img src={photo.image} alt={photo.title} loading="lazy" />
               <div className="pg-shade" />

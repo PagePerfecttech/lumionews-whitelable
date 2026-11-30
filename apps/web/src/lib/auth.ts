@@ -113,6 +113,10 @@ const nextAuth = NextAuth({
             typeof req?.headers?.get === "function"
               ? req.headers.get("x-tenant-slug")
               : null;
+          const headerCustomDomain =
+            typeof req?.headers?.get === "function"
+              ? req.headers.get("x-tenant-custom-domain")
+              : null;
           const requestedSlug =
             (typeof credentials.tenantSlug === "string" && credentials.tenantSlug.trim()) ||
             headerSlug ||
@@ -140,13 +144,23 @@ const nextAuth = NextAuth({
             throw new AccountDeactivatedError();
           }
 
-          // Strict Tenant Isolation: if logging in on a specific tenant portal,
+          // Strict Tenant Isolation: if logging in on a specific tenant portal or custom domain,
           // reject users who belong to a different tenant (or no tenant).
-          if (requestedSlug) {
-            const targetTenant = await prisma.tenant.findUnique({
-              where: { slug: requestedSlug },
-              select: { id: true },
-            });
+          if (requestedSlug || headerCustomDomain) {
+            const cleanDomain = headerCustomDomain
+              ? headerCustomDomain.toLowerCase().split(":")[0].replace(/^www\./, "")
+              : null;
+            const targetTenant = requestedSlug
+              ? await prisma.tenant.findUnique({
+                  where: { slug: requestedSlug },
+                  select: { id: true },
+                })
+              : await prisma.tenant.findFirst({
+                  where: {
+                    OR: [{ customDomain: cleanDomain! }, { customDomain: `www.${cleanDomain}` }],
+                  },
+                  select: { id: true },
+                });
             if (!targetTenant || user.tenantId !== targetTenant.id) {
               throw new WrongTenantError();
             }

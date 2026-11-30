@@ -4,6 +4,7 @@ import { SmartImg } from "@/components/smart-img";
 import { categoryHref } from "@/lib/category-href";
 import { BullionStrip, ForexStrip } from "@/components/market-strips-server";
 import { cleanHeadline } from "@/lib/slug";
+import { tenantPublicHref } from "@/lib/tenant-links";
 import Link from "next/link";
 import { Children } from "react";
 
@@ -24,16 +25,19 @@ export function CategoryColumn({
   slug,
   lead,
   items,
+  tenantPrefix = "",
 }: {
   title: string;
   slug: string;
   lead: ColArticle;
   items: ColArticle[];
+  tenantPrefix?: string;
 }) {
+  const ph = (p: string) => tenantPublicHref(p, tenantPrefix);
   return (
     <div className="cc">
       <div className="cc-head-row">
-        <Link href={categoryHref(slug)} className="cc-head">
+        <Link href={ph(categoryHref(slug))} className="cc-head">
           {title} <span aria-hidden="true">›</span>
         </Link>
         {/* Contextual price strip: Business → bullion, National → forex.
@@ -56,10 +60,10 @@ export function CategoryColumn({
       </div>
 
       {/* LEAD - image on top, headline below (vertical card for 4-up rows) */}
-      <Link href={articleHref(lead)} className="cc-lead-img" aria-label={cleanHeadline(lead.title)}>
+      <Link href={ph(articleHref(lead))} className="cc-lead-img" aria-label={cleanHeadline(lead.title)}>
         <SmartImg src={lead.featuredImage} width={640} alt={cleanHeadline(lead.title)} />
       </Link>
-      <Link href={articleHref(lead)} className="cc-lead-link">
+      <Link href={ph(articleHref(lead))} className="cc-lead-link">
         <h3 className="cc-lead-title">{cleanHeadline(lead.title)}</h3>
       </Link>
 
@@ -67,7 +71,7 @@ export function CategoryColumn({
       {items.length > 0 && (
         <div className="cc-grid">
           {items.map((a) => (
-            <Link key={a.id} href={articleHref(a)} className="cc-grid-item">
+            <Link key={a.id} href={ph(articleHref(a))} className="cc-grid-item">
               {cleanHeadline(a.title)}
             </Link>
           ))}

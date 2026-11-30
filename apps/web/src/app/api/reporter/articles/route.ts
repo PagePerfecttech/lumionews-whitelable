@@ -1,29 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
-import { getReporterId } from "@/lib/reporter-auth";
+import { getReporterContext } from "@/lib/reporter-auth";
 import { sanitizeSlug } from "@/lib/slug";
 import { resolveDeskId } from "@/lib/desk-resolver";
 import { pickLeastLoadedReviewer } from "@/lib/reviewer-assignment";
 
-// Articles for the reporter (Expo) app - scoped to ONE reporter.
-//
-// GET  - only the signed-in reporter's own articles (every status; the app
-//        filters by tab).
-// POST - create an article authored by the reporter. Token-protected; the
-//        author is the token's user, and the reporter can only save a draft
-//        or submit for review (never publish directly).
+// Articles for the reporter (Expo) app - scoped to ONE reporter + tenant.
 export async function GET(req: NextRequest) {
   try {
-    const reporterId = await getReporterId(req);
-    if (!reporterId) {
+    const ctx = await getReporterContext(req);
+    if (!ctx) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const { userId: reporterId, tenantId } = ctx;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
     const { searchParams } = new URL(req.url);
     const limit = Math.min(parseInt(searchParams.get("limit") || "50") || 50, 100);
 
     const [rows, total] = await Promise.all([
       prisma.content.findMany({
-        where: { type: "ARTICLE", authorId: reporterId },
+        where: { type: "ARTICLE", authorId: reporterId, deletedAt: null, ...tenantWhere },
         // Explicit select - keeps the payload small and avoids any optional
         // columns (e.g. PIB workflow) that may not be present in every env.
         select: {
@@ -49,7 +45,7 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" },
         take: limit,
       }),
-      prisma.content.count({ where: { type: "ARTICLE", authorId: reporterId } }),
+      prisma.content.count({ where: { type: "ARTICLE", authorId: reporterId, deletedAt: null, ...tenantWhere } }),
     ]);
 
     // Flatten `payments[0]` to `payment` so callers don't deal with the
@@ -66,10 +62,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const reporterId = await getReporterId(req);
-  if (!reporterId) {
+  const ctx = await getReporterContext(req);
+  if (!ctx) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const { userId: reporterId, tenantId } = ctx;
   try {
     const body = await req.json();
     const { title, slug, summary, body: articleBody, categoryId, featuredImage, status } = body;
@@ -81,21 +78,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Category is required" }, { status: 400 });
     }
 
-    // Sanitize the slug; if it's taken, suffix a timestamp so a reporter never
-    // hits a "slug already exists" error from the app.
+    // Sanitize the slug; if it's taken in this tenant, suffix a timestamp
     let cleanSlug = sanitizeSlug(slug || title) || `news-${Date.now()}`;
-    if (await prisma.content.findUnique({ where: { slug: cleanSlug }, select: { id: true } })) {
+    if (await prisma.content.findFirst({ where: { slug: cleanSlug, tenantId: tenantId ?? null }, select: { id: true } })) {
       cleanSlug = `${cleanSlug}-${Date.now()}`;
     }
 
     // A reporter may only save a draft or submit for review - not publish.
     const finalStatus = status === "SUBMITTED" ? "SUBMITTED" : "DRAFT";
 
-    // KYC gate: only VERIFIED reporters can create ANY article - including
-    // drafts. Existing articles can still be edited/submitted via PATCH; this
-    // only blocks fresh creation. The reporter app's FAB and empty-state CTAs
-    // surface a friendly Alert before getting here, so this 403 is the
-    // server-side safety net.
     const jp = await prisma.reporterProfile.findUnique({
       where: { userId: reporterId },
       select: { kycStatus: true },
@@ -111,16 +102,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Auto-pick desk so reporter app doesn't need a desk picker UI.
+    // Auto-pick desk scoped to this tenant
     const resolvedDeskId = await resolveDeskId({
       categoryId,
       constituencyId: null,
+      tenantId,
     });
 
-    // Auto-assign a sub-editor at submit time so the article lands directly
-    // in the right reviewer's queue. For drafts (status=DRAFT) we skip
-    // assignment - no point reserving a reviewer for an article that may
-    // never be submitted.
     const assignedReviewerId =
       finalStatus === "SUBMITTED"
         ? await pickLeastLoadedReviewer(prisma, categoryId)
@@ -139,6 +127,7 @@ export async function POST(req: NextRequest) {
         deskId: resolvedDeskId,
         language: "TELUGU",
         authorId: reporterId,
+        tenantId,
         assignedReviewerId,
       },
       // Narrow the RETURNING clause so callers (Expo + reporter web) never see

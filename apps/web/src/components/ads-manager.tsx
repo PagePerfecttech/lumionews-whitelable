@@ -265,7 +265,10 @@ export function AdsManager({ initialAds }: { initialAds: AdRow[] }) {
 
   async function refresh() {
     const r = await fetch("/api/ads");
-    if (r.ok) setAds(await r.json());
+    if (r.ok) {
+      const d = await r.json();
+      setAds(Array.isArray(d) ? d : d.ads || []);
+    }
   }
 
   // Toggle every row in the group together (all-on / all-off).

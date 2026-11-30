@@ -33,6 +33,7 @@ type Fetcher = (
 // component with `{ columns: [...] }` props that internally maps to children.
 function CategoryPairBlock({
   columns,
+  tenantPrefix = "",
 }: {
   columns: Array<{
     title: string;
@@ -40,12 +41,13 @@ function CategoryPairBlock({
     lead: { id: string; title: string; slug: string; summary: string | null; featuredImage: string | null };
     items: Array<{ id: string; title: string; slug: string; summary: string | null; featuredImage: string | null }>;
   }>;
+  tenantPrefix?: string;
 }) {
   if (columns.length === 0) return null;
   return (
     <CategoryPair>
       {columns.map((c) => (
-        <CategoryColumn key={c.slug} title={c.title} slug={c.slug} lead={c.lead} items={c.items} />
+        <CategoryColumn key={c.slug} title={c.title} slug={c.slug} lead={c.lead} items={c.items} tenantPrefix={tenantPrefix} />
       ))}
     </CategoryPair>
   );

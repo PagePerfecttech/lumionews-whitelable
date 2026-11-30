@@ -79,25 +79,31 @@ export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
 
-    // Keep homepage_layout and theme_template synchronized
+    const sessionTenantId = session.user.tenantId ?? null;
+
+    // Keep homepage_layout and theme_template synchronized (scoped strictly to caller's tenant)
     const layoutValue = body.homepage_layout || body.theme_template;
     if (layoutValue) {
       body.homepage_layout = String(layoutValue);
       body.theme_template = String(layoutValue);
 
-      // Also update default-homepage template in DB so Page Builder reflects the selected preset
       try {
         const presetLayout = getPresetHomepageLayout(String(layoutValue));
-        await prisma.template.updateMany({
-          where: { slug: "default-homepage" },
-          data: { layout: presetLayout as any },
+        const existingTpl = await prisma.template.findFirst({
+          where: { slug: "default-homepage", tenantId: sessionTenantId },
+          select: { id: true },
         });
+        if (existingTpl) {
+          await prisma.template.update({
+            where: { id: existingTpl.id },
+            data: { layout: presetLayout as any },
+          });
+        }
       } catch (tErr) {
         console.warn("[Settings PUT] Template sync note:", tErr);
       }
     }
 
-    const sessionTenantId = session.user.tenantId;
     const { encryptSecret } = await import("@/lib/crypto/secrets");
 
     for (const [key, value] of Object.entries(body)) {
@@ -121,22 +127,25 @@ export async function PUT(req: NextRequest) {
       });
     }
 
-    // Sync BYOK Storage, Branding & API Keys to Tenant model if running in a tenant context
+    // Sync BYOK Storage, Branding & API Keys to Tenant model (strictly prefer sessionTenantId)
     const tenantSlug = req.headers.get("x-tenant-slug");
     const tenantCustomDomain = req.headers.get("x-tenant-custom-domain");
+    let resolvedTenantSlug: string | null = tenantSlug;
 
     if (sessionTenantId || tenantSlug || tenantCustomDomain) {
-      const tenant = await prisma.tenant.findFirst({
-        where: {
-          OR: [
-            ...(sessionTenantId ? [{ id: sessionTenantId }] : []),
-            ...(tenantSlug ? [{ slug: tenantSlug }] : []),
-            ...(tenantCustomDomain ? [{ customDomain: tenantCustomDomain }] : []),
-          ],
-        },
-      });
+      const tenant = sessionTenantId
+        ? await prisma.tenant.findUnique({ where: { id: sessionTenantId } })
+        : await prisma.tenant.findFirst({
+            where: {
+              OR: [
+                ...(tenantSlug ? [{ slug: tenantSlug }] : []),
+                ...(tenantCustomDomain ? [{ customDomain: tenantCustomDomain }] : []),
+              ],
+            },
+          });
 
       if (tenant) {
+        resolvedTenantSlug = tenant.slug;
         const updateData: any = {};
         if (body.site_title !== undefined && String(body.site_title).trim()) updateData.name = String(body.site_title).trim();
         if (body.site_title_local !== undefined) updateData.nameLocal = body.site_title_local || null;
@@ -191,20 +200,27 @@ export async function PUT(req: NextRequest) {
     }
 
     try {
-      revalidatePath("/", "layout");
-      revalidatePath("/");
-      revalidatePath("/about");
-      revalidatePath("/contact");
-      revalidatePath("/mission");
-      revalidatePath("/editorial-standards");
-      revalidatePath("/ethics-policy");
-      revalidatePath("/corrections-policy");
-      revalidatePath("/feedback-policy");
-      revalidatePath("/diversity-policy");
-      revalidatePath("/ownership");
-      revalidatePath("/privacy");
-      revalidatePath("/terms");
-      revalidatePath("/grievance");
+      const { pingWebRevalidate } = await import("@/lib/revalidate-web");
+      const { configTag, pageBuilderTag } = await import("@/lib/cache-utils");
+      pingWebRevalidate(
+        [
+          "/",
+          "/about",
+          "/contact",
+          "/mission",
+          "/editorial-standards",
+          "/ethics-policy",
+          "/corrections-policy",
+          "/feedback-policy",
+          "/diversity-policy",
+          "/ownership",
+          "/privacy",
+          "/terms",
+          "/grievance",
+        ],
+        resolvedTenantSlug,
+        [configTag(resolvedTenantSlug), pageBuilderTag(resolvedTenantSlug)],
+      );
     } catch {}
 
     return NextResponse.json({ success: true });

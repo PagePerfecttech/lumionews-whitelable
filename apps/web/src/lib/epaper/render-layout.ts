@@ -1745,17 +1745,27 @@ export async function renderEpaperPageById(pageId: string, opts?: { withMargin?:
   // v2 burn-in).
   const pageLayout = (page.layout as unknown as { coordSystem?: string; masterSlug?: string; blocks: Block[] }) ?? { blocks: [] };
   const isMmV2 = pageLayout.coordSystem === "mm-v2";
+  const editionTenantId: string | null = (page.edition as any)?.tenantId ?? null;
   let masterSlug = pageLayout.masterSlug;
   if (isMmV2 && !masterSlug && page.templateSlug) {
-    const tpl = await prisma.epaperTemplate.findUnique({
-      where: { slug: page.templateSlug },
+    const tpl = await prisma.epaperTemplate.findFirst({
+      where: { slug: page.templateSlug, tenantId: editionTenantId },
+      select: { masterSlug: true },
+    }) || await prisma.epaperTemplate.findFirst({
+      where: { slug: page.templateSlug, tenantId: null },
       select: { masterSlug: true },
     });
     masterSlug = tpl?.masterSlug ?? undefined;
   }
   let masterBlocks: Block[] = [];
   if (isMmV2 && masterSlug) {
-    const m = await prisma.epaperMaster.findUnique({ where: { slug: masterSlug }, select: { layout: true } });
+    const m = await prisma.epaperMaster.findFirst({
+      where: { slug: masterSlug, tenantId: editionTenantId },
+      select: { layout: true },
+    }) || await prisma.epaperMaster.findFirst({
+      where: { slug: masterSlug, tenantId: null },
+      select: { layout: true },
+    });
     masterBlocks = (((m?.layout as unknown as { blocks: Block[] }) ?? { blocks: [] }).blocks || []) as Block[];
     // Skip master blocks that have been overridden on the page (block id collision).
     const overriddenIds = new Set(pageLayout.blocks.filter((b: any) => b.isOverride).map((b: any) => b.id.replace(/-override-.*$/, "")));

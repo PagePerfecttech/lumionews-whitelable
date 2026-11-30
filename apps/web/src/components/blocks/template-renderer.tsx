@@ -22,10 +22,11 @@ import { getPresetHomepageLayout } from "@/lib/preset-layouts";
 // composites unconditionally - the row count is small (curated by
 // editors, not bulk-imported), so a single query beats N round-trips
 // for individual Composite blocks.
-async function fetchComposites(): Promise<CompositeMap> {
+async function fetchComposites(tenantId: string | null): Promise<CompositeMap> {
   const map: CompositeMap = new Map();
   try {
     const rows = await prisma.compositeBlock.findMany({
+      where: tenantId ? { tenantId } : { tenantId: null },
       select: { id: true, slug: true, name: true, blocks: true },
     });
     for (const r of rows) map.set(r.id, r);
@@ -40,10 +41,14 @@ function deriveCategorySlug(urlPath: string): string | undefined {
   return m ? m[1] : undefined;
 }
 
-async function resolveTemplate(urlPath: string) {
+async function resolveTemplate(urlPath: string, tenantId: string | null) {
   try {
     const rows = await prisma.templateAssignment.findMany({
-      where: { active: true, template: { isPublished: true } },
+      where: {
+        active: true,
+        ...(tenantId ? { tenantId } : { tenantId: null }),
+        template: { isPublished: true, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      },
       include: { template: true },
     });
     const winner = resolveAssignment(
@@ -103,19 +108,14 @@ export async function TemplateRenderer({
 }: TemplateRendererProps) {
   // Resolve active tenantId FIRST so template lookup, siteConfig, composites,
   // and every streamed block fetcher run inside runWithTenant(tenantId, ...).
-  let tenantId: string | null = null;
-  try {
-    const slug = (await headers()).get("x-tenant-slug");
-    if (slug) {
-      const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
-      tenantId = t?.id ?? null;
-    }
-  } catch {}
+  const { resolveRequestTenant } = await import("@/lib/request-tenant");
+  const reqTenant = await resolveRequestTenant();
+  const tenantId: string | null = reqTenant.tenantId;
 
   const withTenant = <T,>(fn: () => T): T =>
     tenantId ? runWithTenant(tenantId, fn) : fn();
 
-  const tpl = templateOverride ?? (await withTenant(() => resolveTemplate(urlPath)));
+  const tpl = templateOverride ?? (await withTenant(() => resolveTemplate(urlPath, tenantId)));
   let rawLayout: unknown = null;
 
   if (urlPath === "/" && !draft && !templateOverride) {
@@ -163,11 +163,12 @@ export async function TemplateRenderer({
   const pageCtx: PageContext = {
     urlPath,
     categorySlug: ctx?.categorySlug ?? deriveCategorySlug(urlPath),
+    tenantPrefix: ctx?.tenantPrefix ?? reqTenant.pathPrefix,
   };
 
   // Only pay the composite query when the layout actually references one.
   const needsComposites = parsed.data.blocks.some((b) => b.type === "Composite");
-  const composites = needsComposites ? await withTenant(() => fetchComposites()) : undefined;
+  const composites = needsComposites ? await withTenant(() => fetchComposites(tenantId)) : undefined;
 
   return (
     <>

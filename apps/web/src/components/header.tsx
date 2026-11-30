@@ -11,6 +11,7 @@ import { EPAPER_URL } from "@/lib/epaper-url";
 import { Button } from "@/components/ui/button";
 import { getTenantConfig } from "@rayalaseema/config";
 import { LiveTVTrigger } from "./live-tv-trigger";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 // Nav items are admin-managed via the Menu Builder (HEADER location) - there is
 // NO hardcoded menu here. The only constant is Home, which always leads the bar;
@@ -173,10 +174,12 @@ interface HeaderProps {
   // created at /ads with position=LEADERBOARD) take priority over AdSense.
   mastheadAdSlot?: React.ReactNode;
   enableEpaper?: boolean;
+  tenantPrefix?: string;
 }
 
-export function Header({ config: initialConfig = {}, breakingNews: initialBreaking = [], mastheadAdSlot, headerItems, mobileItems, secondaryItems, secondaryParentTarget, secondarySticky, enableEpaper = true }: HeaderProps) {
+export function Header({ config: initialConfig = {}, breakingNews: initialBreaking = [], mastheadAdSlot, headerItems, mobileItems, secondaryItems, secondaryParentTarget, secondarySticky, enableEpaper = true, tenantPrefix = "" }: HeaderProps) {
   const tenant = getTenantConfig();
+  const ph = (p: string) => tenantPublicHref(p, tenantPrefix);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -305,7 +308,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                         {i > 0 && <span style={{ color: "var(--color-brand)", margin: "0 14px", fontSize: 11 }} aria-hidden="true">●</span>}
                         {/* Was href="#" - ticker items never navigated
                           (owner-reported 2026-08-10). */}
-                        <a href={`/breaking-news/${item.id}`} className="text-gray-900 dark:text-slate-100" style={{ fontSize: 15, fontWeight: 700, lineHeight: 1, textDecoration: "none" }}>
+                        <a href={ph(`/breaking-news/${item.id}`)} className="text-gray-900 dark:text-slate-100" style={{ fontSize: 15, fontWeight: 700, lineHeight: 1, textDecoration: "none" }}>
                           {item.text}
                         </a>
                       </span>
@@ -354,7 +357,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
               Wrapping container is flex-col so the date sits under the wordmark
               instead of beside it with a vertical divider. */}
             <div className="shrink-0 flex flex-col items-start gap-0.5">
-              <Link href="/" className="block">
+              <Link href={ph("/")} className="block">
                 {/* PNGs are tiny (165–211 KB) vs the 2.2 MB SVG masthead. Mobile
                   showed the old logo because the heavy SVG either failed to
                   decode or was served from a stale browser cache. The PNG fix
@@ -442,18 +445,18 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 {config.live_tv_enabled !== "false" && (
                   <LiveTVTrigger variant="masthead" />
                 )}
-                <Link href="/latest-news-list" className="masthead-tile" aria-label="Latest news">
+                <Link href={ph("/latest-news-list")} className="masthead-tile" aria-label="Latest news">
                   <svg className="size-5" fill="none" stroke="var(--n-700, #374151)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 8h10M7 12h10M7 16h6" /></svg>
                   <span className="masthead-tile-label">Latest</span>
                 </Link>
-                <Link href="/breaking-news" className="masthead-tile masthead-tile-breaking" aria-label="Breaking news">
+                <Link href={ph("/breaking-news")} className="masthead-tile masthead-tile-breaking" aria-label="Breaking news">
                   <svg className="size-5" fill="none" stroke="var(--brand, #E01B1B)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z" /></svg>
                   <span className="masthead-tile-label">Breaking</span>
                 </Link>
               </div>
               <div className="flex items-center gap-1.5 w-full justify-end">
                 {enableEpaper !== false && (
-                  <Link href={EPAPER_URL} className="masthead-tile masthead-tile-epaper flex-1 text-center" aria-label="E-Paper">
+                  <Link href={ph(EPAPER_URL)} className="masthead-tile masthead-tile-epaper flex-1 text-center" aria-label="E-Paper">
                     <svg className="size-4" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2" /></svg>
                     <span className="text-[11px] font-bold tracking-[0.08em]">E-PAPER</span>
                   </Link>
@@ -525,7 +528,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                           {activeDrop.map((dItem, j) => (
                             <Link
                               key={`${j}-${dItem.slug}`}
-                              href={dItem.slug}
+                              href={ph(dItem.slug)}
                               onMouseDown={(e) => e.preventDefault()}
                               onClick={() => setDropdownOpen(false)}
                               style={{
@@ -545,8 +548,8 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                   </>
                 ) : (
                   <Link
-                    href={item.slug}
-                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${isActive(item.slug) ? "bg-white/20" : ""
+                    href={ph(item.slug)}
+                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${isActive(ph(item.slug)) ? "bg-white/20" : ""
                       }`}
                     style={{ color: "#fff" }}
                   >
@@ -581,8 +584,8 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
               {secondaryNav.map((item, i) => (
                 <li key={`sec-${i}-${item.slug}`} className="relative flex">
                   <Link
-                    href={item.slug}
-                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${isActive(item.slug) ? "bg-white/20" : ""
+                    href={ph(item.slug)}
+                    className={`flex items-center justify-center px-3 text-[13px] leading-none hover:bg-white/20 transition-colors whitespace-nowrap font-telugu border-r border-white/15 ${isActive(ph(item.slug)) ? "bg-white/20" : ""
                       }`}
                     style={{ color: "#fff" }}
                   >
@@ -626,21 +629,21 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
 
             {/* Quick Actions - uniform brand-red tints */}
             <div className={`grid ${config.live_tv_enabled !== "false" ? "grid-cols-5" : "grid-cols-4"} gap-2 p-3 border-b border-gray-100 dark:border-slate-800`}>
-              <Link href="/" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
+              <Link href={ph("/")} onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
                 <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>హోమ్</span>
               </Link>
-              <Link href="/search" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
+              <Link href={ph("/search")} onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
                 <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>వెతకండి</span>
               </Link>
               {enableEpaper !== false && (
-                <Link href={EPAPER_URL} onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
+                <Link href={ph(EPAPER_URL)} onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
                   <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2" /></svg>
                   <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>ePaper</span>
                 </Link>
               )}
-              <Link href="/horoscope" onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
+              <Link href={ph("/horoscope")} onClick={() => setMobileMenuOpen(false)} className="flex flex-col items-center gap-1 p-2 rounded-lg" style={{ background: "var(--color-brand-bg)" }}>
                 <svg className="w-5 h-5" style={{ color: "var(--color-brand)" }} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5L12 3z" /></svg>
                 <span className="text-[10px] font-bold" style={{ color: "var(--color-brand)" }}>రాశులు</span>
               </Link>
@@ -658,7 +661,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 {mobileDistricts.map((item, i) => (
                   <Link
                     key={`${item.href}-${i}`}
-                    href={item.href}
+                    href={ph(item.href)}
                     onClick={() => setMobileMenuOpen(false)}
                     className="shrink-0 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-slate-800 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-[var(--color-brand)]"
                   >
@@ -675,7 +678,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
                 {mobileCategories.map((item, i) => (
                   <Link
                     key={`${item.href}-${i}`}
-                    href={item.href}
+                    href={ph(item.href)}
                     onClick={() => setMobileMenuOpen(false)}
                     className="px-3 py-2.5 rounded-lg bg-gray-50 dark:bg-slate-800 text-xs font-bold text-gray-700 dark:text-gray-200 text-center hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-[var(--color-brand)] transition-colors"
                   >

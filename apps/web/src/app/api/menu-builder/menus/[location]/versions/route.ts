@@ -18,7 +18,8 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ locati
     const location = parseLocation(slug);
     if (!location) return NextResponse.json({ error: "Invalid location" }, { status: 400 });
 
-    const menu = await prisma.menu.findUnique({ where: { location }, select: { id: true } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const menu = await prisma.menu.findFirst({ where: { location, tenantId }, select: { id: true } });
     if (!menu) return NextResponse.json({ versions: [] });
 
     const versions = await prisma.menuVersion.findMany({

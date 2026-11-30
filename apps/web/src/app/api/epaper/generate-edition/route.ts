@@ -65,43 +65,57 @@ export async function POST(req: NextRequest) {
     const contentWindow = { since: winSince, until: winUntil };
     const referenceTime = winUntil.getTime();
 
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+
     let templates = await prisma.epaperTemplate.findMany({
-      where: { active: true },
+      where: { active: true, ...tenantWhere },
       orderBy: { sortOrder: "asc" },
     });
-    if (templates.length === 0) {
+    if (templates.length === 0 && !tenantId) {
       try {
         await seedEpaperTemplates(prisma);
         templates = await prisma.epaperTemplate.findMany({
-          where: { active: true },
+          where: { active: true, ...tenantWhere },
           orderBy: { sortOrder: "asc" },
         });
       } catch (err) {
         console.error("Auto-seeding epaper templates failed:", err);
       }
     }
+    if (templates.length === 0 && tenantId) {
+      // Fallback read of system templates if tenant hasn't customized templates yet
+      templates = await prisma.epaperTemplate.findMany({
+        where: { active: true, tenantId: null },
+        orderBy: { sortOrder: "asc" },
+      });
+    }
     if (templates.length === 0) {
       return NextResponse.json({ error: "No active templates found. Please seed templates first." }, { status: 400 });
     }
 
-    // One main edition row per day. Per-district editions are now pages within
-    // the same edition (v2 simplification - no more 9 separate EpaperEdition rows).
-    // సంపుటి/సంచిక computed from the Sept-2026 launch epoch; set on update too
-    // so re-generating an edition heals rows that predate auto-numbering.
     const { volumeNumber, issueNumber } = await computeVolumeIssue(date);
-    const edition = await prisma.epaperEdition.upsert({
-      where: { date_edition: { date, edition: "main" } },
-      update: { status: "draft", pageCount: templates.length, volumeNumber, issueNumber },
-      create: {
-        date,
-        edition: "main",
-        status: "draft",
-        pageCount: templates.length,
-        title: `${dateStr} Edition`,
-        volumeNumber,
-        issueNumber,
-      },
+    const existingEd = await prisma.epaperEdition.findFirst({
+      where: { date, edition: "main", ...tenantWhere },
+      select: { id: true },
     });
+    const edition = existingEd
+      ? await prisma.epaperEdition.update({
+          where: { id: existingEd.id },
+          data: { status: "draft", pageCount: templates.length, volumeNumber, issueNumber },
+        })
+      : await prisma.epaperEdition.create({
+          data: {
+            date,
+            edition: "main",
+            tenantId,
+            status: "draft",
+            pageCount: templates.length,
+            title: `${dateStr} Edition`,
+            volumeNumber,
+            issueNumber,
+          },
+        });
 
     // If pages already exist, snapshot before wiping so a re-generate is
     // reversible from the History panel.

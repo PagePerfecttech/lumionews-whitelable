@@ -17,7 +17,9 @@ export async function GET(req: NextRequest) {
     const statusParam = (searchParams.get("status") || "ALL").toUpperCase();
     const limit = Math.min(parseInt(searchParams.get("limit") || "100") || 100, 500);
 
-    const where: any = {};
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const baseWhere: any = tenantId ? { tenantId } : { tenantId: null };
+    const where: any = { ...baseWhere };
     if (statusParam !== "ALL") {
       if (!VALID_STATUSES.has(statusParam as any)) {
         return NextResponse.json({ error: `Invalid status '${statusParam}'` }, { status: 400 });
@@ -45,6 +47,7 @@ export async function GET(req: NextRequest) {
 
     const counts = await prisma.contentPayment.groupBy({
       by: ["status"],
+      where: baseWhere,
       _count: true,
     });
     const countMap: Record<string, number> = {};

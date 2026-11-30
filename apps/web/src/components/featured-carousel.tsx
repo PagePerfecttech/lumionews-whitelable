@@ -32,7 +32,7 @@ const FeaturedSwiper = dynamic(() => import("@/components/featured-swiper"), {
   loading: () => null,
 });
 
-export function FeaturedCarousel({ items }: { items: FeaturedArticle[] }) {
+export function FeaturedCarousel({ items, tenantPrefix = "" }: { items: FeaturedArticle[]; tenantPrefix?: string }) {
   const [enhanced, setEnhanced] = useState(false);
   const [index, setIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -58,9 +58,9 @@ export function FeaturedCarousel({ items }: { items: FeaturedArticle[] }) {
 
   if (items.length === 0) return null;
   // One story: a plain hero, never a carousel.
-  if (items.length === 1) return <FeaturedSlide article={items[0]} priority />;
+  if (items.length === 1) return <FeaturedSlide article={items[0]} priority tenantPrefix={tenantPrefix} />;
 
-  if (enhanced) return <FeaturedSwiper items={items} startIndex={index} />;
+  if (enhanced) return <FeaturedSwiper items={items} startIndex={index} tenantPrefix={tenantPrefix} />;
 
   // Static hero + real controls. Clicking a control both mounts Swiper and
   // tells it which slide to open on, so the first click is never swallowed.
@@ -71,7 +71,7 @@ export function FeaturedCarousel({ items }: { items: FeaturedArticle[] }) {
 
   return (
     <div className="af-carousel" ref={rootRef}>
-      <FeaturedSlide article={items[index]} priority={index === 0} />
+      <FeaturedSlide article={items[index]} priority={index === 0} tenantPrefix={tenantPrefix} />
 
       <div className="af-carousel-controls">
         <button

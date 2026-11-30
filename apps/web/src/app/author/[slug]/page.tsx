@@ -8,17 +8,16 @@ import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
 import { buildPersonSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
-import { getTenantConfig } from "@rayalaseema/config";
 import { getSiteConfig } from "@/lib/db-queries";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 // Phase A2 (#193) - route now keys on User.publicProfileSlug, not User.id.
 // Old /author/<cuid> URLs return 404 (clean cutover; same approach as A0 article
 // migration since the old URLs had no GSC equity to preserve).
-async function fetchAuthor(slug: string) {
+async function fetchAuthor(slug: string, tenantWhere: { tenantId: string } | { tenantId: null }) {
   return prisma.user.findFirst({
-    where: { publicProfileSlug: slug, active: true },
+    where: { publicProfileSlug: slug, active: true, ...tenantWhere },
     select: {
       id: true, name: true, bio: true, avatar: true, role: true,
       publicProfileSlug: true, twitterHandle: true, linkedinUrl: true,
@@ -29,21 +28,24 @@ async function fetchAuthor(slug: string) {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const author = await fetchAuthor(slug);
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const author = await fetchAuthor(slug, tenantWhere);
   if (!author) return { title: "Author not found" };
   const siteConfig = await getSiteConfig();
-  const brandName = siteConfig.site_title || getTenantConfig().name || "News Portal";
+  const brandName = siteConfig.site_title || reqTenant.name || "News Portal";
+  const canonical = `${reqTenant.siteUrl}${tenantPublicHref(`/author/${author.publicProfileSlug}`, reqTenant.pathPrefix)}`;
   return {
     title: `${author.name} | ${brandName}`,
     description: author.bio || `${author.name}, ${author.role} at ${brandName}. Read all articles by ${author.name}.`,
-    alternates: { canonical: `${SITE_URL}/author/${author.publicProfileSlug}` },
+    alternates: { canonical },
     // Author profiles are E-E-A-T/trust pages, not ranking targets:
     // noindex,follow (also covers the ?page=N pagination variants).
     robots: { index: false, follow: true },
     openGraph: {
       title: author.name,
       description: author.bio || undefined,
-      url: `${SITE_URL}/author/${author.publicProfileSlug}`,
+      url: canonical,
       type: "profile",
       locale: "te_IN",
       images: author.avatar ? [{ url: author.avatar }] : undefined,
@@ -61,22 +63,25 @@ export default async function AuthorPage({
   searchParams?: Promise<{ page?: string }>;
 }) {
   const { slug } = await params;
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   // Spec #4 F5 (#229) - pagination via ?page=N (1-indexed). Cap at the
   // floor of count / ARTICLES_PER_PAGE so deep ?page numbers don't fall
   // through to empty pages with no canonical signal.
   const sp = (await searchParams) || {};
   const pageRaw = Number(sp.page ?? 1);
   const page = Number.isFinite(pageRaw) && pageRaw >= 1 ? Math.floor(pageRaw) : 1;
-  const author = await fetchAuthor(slug);
+  const author = await fetchAuthor(slug, tenantWhere);
   if (!author) return notFound();
 
   const totalArticles = await prisma.content.count({
-    where: { type: "ARTICLE", authorId: author.id, status: "PUBLISHED" },
+    where: { type: "ARTICLE", authorId: author.id, status: "PUBLISHED", deletedAt: null, ...tenantWhere },
   });
   const totalPages = Math.max(1, Math.ceil(totalArticles / ARTICLES_PER_PAGE));
   const currentPage = Math.min(page, totalPages);
   const articles = await prisma.content.findMany({
-    where: { type: "ARTICLE", authorId: author.id, status: "PUBLISHED" },
+    where: { type: "ARTICLE", authorId: author.id, status: "PUBLISHED", deletedAt: null, ...tenantWhere },
     include: {
       category: { select: { name: true, nameEn: true, slug: true, color: true } },
       constituency: { select: { slug: true, district: { select: { slug: true } } } },
@@ -107,10 +112,10 @@ export default async function AuthorPage({
       affiliations: author.affiliations,
     },
     publisher: {
-      siteUrl: SITE_URL,
-      publicationName: getTenantConfig().name,
-      publicationNameTe: getTenantConfig().nameLocal || getTenantConfig().name,
-      logoUrl: getTenantConfig().assets?.logoHorizontalRed || getTenantConfig().assets?.logoLightUrl || `${SITE_URL}/logo.png`,
+      siteUrl: reqTenant.siteUrl,
+      publicationName: reqTenant.name || "News Portal",
+      publicationNameTe: reqTenant.nameLocal || reqTenant.name || "News Portal",
+      logoUrl: reqTenant.logoUrl || `${reqTenant.siteUrl}/logo.png`,
     },
   });
 
@@ -180,7 +185,7 @@ export default async function AuthorPage({
         </h2>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {articles.map((a) => (
-            <Link key={a.id} href={articleHref(a)} style={{ textDecoration: "none" }}>
+            <Link key={a.id} href={ph(articleHref(a))} style={{ textDecoration: "none" }}>
               <div style={{
                 background: "#fff", borderRadius: 8, padding: "12px 16px", boxShadow: "0 1px 2px rgba(0,0,0,0.04)",
                 display: "flex", alignItems: "center", gap: 14, transition: "box-shadow 0.15s",
@@ -210,7 +215,7 @@ export default async function AuthorPage({
           <nav style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 24, gap: 12 }}>
             {currentPage > 1 ? (
               <a
-                href={`/author/${author.publicProfileSlug}${currentPage > 2 ? `?page=${currentPage - 1}` : ""}`}
+                href={ph(`/author/${author.publicProfileSlug}${currentPage > 2 ? `?page=${currentPage - 1}` : ""}`)}
                 rel="prev"
                 style={{ padding: "8px 14px", border: "1px solid #d1d5db", borderRadius: 6, color: "var(--color-brand)", textDecoration: "none", fontSize: 14 }}
               >
@@ -222,7 +227,7 @@ export default async function AuthorPage({
             </span>
             {currentPage < totalPages ? (
               <a
-                href={`/author/${author.publicProfileSlug}?page=${currentPage + 1}`}
+                href={ph(`/author/${author.publicProfileSlug}?page=${currentPage + 1}`)}
                 rel="next"
                 style={{ padding: "8px 14px", border: "1px solid #d1d5db", borderRadius: 6, color: "var(--color-brand)", textDecoration: "none", fontSize: 14 }}
               >

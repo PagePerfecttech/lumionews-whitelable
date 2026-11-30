@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { pickLeastLoadedReviewer } from "@/lib/reviewer-assignment";
+import { requireKyc } from "@/lib/kyc-guard";
+import { pingWebRevalidate } from "@/lib/revalidate-web";
 
 // ============ /api/review ============
 // Editorial review queue. Reads + writes the unified `Content` table.
@@ -47,15 +49,13 @@ export async function GET(req: NextRequest) {
   try {
     const role = session.user.role;
     const userId = session.user.id;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
     const status = req.nextUrl.searchParams.get("status") || "SUBMITTED";
 
-    const where: any = { status, type: "ARTICLE" };
+    const where: any = { status, type: "ARTICLE", deletedAt: null, ...tenantWhere };
 
     if (role === "SUB_EDITOR") {
-      // Sub-editor view: articles AUTO-ASSIGNED to them, plus the pool of
-      // unassigned articles in their categories (the fallback when no
-      // sub-editor was available at submit time). Anything assigned to a
-      // different sub-editor is hidden - strict assignment, no poaching.
       const assignments = await prisma.userCategory.findMany({
         where: { userId },
         select: { categoryId: true },
@@ -66,24 +66,19 @@ export async function GET(req: NextRequest) {
         { assignedReviewerId: null, categoryId: { in: categoryIds } },
       ];
     }
-    // EDITOR and ADMIN see all.
 
     const articles = await prisma.content.findMany({
       where,
       include: {
         category: { select: { name: true, nameEn: true, color: true } },
         author: { select: { name: true } },
-        // Surface the assigned reviewer so the queue can flag "mine" vs
-        // "pool" rows and the editor/admin can see who's responsible.
         assignedReviewer: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: "desc" },
       take: 50,
     });
 
-    // Counts must respect the same scoping as the list - otherwise a sub
-    // editor's tab badge says "5" but the table shows their 2 visible rows.
-    const countWhere: any = { type: "ARTICLE" };
+    const countWhere: any = { type: "ARTICLE", deletedAt: null, ...tenantWhere };
     if (where.OR) countWhere.OR = where.OR;
     if (where.categoryId) countWhere.categoryId = where.categoryId;
     const counts = await prisma.content.groupBy({
@@ -153,19 +148,33 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantSlug = req.headers.get("x-tenant-slug");
+
+    // KYC gate for non-ADMIN editorial review/publish actions
+    const kycBlock = await requireKyc({ id: userId, role }, `review action (${action})`);
+    if (kycBlock) return kycBlock;
+
     // Everything below runs in a single transaction so a partial failure
     // never leaves the Content + Payment + AuditLog rows out of sync.
     const result = await prisma.$transaction(async (tx) => {
-      const article = await tx.content.findUnique({
-        where: { id: articleId },
+      const article = await tx.content.findFirst({
+        where: { id: articleId, ...(tenantId ? { tenantId } : {}) },
         select: {
           id: true, type: true, status: true, categoryId: true, authorId: true,
+          slug: true, tenantId: true, needsPibApproval: true, pibApprovedAt: true,
           assignedReviewerId: true,
           payments: { select: { id: true, status: true } },
         },
       });
       if (!article || article.type !== "ARTICLE") {
         throw new WorkflowError(404, "Article not found");
+      }
+      if (role === "REPORTER" && article.authorId !== userId) {
+        throw new WorkflowError(403, "Reporters can only submit their own articles");
+      }
+      if (action === "publish" && article.needsPibApproval && !article.pibApprovedAt) {
+        throw new WorkflowError(403, "PIB approval is required before publishing this article");
       }
       const payment = article.payments[0]; // 1-1 in practice (contentId @unique)
 
@@ -238,6 +247,7 @@ export async function POST(req: NextRequest) {
               data: {
                 contentId: articleId!,
                 journalistId: article.authorId,
+                tenantId: article.tenantId,
                 baseAmount: paymentAmount!,
                 totalAmount: paymentAmount!,
                 currency: "INR",
@@ -368,6 +378,10 @@ export async function POST(req: NextRequest) {
 
       return { newStatus: transition.newStatus };
     });
+
+    if (action === "publish" || action === "unpublish") {
+      pingWebRevalidate([], tenantSlug);
+    }
 
     return NextResponse.json({ success: true, ...result });
   } catch (e: any) {

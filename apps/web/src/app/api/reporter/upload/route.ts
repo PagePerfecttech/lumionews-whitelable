@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getReporterId } from "@/lib/reporter-auth";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { getReporterContext } from "@/lib/reporter-auth";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { sniffImageMime } from "@/lib/image-magic";
 
 const EXT_BY_TYPE: Record<string, string> = {
@@ -21,11 +21,13 @@ const EXT_BY_TYPE: Record<string, string> = {
 //      `malware.html` renamed to `photo.jpg` can otherwise sneak in and
 //      get served back as an XSS payload from Azure Blob).
 export async function POST(req: NextRequest) {
-  if (!(await getReporterId(req))) {
+  const reporter = await getReporterContext(req);
+  if (!reporter) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!blobConfigured()) {
-    return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
+  const overrides = await resolveTenantStorageOverrides(reporter.tenantId);
+  if (!blobConfigured() && !overrides?.endpoint) {
+    return NextResponse.json({ error: "Object storage not configured" }, { status: 503 });
   }
   try {
     const formData = await req.formData();
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const url = await uploadBuffer(buffer, EXT_BY_TYPE[detected], detected);
+    const url = await uploadBuffer(buffer, EXT_BY_TYPE[detected], detected, overrides);
 
     return NextResponse.json({ url, size: file.size });
   } catch (e: any) {

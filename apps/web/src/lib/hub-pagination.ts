@@ -13,6 +13,7 @@
 
 import { prisma } from "@rayalaseema/db";
 import type { Prisma } from "@prisma/client";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 /** Page 1 sizes match what the existing hub components already render, so
  *  page 2 starts exactly where the hub visually stops. */
@@ -83,10 +84,12 @@ export async function getHubPage(
   page: number,
   pageSize: number,
 ): Promise<{ articles: HubArticle[]; total: number; pages: number }> {
+  const reqTenant = await resolveRequestTenant();
+  const scopedWhere: Prisma.ContentWhereInput = { ...where, ...getTenantContentWhere(reqTenant) };
   const [total, articles] = await Promise.all([
-    prisma.content.count({ where }),
+    prisma.content.count({ where: scopedWhere }),
     prisma.content.findMany({
-      where,
+      where: scopedWhere,
       orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -99,6 +102,8 @@ export async function getHubPage(
 /** Total page count for a hub, used to decide whether page 1 shows an
  *  "older stories" link and to enumerate pages in the sitemap. */
 export async function getHubPageCount(where: Prisma.ContentWhereInput, pageSize: number): Promise<number> {
-  const total = await prisma.content.count({ where });
+  const reqTenant = await resolveRequestTenant();
+  const scopedWhere: Prisma.ContentWhereInput = { ...where, ...getTenantContentWhere(reqTenant) };
+  const total = await prisma.content.count({ where: scopedWhere });
   return Math.max(1, Math.ceil(total / pageSize));
 }

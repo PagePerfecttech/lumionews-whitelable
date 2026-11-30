@@ -18,7 +18,7 @@
 // Perplexity-User is the on-demand fetcher).
 
 import type { MetadataRoute } from "next";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 const PUBLIC_DISALLOW = [
   "/api/",
@@ -62,8 +62,9 @@ const AI_SEARCH_BOTS = [
   "Claude-Web",      // Claude's on-demand web fetch
 ];
 
-export default function robots(): MetadataRoute.Robots {
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const reqTenant = await resolveRequestTenant();
+  const siteUrl = reqTenant.siteUrl;
   return {
     rules: [
       // Generic crawlers: allow with the usual exclusions.

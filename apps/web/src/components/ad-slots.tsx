@@ -166,8 +166,9 @@ function AdSenseUnit({ slot, format, style, responsive }: {
 
   useEffect(() => {
     fetch("/api/config").then((r) => r.json()).then((cfg) => {
-      if (cfg.google_adsense_id) {
-        setAdsenseId(cfg.google_adsense_id);
+      const client = cfg.google_adsense_id || cfg.google_adsense_client;
+      if (client) {
+        setAdsenseId(client);
         const configKey = slotConfigKeys[slot];
         if (configKey && cfg[configKey]) setSlotId(cfg[configKey]);
       }

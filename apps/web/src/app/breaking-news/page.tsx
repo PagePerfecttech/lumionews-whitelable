@@ -14,20 +14,21 @@ import { prisma } from "@rayalaseema/db";
 import { getTrendingArticles } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
-
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 // Breaking news changes fast - revalidate often.
 export const revalidate = 30;
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
-
-export const metadata: Metadata = {
-  title: "బ్రేకింగ్ న్యూస్ | Breaking News",
-  description:
-    "తాజా బ్రేకింగ్ న్యూస్ అప్‌డేట్‌లు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ ముఖ్యాంశాలు.",
-  alternates: { canonical: `${SITE_URL}/breaking-news` },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  return {
+    title: "బ్రేకింగ్ న్యూస్ | Breaking News",
+    description:
+      "తాజా బ్రేకింగ్ న్యూస్ అప్‌డేట్‌లు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ ముఖ్యాంశాలు.",
+    alternates: { canonical: `${reqTenant.siteUrl}${tenantPublicHref("/breaking-news", reqTenant.pathPrefix)}` },
+  };
+}
 
 function timeAgo(d: Date): string {
   const m = Math.floor((Date.now() - d.getTime()) / 60000);
@@ -39,10 +40,13 @@ function timeAgo(d: Date): string {
 }
 
 export default async function BreakingPage() {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   const now = new Date();
   const [rows, trending] = await Promise.all([
     prisma.content.findMany({
-      where: { type: "BREAKING_NEWS", status: "PUBLISHED" },
+      where: { type: "BREAKING_NEWS", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { createdAt: "desc" },
       select: { id: true, title: true, createdAt: true, payload: true, featuredImage: true },
     }),
@@ -87,10 +91,10 @@ export default async function BreakingPage() {
                 </p>
                 <div className="bn-empty-cta">
                   <Button asChild size="lg" className="h-11 rounded-xl px-6 text-sm font-bold">
-                    <Link href="/latest-news-list">తాజా వార్తలు చూడండి</Link>
+                    <Link href={ph("/latest-news-list")}>తాజా వార్తలు చూడండి</Link>
                   </Button>
                   <Button asChild size="lg" variant="outline" className="h-11 rounded-xl px-6 text-sm font-bold">
-                    <Link href="/">హోమ్‌కి వెళ్లండి</Link>
+                    <Link href={ph("/")}>హోమ్‌కి వెళ్లండి</Link>
                   </Button>
                 </div>
               </div>
@@ -116,7 +120,7 @@ export default async function BreakingPage() {
                     </>
                   );
                   return (
-                    <Link key={item.id} href={`/breaking-news/${item.id}`} className="bn-card bn-card--link">
+                    <Link key={item.id} href={ph(`/breaking-news/${item.id}`)} className="bn-card bn-card--link">
                       {inner}
                     </Link>
                   );
@@ -135,7 +139,7 @@ export default async function BreakingPage() {
                 <ol className="bn-trend-list">
                   {trending.map((t, i) => (
                     <li key={t.id}>
-                      <Link href={articleHref(t as never)} className="bn-trend-row">
+                      <Link href={ph(articleHref(t as never))} className="bn-trend-row">
                         <span className={`bn-trend-num${i < 3 ? " is-top" : ""}`}>{String(i + 1).padStart(2, "0")}</span>
                         <span className="bn-trend-title">{cleanHeadline(t.title)}</span>
                       </Link>

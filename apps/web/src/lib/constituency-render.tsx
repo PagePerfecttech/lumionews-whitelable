@@ -17,21 +17,22 @@ import { constituencyHref } from "@/lib/constituency-href";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { HUB_PAGE_SIZE, constituencyWhere, getHubPageCount } from "@/lib/hub-pagination";
 import { metaTitle, metaDescription } from "@/lib/meta-text";
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 export async function buildConstituencyMetadata(districtSlug: string, constituencySlug: string): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const constituency = await prisma.constituency.findUnique({
     where: { slug: constituencySlug },
     include: { district: true },
   });
   if (!constituency) return { title: "Constituency not found" };
-  const url = `${SITE_URL}${constituencyHref(constituency.district.slug, constituency.slug)}`;
+  const url = `${reqTenant.siteUrl}${tenantPublicHref(constituencyHref(constituency.district.slug, constituency.slug), reqTenant.pathPrefix)}`;
   // metaTitle/metaDescription keep long constituency names (Thamballapalle,
   // Anantapur Urban) inside the SERP window; short names keep the suffix.
   const title = metaTitle(`${constituency.nameEn} Constituency News - ${constituency.name} వార్తలు`);
-  const brandName = getTenantConfig().name || "News Portal";
+  const brandName = reqTenant.name || "News Portal";
   const description = metaDescription(
     `${constituency.nameEn} (${constituency.name}) నియోజకవర్గం తాజా వార్తలు, రాజకీయాలు, MLA, అభివృద్ధి. ${constituency.district.nameEn} district news from ${brandName}.`,
   );
@@ -54,6 +55,9 @@ export async function buildConstituencyMetadata(districtSlug: string, constituen
 }
 
 export async function ConstituencyView({ districtSlug, constituencySlug }: { districtSlug: string; constituencySlug: string }) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   const constituency = await prisma.constituency.findUnique({
     where: { slug: constituencySlug },
     include: { district: true, mandals: { orderBy: { sortOrder: "asc" } } },
@@ -64,11 +68,11 @@ export async function ConstituencyView({ districtSlug, constituencySlug }: { dis
   // Canonical-URL guard: the district segment must match the constituency's
   // real district. /wrong-district/adoni 301s to /kurnool/adoni.
   if (constituency.district.slug !== districtSlug) {
-    permanentRedirect(constituencyHref(constituency.district.slug, constituency.slug));
+    permanentRedirect(ph(constituencyHref(constituency.district.slug, constituency.slug)));
   }
 
   const articles = await prisma.content.findMany({
-    where: { type: "ARTICLE", status: "PUBLISHED", constituencyId: constituency.id },
+    where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere, constituencyId: constituency.id },
     include: {
       category: { select: { name: true, slug: true, color: true } },
       author: { select: { name: true } },
@@ -83,8 +87,8 @@ export async function ConstituencyView({ districtSlug, constituencySlug }: { dis
 
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [
-      { name: "Home", url: SITE_URL },
-      { name: constituency.district.name, url: `${SITE_URL}/${constituency.district.slug}` },
+      { name: "Home", url: reqTenant.siteUrl },
+      { name: constituency.district.name, url: `${reqTenant.siteUrl}${ph(`/${constituency.district.slug}`)}` },
       { name: constituency.name },
     ],
   });
@@ -114,7 +118,7 @@ export async function ConstituencyView({ districtSlug, constituencySlug }: { dis
         {articles.length > 0 ? (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
             {articles.map((article) => (
-              <Link key={article.id} href={articleHref(article as never)} style={{ textDecoration: "none" }}>
+              <Link key={article.id} href={ph(articleHref(article as never))} style={{ textDecoration: "none" }}>
                 <div style={{ background: "#fff", borderRadius: 8, overflow: "hidden", border: "1px solid #eee" }}>
                   {article.featuredImage && (
                     <img src={article.featuredImage} alt={article.title} style={{ width: "100%", aspectRatio: "16/10", objectFit: "cover" }} />
@@ -139,7 +143,7 @@ export async function ConstituencyView({ districtSlug, constituencySlug }: { dis
           <div style={{ textAlign: "center", padding: 60, background: "#fff", borderRadius: 10, border: "1px solid #eee" }}>
             <p style={{ fontSize: 18, fontWeight: 700, color: "#333" }}>{constituency.name} వార్తలు త్వరలో...</p>
             <p style={{ fontSize: 14, color: "#888", marginTop: 8 }}>No articles tagged to this constituency yet. Articles will appear here when reporters tag them to this location.</p>
-            <Link href={`/${constituency.district.slug}`} style={{ display: "inline-block", marginTop: 16, padding: "10px 24px", background: "var(--color-brand)", color: "#fff", borderRadius: 8, fontWeight: 700, textDecoration: "none" }}>
+            <Link href={ph(`/${constituency.district.slug}`)} style={{ display: "inline-block", marginTop: 16, padding: "10px 24px", background: "var(--color-brand)", color: "#fff", borderRadius: 8, fontWeight: 700, textDecoration: "none" }}>
               Back to {constituency.district.name}
             </Link>
           </div>

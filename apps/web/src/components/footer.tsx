@@ -5,17 +5,13 @@ import Link from "next/link";
 import Image from "next/image";
 import { getTenantConfig } from "@rayalaseema/config";
 import { categoryHref, normalizeSectionHref } from "@/lib/category-href";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 interface FooterProps {
   config?: Record<string, string>;
-  // Server-fetched FOOTER menu items. When provided (via SiteFooter / a server
-  // page), the columns render in the initial HTML - no empty-then-grow reflow,
-  // so scroll position is preserved on refresh. Omitted on client-only pages,
-  // which fall back to the mount fetch.
   footerItems?: any[];
-  // Mega-footer columns (all districts + all categories) - server-provided by
-  // SiteFooter; rendered after the Menu Builder columns as crawl insurance.
   megaColumns?: FooterColumn[];
+  tenantPrefix?: string;
 }
 
 // A footer nav column = one top-level menu item (the heading) + its children
@@ -63,8 +59,9 @@ function buildFooterColumns(items: any[]): FooterColumn[] {
     .filter((col) => col.links.length > 0);
 }
 
-export function Footer({ config: initialConfig = {}, footerItems, megaColumns }: FooterProps) {
+export function Footer({ config: initialConfig = {}, footerItems, megaColumns, tenantPrefix = "" }: FooterProps) {
   const tenant = getTenantConfig();
+  const ph = (p: string) => tenantPublicHref(p, tenantPrefix);
   const [config, setConfig] = useState(initialConfig);
   // Admin-published FOOTER menu. SSR'd via `footerItems` when provided (no
   // reflow on refresh); otherwise fetched on mount.
@@ -225,7 +222,7 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
                         {link.name}
                       </a>
                     ) : (
-                      <Link href={link.href} className="hover:text-white transition-colors">
+                      <Link href={ph(link.href)} className="hover:text-white transition-colors">
                         {link.name}
                       </Link>
                     )}
@@ -246,7 +243,7 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
                 <h4 className="text-white font-semibold mb-3 text-sm uppercase tracking-wider">{col.heading}</h4>
                 <div style={{ display: "flex", flexWrap: "wrap", columnGap: 18, rowGap: 6 }}>
                   {col.links.map((l) => (
-                    <Link key={l.href} href={l.href} className="hover:text-white transition-colors" style={{ fontSize: 13 }}>
+                    <Link key={l.href} href={ph(l.href)} className="hover:text-white transition-colors" style={{ fontSize: 13 }}>
                       {l.name}
                     </Link>
                   ))}
@@ -286,9 +283,11 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
               </p>
             )}
             <p className="mt-1">
-              <Link href="/corrections-policy" className="text-gray-300 hover:text-white">Report a correction</Link>
+              <Link href={ph("/corrections-policy")} className="text-gray-300 hover:text-white">Report a correction</Link>
               {" · "}
-              <Link href="/grievance" className="text-gray-300 hover:text-white">Grievance Redressal</Link>
+              <Link href={ph("/grievance")} className="text-gray-300 hover:text-white">Grievance Redressal</Link>
+              {" · "}
+              <Link href={ph("/advertise")} className="text-gray-300 hover:text-white">Advertise</Link>
             </p>
           </div>
 
@@ -305,17 +304,17 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
               </p>
             )}
             <p className="mt-1">
-              <Link href="/ethics-policy" className="text-gray-300 hover:text-white">Code of Ethics</Link>
+              <Link href={ph("/ethics-policy")} className="text-gray-300 hover:text-white">Code of Ethics</Link>
               {" · "}
-              <Link href="/ownership" className="text-gray-300 hover:text-white">Ownership &amp; Funding</Link>
+              <Link href={ph("/ownership")} className="text-gray-300 hover:text-white">Ownership &amp; Funding</Link>
               {" · "}
-              <Link href="/terms" className="text-gray-300 hover:text-white">Terms</Link>
+              <Link href={ph("/terms")} className="text-gray-300 hover:text-white">Terms</Link>
               {" · "}
-              <Link href="/privacy" className="text-gray-300 hover:text-white">Privacy</Link>
+              <Link href={ph("/privacy")} className="text-gray-300 hover:text-white">Privacy</Link>
               {" · "}
-              <Link href="/refund-policy" className="text-gray-300 hover:text-white">Refunds</Link>
+              <Link href={ph("/refund-policy")} className="text-gray-300 hover:text-white">Refunds</Link>
               {" · "}
-              <Link href="/shipping-policy" className="text-gray-300 hover:text-white">Delivery</Link>
+              <Link href={ph("/shipping-policy")} className="text-gray-300 hover:text-white">Delivery</Link>
             </p>
           </div>
         </div>
@@ -326,7 +325,7 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns }:
         <div className="container-news py-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-gray-500">
           <p>
             &copy; {new Date().getFullYear()}{" "}
-            {config.publisher_legal_name || tenant.organization.legalName || "LumioVex Media"}. All rights reserved.
+            {config.publisher_legal_name || config.site_title || tenant.organization.legalName || "NewsLinks"}. All rights reserved.
           </p>
           <p>
             Developed by{" "}

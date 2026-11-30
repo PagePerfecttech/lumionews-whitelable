@@ -99,8 +99,20 @@ const RESERVED_PATHS = new Set([
   "breaking-news", "latest-news-list", "tag", "category", "search", "district",
   "constituency", "archive", "page", "page-builder", "content", "rss",
   "cricket", "cinema", "gold-rate", "mandi-prices", "weather", "devotional",
-  "horoscope", "results", "author", "verify"
+  "horoscope", "results", "author", "verify",
+  "ads", "polls", "live-tv", "advertise",
+  "youtube", "trending", "profile-requests", "settings", "menu-builder",
+  "epaper-templates", "audit-log", "api-status",
+  // Common category & regional district slugs so bare platform paths never collide with tenants
+  "politics", "andhra-pradesh", "telangana", "national", "world", "sports",
+  "entertainment", "business", "tech", "education", "health", "crime", "spiritual",
+  "kurnool", "nandyal", "ananthapuramu", "anantapur", "sri-sathya-sai",
+  "kadapa", "ysr-kadapa", "annamayya", "tirupati", "chittoor",
 ]);
+
+export function isReservedPathSegment(segment: string): boolean {
+  return RESERVED_PATHS.has(segment.toLowerCase());
+}
 
 /**
  * Resolves tenant slug from domain or path
@@ -114,7 +126,8 @@ export function resolveTenantSlug(host: string, pathname: string): {
   const isPlatformHost =
     cleanHost === "newslinks.in" ||
     cleanHost === "newslink.in" ||
-    cleanHost === "localhost";
+    cleanHost === "localhost" ||
+    cleanHost === "127.0.0.1";
 
   // Case 1: Custom domain match (e.g. arjunnews.in or acps.smsinfotek.in)
   if (DOMAIN_MAP[cleanHost]) {
@@ -211,7 +224,7 @@ export async function getActiveTenant(): Promise<TenantData> {
     }
 
     // Check database by custom domain
-    if (cleanHost && !cleanHost.includes("newslinks.in") && cleanHost !== "localhost") {
+    if (cleanHost && !cleanHost.includes("newslinks.in") && cleanHost !== "localhost" && cleanHost !== "127.0.0.1") {
       const dbTenant = await prisma.tenant.findFirst({
         where: {
           OR: [
@@ -242,8 +255,18 @@ export async function getActiveTenant(): Promise<TenantData> {
       }
     }
   } catch {
-    // If called outside request context (e.g. build time), return default
+    // If called outside request context (e.g. build time), return neutral fallback
   }
 
-  return DEFAULT_TENANTS.acps;
+  return {
+    id: "platform",
+    name: "NewsLinks",
+    nameLocal: "న్యూస్‌లింక్స్",
+    slug: "platform",
+    primaryColor: "#C41E3A",
+    themeColor: "#0F172A",
+    accentColor: "#E11D48",
+    status: "ACTIVE",
+    planId: "pro",
+  };
 }

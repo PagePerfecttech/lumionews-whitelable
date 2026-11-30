@@ -12,23 +12,26 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 const PAGE_SIZE = 24;
 
-export const metadata: Metadata = {
-  title: "ఫోటో గ్యాలరీ",
-  description: "తాజా ఫోటో గ్యాలరీలు - రాజకీయాలు, క్రీడలు, సాంస్కృతిక కార్యక్రమాలు, వార్తలు.",
-  alternates: { canonical: `${SITE_URL}/gallery` },
-  openGraph: {
+export async function generateMetadata(): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  const canonical = `${reqTenant.siteUrl}${tenantPublicHref("/gallery", reqTenant.pathPrefix)}`;
+  return {
     title: "ఫోటో గ్యాలరీ",
-    url: `${SITE_URL}/gallery`,
-    type: "website",
-    locale: "te_IN",
-  },
-};
+    description: "తాజా ఫోటో గ్యాలరీలు - రాజకీయాలు, క్రీడలు, సాంస్కృతిక కార్యక్రమాలు, వార్తలు.",
+    alternates: { canonical },
+    openGraph: {
+      title: "ఫోటో గ్యాలరీ",
+      url: canonical,
+      type: "website",
+      locale: "te_IN",
+    },
+  };
+}
 
 interface GalleryRow {
   id: string;
@@ -55,9 +58,13 @@ export default async function GalleryIndexPage({
   const page = Math.max(1, parseInt(pageRaw || "1", 10) || 1);
   const skip = (page - 1) * PAGE_SIZE;
 
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+
   const [galleries, total, config] = await Promise.all([
     prisma.content.findMany({
-      where: { type: "PHOTO_GALLERY", status: "PUBLISHED" },
+      where: { type: "PHOTO_GALLERY", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       select: {
         id: true,
@@ -72,7 +79,7 @@ export default async function GalleryIndexPage({
       skip,
     }),
     prisma.content.count({
-      where: { type: "PHOTO_GALLERY", status: "PUBLISHED" },
+      where: { type: "PHOTO_GALLERY", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
     }),
     getSiteConfig(),
   ]);
@@ -115,7 +122,7 @@ export default async function GalleryIndexPage({
             {(galleries as GalleryRow[]).map((g) => {
               const count = countPhotos(g.payload);
               return (
-                <Link key={g.id} href={`/gallery/${g.slug}`} className="gi-item">
+                <Link key={g.id} href={ph(`/gallery/${g.slug}`)} className="gi-item">
                   <div className="gi-img">
                     {g.featuredImage ? (
                       <img src={g.featuredImage} alt={g.title} loading="lazy" />
@@ -155,7 +162,7 @@ export default async function GalleryIndexPage({
             }}
           >
             {page > 1 && (
-              <Link href={`/gallery?page=${page - 1}`} className="gi-pg">
+              <Link href={ph(`/gallery?page=${page - 1}`)} className="gi-pg">
                 ← మునుపటి
               </Link>
             )}
@@ -163,7 +170,7 @@ export default async function GalleryIndexPage({
               {page} / {totalPages}
             </span>
             {page < totalPages && (
-              <Link href={`/gallery?page=${page + 1}`} className="gi-pg">
+              <Link href={ph(`/gallery?page=${page + 1}`)} className="gi-pg">
                 తరువాతి →
               </Link>
             )}

@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { Loader2, Rss } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 export default function DeprecatedNewsFeedPage() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
 
   useEffect(() => {
-    router.replace("/admin/rss-import");
-  }, [router]);
+    router.replace(adminHref("/admin/rss-import"));
+  }, [router, adminHref]);
 
   return (
     <div className="flex flex-col items-center justify-center min-h-[50vh] p-6 text-center space-y-4">
@@ -25,7 +27,7 @@ export default function DeprecatedNewsFeedPage() {
       <div className="flex items-center gap-2 pt-2">
         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
         <Button asChild size="sm">
-          <Link href="/admin/rss-import">Go to RSS Import</Link>
+          <Link href={adminHref("/admin/rss-import")}>Go to RSS Import</Link>
         </Button>
       </div>
     </div>

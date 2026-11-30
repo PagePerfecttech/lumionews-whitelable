@@ -24,11 +24,11 @@ import {
   getHubPageCount,
 } from "@/lib/hub-pagination";
 import { isJunkTagSlug } from "@/lib/tag-indexing";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 const DEFAULT_TOPIC_INDEX_THRESHOLD = 10;
 
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 // Daily-refresh utility pages with sole-supply data (district mandi prices,
 // local gold rate, horoscope). Missing from the sitemap until 2026-08-25 -
@@ -44,23 +44,21 @@ const TRUST_PAGES = [
 ];
 
 export async function GET() {
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const siteUrl = reqTenant.siteUrl;
   const now = new Date().toISOString();
 
   const [categories, districts, constituencies, videos] = await Promise.all([
-    prisma.category.findMany({ where: { active: true }, select: { slug: true } }),
+    prisma.category.findMany({ where: { active: true, ...tWhere }, select: { id: true, slug: true } }),
     prisma.district.findMany({ select: { slug: true }, orderBy: { sortOrder: "asc" } }),
     prisma.constituency.findMany({
       where: { active: true },
       select: { slug: true, district: { select: { slug: true } } },
       orderBy: { acNumber: "asc" },
     }),
-    // Video + shorts pages (Content type=VIDEO | REEL), all served at
-    // /videos/<slug>. They live here rather than in a month shard because the
-    // shards are defined by article publish month; the <video:video> metadata
-    // is carried separately by /video-sitemap.xml.
     prisma.content.findMany({
-      where: { type: { in: ["VIDEO", "REEL"] }, status: "PUBLISHED", deletedAt: null, slug: { not: null } },
+      where: { type: { in: ["VIDEO", "REEL"] }, status: "PUBLISHED", deletedAt: null, slug: { not: null }, ...tWhere },
       select: { slug: true, updatedAt: true },
       orderBy: { publishedAt: "desc" },
     }),
@@ -95,9 +93,7 @@ export async function GET() {
   const [categoryPages, districtPages, constituencyPages] = await Promise.all([
     Promise.all(
       categories.map(async (c) => {
-        const row = await prisma.category.findUnique({ where: { slug: c.slug }, select: { id: true } });
-        if (!row) return { slug: c.slug, pages: 1 };
-        return { slug: c.slug, pages: await getHubPageCount(categoryWhere(row.id), HUB_PAGE_SIZE.category) };
+        return { slug: c.slug, pages: await getHubPageCount({ ...categoryWhere(c.id), ...tWhere }, HUB_PAGE_SIZE.category) };
       }),
     ),
     Promise.all(

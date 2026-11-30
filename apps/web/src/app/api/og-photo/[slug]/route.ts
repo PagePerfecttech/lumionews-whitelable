@@ -10,18 +10,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { prisma } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const runtime = "nodejs";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const article = await prisma.content.findUnique({
-    where: { slug },
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const article = await prisma.content.findFirst({
+    where: { slug, deletedAt: null, ...tWhere },
     select: { featuredImage: true },
   });
 
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+  const siteUrl = reqTenant.siteUrl;
   if (!article?.featuredImage) {
     return NextResponse.redirect(`${siteUrl}/api/og/${slug}`, 302);
   }

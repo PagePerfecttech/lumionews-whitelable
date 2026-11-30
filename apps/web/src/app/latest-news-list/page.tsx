@@ -10,23 +10,27 @@ import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 export const revalidate = 60; // refresh the feed every minute
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
-
-export const metadata: Metadata = {
-  title: "తాజా వార్తలు | Latest News",
-  description:
-    "తాజా వార్తలు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ, అంతర్జాతీయ, క్రీడలు, సినిమా తాజా అప్‌డేట్‌లు.",
-  alternates: { canonical: `${SITE_URL}/latest-news-list` },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  return {
+    title: "తాజా వార్తలు | Latest News",
+    description:
+      "తాజా వార్తలు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ, అంతర్జాతీయ, క్రీడలు, సినిమా తాజా అప్‌డేట్‌లు.",
+    alternates: { canonical: `${reqTenant.siteUrl}${tenantPublicHref("/latest-news-list", reqTenant.pathPrefix)}` },
+  };
+}
 
 export default async function LatestNewsListPage() {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   const rows = await prisma.content.findMany({
-    where: { type: "ARTICLE", status: "PUBLISHED" },
+    where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
     orderBy: { publishedAt: "desc" },
     take: 48,
     select: {
@@ -54,7 +58,7 @@ export default async function LatestNewsListPage() {
         ) : (
           <div className="lnl-grid">
             {rows.map((a) => (
-              <Link key={a.id} href={articleHref(a as never)} className="lnl-card">
+              <Link key={a.id} href={ph(articleHref(a as never))} className="lnl-card">
                 <span className="lnl-thumb">
                   {a.featuredImage ? (
                     <img src={a.featuredImage} alt={cleanHeadline(a.title)} loading="lazy" />

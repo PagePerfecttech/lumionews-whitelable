@@ -26,9 +26,7 @@ export default async function AboutPage() {
   const brand = config.site_title || config.publisher_brand_name || "News Portal";
   const brandLocal = config.site_title_local || brand;
   const legal = config.publisher_legal_name || brand;
-  const coverageArea =
-    config.coverage_area ||
-    "కర్నూలు, నంద్యాల, అనంతపురం, శ్రీ సత్యసాయి, వైఎస్సార్ కడప, అన్నమయ్య, తిరుపతి, చిత్తూరు తదితర ప్రాంతాలు";
+  const coverageArea = config.coverage_area || brandLocal;
   const editorialEmail = config.editorial_email || config.contact_email || "";
 
   return (

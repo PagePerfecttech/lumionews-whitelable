@@ -17,6 +17,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ loca
     const location = parseLocation(slug);
     if (!location) return NextResponse.json({ error: "Invalid location" }, { status: 400 });
 
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const validated = safeValidateMenuItems(body.items);
     if (!validated.success) {
@@ -26,10 +27,25 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ loca
       }, { status: 400 });
     }
 
-    const menu = await prisma.menu.update({
-      where: { location },
-      data: { draftItems: validated.data as any },
+    const existing = await prisma.menu.findFirst({
+      where: { location, tenantId },
+      select: { id: true },
     });
+    const menu = existing
+      ? await prisma.menu.update({
+          where: { id: existing.id },
+          data: { draftItems: validated.data as any },
+        })
+      : await prisma.menu.create({
+          data: {
+            location,
+            tenantId,
+            name: location,
+            items: [],
+            draftItems: validated.data as any,
+            isPublished: false,
+          },
+        });
     return NextResponse.json({ ok: true, updatedAt: menu.updatedAt });
   } catch (e) { return apiError(e); }
 }

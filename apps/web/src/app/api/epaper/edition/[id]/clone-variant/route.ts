@@ -28,15 +28,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "'main' is reserved - pick a district slug" }, { status: 400 });
     }
 
-    const source = await prisma.epaperEdition.findUnique({
-      where: { id },
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const source = await prisma.epaperEdition.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : {}) },
       include: { pages: { orderBy: { pageNumber: "asc" } } },
     });
     if (!source) return NextResponse.json({ error: "Source edition not found" }, { status: 404 });
 
     // Refuse if variant already exists - clone is not a destructive op.
-    const existing = await prisma.epaperEdition.findUnique({
-      where: { date_edition: { date: source.date, edition: variantSlug } },
+    const existing = await prisma.epaperEdition.findFirst({
+      where: { date: source.date, edition: variantSlug, tenantId: source.tenantId ?? null },
     });
     if (existing) return NextResponse.json({ error: `Variant '${variantSlug}' already exists for this date` }, { status: 409 });
 
@@ -47,11 +48,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       ? variantSlug.slice("district-".length)
       : null;
 
-    // Create the variant edition row.
+    // Create the variant edition row scoped to source tenantId.
     const variant = await prisma.epaperEdition.create({
       data: {
         date: source.date,
         edition: variantSlug,
+        tenantId: source.tenantId,
         title: `${source.title || "Edition"} - ${variantSlug}`,
         status: "draft",
         pageCount: source.pages.length,

@@ -28,7 +28,9 @@ export async function GET() {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const rows = await prisma.template.findMany({
+      where: tenantId ? { tenantId } : { tenantId: null },
       orderBy: { updatedAt: "desc" },
       include: {
         _count: { select: { versions: true, assignments: true } },
@@ -61,13 +63,17 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const name = (body.name || "").trim();
     if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
 
     const slug = (body.slug ? String(body.slug) : slugify(name)) || `template-${Date.now()}`;
 
-    const existing = await prisma.template.findUnique({ where: { slug } });
+    const existing = await prisma.template.findFirst({
+      where: { slug, tenantId },
+      select: { id: true },
+    });
     if (existing) {
       return NextResponse.json(
         { error: `Slug "${slug}" is already in use` },
@@ -77,8 +83,8 @@ export async function POST(req: NextRequest) {
 
     let layout: unknown = EMPTY_LAYOUT;
     if (body.cloneFromId) {
-      const src = await prisma.template.findUnique({
-        where: { id: String(body.cloneFromId) },
+      const src = await prisma.template.findFirst({
+        where: { id: String(body.cloneFromId), tenantId },
         select: { layout: true, draftLayout: true },
       });
       if (!src) {
@@ -101,6 +107,7 @@ export async function POST(req: NextRequest) {
         layout: layout as object,
         isPublished: false,
         createdById: session.user.id,
+        tenantId,
       },
     });
     return NextResponse.json(t, { status: 201 });

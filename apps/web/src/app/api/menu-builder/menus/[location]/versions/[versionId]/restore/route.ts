@@ -19,7 +19,8 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ locat
     const location = parseLocation(slug);
     if (!location) return NextResponse.json({ error: "Invalid location" }, { status: 400 });
 
-    const menu = await prisma.menu.findUnique({ where: { location } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const menu = await prisma.menu.findFirst({ where: { location, tenantId } });
     if (!menu) return NextResponse.json({ error: "Menu not found" }, { status: 404 });
 
     const version = await prisma.menuVersion.findUnique({ where: { id: versionId } });

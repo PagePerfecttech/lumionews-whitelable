@@ -102,7 +102,7 @@ export async function MobileAnchorSlot({
   // AdSense fallbacks - mobile-specific slot first, then the masthead
   // leaderboard slot if mobile_anchor isn't configured. Either fills the
   // 320x90-ish phone bottom; AdSense returns responsive sizing on its end.
-  const adSenseClient = config?.google_adsense_id;
+  const adSenseClient = config?.google_adsense_id || config?.google_adsense_client;
   const adSenseSlot =
     config?.adsense_slot_mobile_anchor || config?.adsense_slot_header;
   if (adSenseClient && adSenseSlot) {

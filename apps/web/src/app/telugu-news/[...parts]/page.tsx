@@ -14,26 +14,20 @@ import { ArticleView } from "@/components/article-view";
 import { buildArticleMetadata } from "@/lib/article-metadata";
 import { getArticleBySlug, getTrendingArticles, getArticlesByCategory, incrementViewCount } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 type Params = Promise<{ parts: string[] }>;
 
 async function resolve(parts: string[]) {
-  // The slug is always the last path segment; the leading segments are the
-  // category or district/constituency, used only for the canonical check.
   const slug = parts?.[parts.length - 1];
   if (!slug) return null;
   let article = await getArticleBySlug(slug);
-  // Truncated legacy slugs: the pre-rename /article/ system cut slugs at
-  // ~60 chars in some surfaces and Google still crawls those exact strings
-  // (crawl-stats audit 2026-08-29). A long unmatched slug falls back to a
-  // prefix match; the canonical-path check below then 301s to the real URL.
   if (!article && slug.length >= 30) {
+    const reqTenant = await resolveRequestTenant();
+    const tWhere = getTenantContentWhere(reqTenant);
     const { prisma } = await import("@rayalaseema/db");
     const row = await prisma.content.findFirst({
-      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, slug: { startsWith: slug } },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tWhere, slug: { startsWith: slug } },
       select: { slug: true },
     });
     if (row?.slug) article = await getArticleBySlug(row.slug);
@@ -46,18 +40,16 @@ async function resolve(parts: string[]) {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { parts } = await params;
-  const r = await resolve(parts);
+  const [r, reqTenant] = await Promise.all([resolve(parts), resolveRequestTenant()]);
   if (!r) return { title: "Not found" };
-  return buildArticleMetadata(r.article as never, SITE_URL);
+  return buildArticleMetadata(r.article as never, reqTenant.siteUrl);
 }
 
 export default async function TeluguNewsArticlePage({ params }: { params: Params }) {
   const { parts } = await params;
-  const r = await resolve(parts);
+  const [r, reqTenant] = await Promise.all([resolve(parts), resolveRequestTenant()]);
   if (!r) return notFound();
-  // Path doesn't match the article's canonical URL → 301 to canonical (keeps
-  // Google from indexing duplicate category/district variants).
-  if (r.requested !== r.canonical) permanentRedirect(r.canonical);
+  if (r.requested !== r.canonical) permanentRedirect(`${reqTenant.pathPrefix}${r.canonical}`);
 
   const article = r.article;
   if (!article.category) return notFound();
@@ -74,7 +66,7 @@ export default async function TeluguNewsArticlePage({ params }: { params: Params
       article={article as never}
       related={related as never}
       trending={trending as never}
-      siteUrl={SITE_URL}
+      siteUrl={reqTenant.siteUrl}
     />
   );
 }

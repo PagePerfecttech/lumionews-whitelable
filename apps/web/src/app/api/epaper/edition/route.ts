@@ -16,11 +16,14 @@ export async function GET(req: NextRequest) {
     const date = new Date(`${dateStr}T00:00:00.000Z`);
     if (isNaN(date.getTime())) return NextResponse.json({ error: "Invalid date" }, { status: 400 });
 
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+
     // ?listVariants=1 - returns the set of edition variants that exist for
     // this date so the editor can populate a variant picker.
     if (searchParams.get("listVariants") === "1") {
       const variants = await prisma.epaperEdition.findMany({
-        where: { date },
+        where: { date, ...tenantWhere },
         select: { id: true, edition: true, status: true, workflowState: true, pdfUrl: true, pageCount: true },
         orderBy: { edition: "asc" },
       });
@@ -28,8 +31,8 @@ export async function GET(req: NextRequest) {
     }
 
     const variant = searchParams.get("variant") || "main";
-    const edition = await prisma.epaperEdition.findUnique({
-      where: { date_edition: { date, edition: variant } },
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { date, edition: variant, ...tenantWhere },
       include: { pages: { orderBy: { pageNumber: "asc" } } },
     });
     // "No edition for this date yet" is a normal state, not an error -

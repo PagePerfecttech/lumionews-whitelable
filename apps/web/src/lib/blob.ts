@@ -216,16 +216,54 @@ export async function uploadKycDocument(
   throw new Error("KYC storage not configured. Secure blob storage is required for KYC documents.");
 }
 
+export async function resolveTenantStorageOverrides(
+  tenantIdOrSlug?: string | null,
+): Promise<TenantStorageOverrides | undefined> {
+  if (!tenantIdOrSlug) return undefined;
+  try {
+    const { prisma } = await import("@rayalaseema/db");
+    const tenant = await prisma.tenant.findFirst({
+      where: {
+        OR: [{ id: tenantIdOrSlug }, { slug: tenantIdOrSlug }],
+      },
+      select: {
+        r2AccountId: true,
+        r2AccessKeyId: true,
+        r2SecretAccessKey: true,
+        r2BucketName: true,
+        r2PublicUrl: true,
+      },
+    });
+    if (tenant?.r2AccountId && tenant?.r2AccessKeyId && tenant?.r2SecretAccessKey) {
+      const { decryptSecret } = await import("@/lib/crypto/secrets");
+      return {
+        accountId: tenant.r2AccountId,
+        accessKeyId: tenant.r2AccessKeyId,
+        secretAccessKey: decryptSecret(tenant.r2SecretAccessKey) || tenant.r2SecretAccessKey,
+        bucketName: tenant.r2BucketName || undefined,
+        publicUrl: tenant.r2PublicUrl || undefined,
+      };
+    }
+  } catch (err) {
+    console.warn("[resolveTenantStorageOverrides] lookup failed:", err);
+  }
+  return undefined;
+}
+
 /**
  * Download an external image and re-host it on Cloudflare R2 or Azure Blob.
  * Returns the hosted URL, or null if the source can't be fetched (403/hotlink-blocked/timeout).
  */
 export async function uploadImageFromUrlWithMeta(
   srcUrl: string | null | undefined,
+  tenantId?: string | null,
 ): Promise<{ url: string; width: number; height: number } | null> {
   if (!srcUrl || !isStorageConfigured()) return null;
-  // Already hosted on our storage CDN - don't re-host
-  if (isAlreadyHosted(srcUrl)) return { url: srcUrl, width: 0, height: 0 };
+  const tenantOverrides = await resolveTenantStorageOverrides(tenantId);
+  const customHost = tenantOverrides?.publicUrl?.replace(/^https?:\/\//, "").split("/")[0];
+  if (isAlreadyHosted(srcUrl) || (customHost && srcUrl.includes(customHost))) {
+    return { url: srcUrl, width: 0, height: 0 };
+  }
 
   try {
     const res = await fetch(srcUrl, {
@@ -243,18 +281,13 @@ export async function uploadImageFromUrlWithMeta(
     const buffer = Buffer.from(await res.arrayBuffer());
     if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) return null;
 
-    // Strip third-party EXIF + stamp tenant logo. Defaults: resize
-    // to 1600px wide, JPEG q85 (PNG if source had alpha).
     try {
       const processed = await processImageBuffer(buffer);
-      const url = await uploadBuffer(processed.buffer, processed.ext, processed.contentType);
+      const url = await uploadBuffer(processed.buffer, processed.ext, processed.contentType, tenantOverrides);
       return { url, width: processed.origWidth, height: processed.origHeight };
     } catch (e) {
-      // If sharp chokes on the format (rare - animated GIF, exotic AVIF),
-      // fall back to uploading the original bytes. Better a clean republish
-      // than a 404 on the public site.
       console.warn("[uploadImageFromUrl] processImageBuffer failed, uploading raw:", e);
-      const url = await uploadBuffer(buffer, EXT_BY_TYPE[ct] || "jpg", ct);
+      const url = await uploadBuffer(buffer, EXT_BY_TYPE[ct] || "jpg", ct, tenantOverrides);
       return { url, width: 0, height: 0 };
     }
   } catch {
@@ -262,8 +295,11 @@ export async function uploadImageFromUrlWithMeta(
   }
 }
 
-export async function uploadImageFromUrl(srcUrl: string | null | undefined): Promise<string | null> {
-  return (await uploadImageFromUrlWithMeta(srcUrl))?.url ?? null;
+export async function uploadImageFromUrl(
+  srcUrl: string | null | undefined,
+  tenantId?: string | null,
+): Promise<string | null> {
+  return (await uploadImageFromUrlWithMeta(srcUrl, tenantId))?.url ?? null;
 }
 
 /**
@@ -320,13 +356,16 @@ export async function generateKycDocumentSignedUrl(kycFilename: string): Promise
  * it unchanged. If it's an external http(s) URL, download + re-host
  * through processImageBuffer and return the new hosted URL.
  */
-export async function ensureBlobHosted(url: string | null | undefined): Promise<string | null> {
+export async function ensureBlobHosted(
+  url: string | null | undefined,
+  tenantId?: string | null,
+): Promise<string | null> {
   if (!url) return null;
   if (typeof url !== "string") return null;
   if (isAlreadyHosted(url)) return url;
   if (!/^https?:\/\//i.test(url)) return url;
   try {
-    const rehosted = await uploadImageFromUrl(url);
+    const rehosted = await uploadImageFromUrl(url, tenantId);
     return rehosted || url;
   } catch (e) {
     console.warn("[ensureBlobHosted] rehost failed, keeping original:", e);

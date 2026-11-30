@@ -155,13 +155,21 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Assign categories if SUB_EDITOR / EDITOR. createMany skips
-      // duplicates atomically - no per-row .catch swallowing required.
+      // Assign categories if SUB_EDITOR / EDITOR, validating they belong to caller's tenant.
       if (b.categoryIds?.length && (b.role === "SUB_EDITOR" || b.role === "EDITOR")) {
-        await tx.userCategory.createMany({
-          data: (b.categoryIds as string[]).map((catId) => ({ userId: created.id, categoryId: catId })),
-          skipDuplicates: true,
+        const tenantCats = await tx.category.findMany({
+          where: {
+            id: { in: b.categoryIds as string[] },
+            ...(session.user.tenantId ? { tenantId: session.user.tenantId } : {}),
+          },
+          select: { id: true },
         });
+        if (tenantCats.length > 0) {
+          await tx.userCategory.createMany({
+            data: tenantCats.map((c) => ({ userId: created.id, categoryId: c.id })),
+            skipDuplicates: true,
+          });
+        }
       }
 
       // Auto-create a stub staff profile for every editorial role

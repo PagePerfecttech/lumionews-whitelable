@@ -10,8 +10,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const existing = await prisma.content.findUnique({
-      where: { id },
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.content.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : {}) },
       select: { type: true, title: true, slug: true, status: true, deletedAt: true },
     });
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });

@@ -14,16 +14,16 @@ import { getMenuItems, type MenuItem } from "@/lib/menu";
 import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
 import { isFeatureAllowed } from "@/lib/saas-license";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-// Breaking ticker rows. Union of standalone flashes + ARTICLEs ticked breaking.
-// Auto-heals by promoting recent published articles if breaking list is empty.
-const getBreaking = cache(async (tenantSlug?: string) => {
+// Breaking ticker rows. Read-only union of standalone flashes + ARTICLEs ticked breaking.
+const getBreaking = cache(async (tenantId?: string | null) => {
   try {
     const dayAgo = new Date(Date.now() - 24 * 3600 * 1000);
-    const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
+    const tenantFilter = tenantId ? { tenantId } : { tenantId: null };
     let [flashes, brkArticles] = await Promise.all([
       prisma.content.findMany({
-        where: { type: "BREAKING_NEWS", status: "PUBLISHED", ...tenantFilter },
+        where: { type: "BREAKING_NEWS", status: "PUBLISHED", deletedAt: null, ...tenantFilter },
         orderBy: { createdAt: "desc" },
         take: 10,
         select: { id: true, title: true },
@@ -44,20 +44,12 @@ const getBreaking = cache(async (tenantSlug?: string) => {
     ]);
 
     if (flashes.length === 0 && brkArticles.length === 0) {
-      const recent = await prisma.content.findMany({
+      brkArticles = await prisma.content.findMany({
         where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantFilter },
         orderBy: { publishedAt: "desc" },
         take: 10,
         select: { id: true, title: true },
       });
-      if (recent.length > 0) {
-        const recentIds = recent.map((r) => r.id);
-        await prisma.content.updateMany({
-          where: { id: { in: recentIds } },
-          data: { breaking: true, publishedAt: new Date() },
-        });
-        brkArticles = recent;
-      }
     }
 
     const combined = [
@@ -107,25 +99,17 @@ export async function SiteHeader({
   mastheadAdSlot,
   activeSectionSlug,
 }: Props) {
-  // undefined = caller didn't opt in/out -> self-fetch. An explicit [] still
-  // suppresses the ticker.
-  let tenantSlug: string | undefined;
-  try {
-    tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
-  } catch {}
+  const reqTenant = await resolveRequestTenant();
+  const tenantSlug = reqTenant.slug || undefined;
 
   const [breaking, headerItems, mobileItems, siteConfig, isEpaperAllowed] = await Promise.all([
-    breakingNews ?? getBreaking(tenantSlug),
+    breakingNews ?? getBreaking(reqTenant.tenantId),
     getMenuItems("HEADER", tenantSlug),
     getMenuItems("MOBILE", tenantSlug),
     Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(tenantSlug),
     isFeatureAllowed("enableEpaper", tenantSlug).catch(() => true),
   ]);
 
-  // Resolve the section sub-nav for this page: find the HEADER section item
-  // matching activeSectionSlug whose secondary header is enabled and that has
-  // nested sub-items (the sub-items ARE the secondary links). Reuses the
-  // already-fetched headerItems - no extra query.
   const matched = activeSectionSlug
     ? headerItems.find(
         (it) =>
@@ -149,6 +133,7 @@ export async function SiteHeader({
       secondaryParentTarget={secondaryParentTarget}
       secondarySticky={secondarySticky}
       enableEpaper={isEpaperAllowed}
+      tenantPrefix={reqTenant.pathPrefix}
       mastheadAdSlot={mastheadAdSlot ?? <MastheadAdSlot config={siteConfig} />}
     />
   );

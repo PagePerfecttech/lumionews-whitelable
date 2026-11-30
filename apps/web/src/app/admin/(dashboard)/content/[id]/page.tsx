@@ -9,10 +9,11 @@
 // the type-specific subform panel surfaces a "coming soon" callout.
 "use client";
 
-import { ArrowLeft, ChevronDown as ChevronDownIcon, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronDown as ChevronDownIcon, Sparkles, History, RotateCcw, CheckCircle2, AlertCircle } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { buildSlugFromTitle, isPlaceholderSlug, sanitizeSlug } from "@/lib/slug";
 import { canSetStatus, ARTICLE_STATUSES } from "@/lib/permissions";
 import { confirm } from "@/components/confirm-dialog";
@@ -78,6 +79,7 @@ type ArticleFieldKey = keyof z.infer<typeof articleSubmitSchema>;
 
 export default function ContentEditorPage() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const params = useParams();
   const contentId = params.id as string;
   const searchParams = useSearchParams();
@@ -153,6 +155,10 @@ export default function ContentEditorPage() {
   // Per-operation AI enhance state (loading flag + last error). Result
   // URL replaces featuredImage in place.
   const [enhancing, setEnhancing] = useState<string | null>(null);
+  const [autosaveBanner, setAutosaveBanner] = useState<{ savedAt: string; data: any } | null>(null);
+  const [autosavedLabel, setAutosavedLabel] = useState<string | null>(null);
+  const [revisions, setRevisions] = useState<Array<{ id: string; title: string; createdAt: string; editNote?: string | null; editedBy?: { name: string } | null }>>([]);
+  const [restoringRev, setRestoringRev] = useState<string | null>(null);
 
   const enhanceImage = async (op: string) => {
     if (!featuredImage || enhancing) return;
@@ -734,6 +740,44 @@ export default function ContentEditorPage() {
   // up. keepalive lets the request survive the unmount/navigation; the server
   // re-checks pristine + ownership before deleting anything.
   useEffect(() => {
+    if (loading) return;
+    try {
+      const raw = localStorage.getItem(`nl_autosave_${contentId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.data && (parsed.data.title !== title || parsed.data.body !== body)) {
+          setAutosaveBanner(parsed);
+        }
+      }
+    } catch {}
+    if (!isNew) {
+      fetch(`/api/content/${contentId}/revisions`)
+        .then((r) => (r.ok ? r.json() : { revisions: [] }))
+        .then((d) => setRevisions(Array.isArray(d.revisions) ? d.revisions : []))
+        .catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, contentId, isNew]);
+
+  useEffect(() => {
+    if (loading || !isDirtyRef.current) return;
+    const timer = setTimeout(() => {
+      try {
+        const savedAt = new Date().toISOString();
+        localStorage.setItem(
+          `nl_autosave_${contentId}`,
+          JSON.stringify({
+            savedAt,
+            data: { title, slug, summary, body, featuredImage, categoryId, tagsInput, language },
+          }),
+        );
+        setAutosavedLabel(new Date(savedAt).toLocaleTimeString());
+      } catch {}
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [loading, contentId, title, slug, summary, body, featuredImage, categoryId, tagsInput, language]);
+
+  useEffect(() => {
     return () => {
       if (loadedAsPlaceholderRef.current && !isDirtyRef.current) {
         fetch(`/api/content/${contentId}/discard-draft`, { method: "POST", keepalive: true }).catch(() => {});
@@ -882,7 +926,7 @@ export default function ContentEditorPage() {
         // non-ADMIN users - data.error carries the action-specific message.
         if (data.kycRequired) {
           toast.error(data.error || "Your KYC must be verified to edit articles.", {
-            action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
+            action: { label: "Complete KYC", onClick: () => router.push(adminHref("/admin/onboarding/kyc")) },
             duration: 8000,
           });
           setError("");
@@ -954,11 +998,9 @@ export default function ContentEditorPage() {
           ? "Article updated"
           : transitionMsg[data.status] || "Saved";
         toast.success(toastMsg);
-        // After any successful save, send the user back to /content and
-        // invalidate the App Router cache so the list re-runs its server
-        // fetch and reflects the row's new state (status, slug, etc.).
+        try { localStorage.removeItem(`nl_autosave_${contentId}`); } catch {}
         setTimeout(() => {
-          router.push("/admin/content");
+          router.push(adminHref("/admin/content"));
           router.refresh();
         }, 500);
       }
@@ -1018,7 +1060,7 @@ export default function ContentEditorPage() {
       <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
         {/* Header */}
         <div className="shadcn-scope mb-4 flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => router.push("/admin/content")}>
+          <Button variant="outline" size="sm" onClick={() => router.push(adminHref("/admin/content"))}>
             <ArrowLeft size={14} aria-hidden className="-ms-1" />
             Back
           </Button>
@@ -1032,13 +1074,11 @@ export default function ContentEditorPage() {
           <Badge variant="outline" className="text-xs">
             {status}
           </Badge>
+          {autosavedLabel && (
+            <span className="text-xs text-muted-foreground">Autosaved locally at {autosavedLabel}</span>
+          )}
           <div className="flex-1" />
-          {/* Cancel discards the in-progress edits and returns to /content.
-              Update persists every field as-is, including any status the
-              editor picked in the right-rail dropdown - so changing Status
-              from SUBMITTED to APPROVED and clicking Update commits the
-              transition. Workflow gating still lives on the server. */}
-          <Button variant="outline" onClick={() => router.push("/admin/content")} disabled={saving}>
+          <Button variant="outline" onClick={() => router.push(adminHref("/admin/content"))} disabled={saving}>
             Cancel
           </Button>
           <Button
@@ -1050,6 +1090,47 @@ export default function ContentEditorPage() {
             {saving ? "Updating…" : "Update"}
           </Button>
         </div>
+
+        {autosaveBanner && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+            <span>
+              Unsaved local draft found ({new Date(autosaveBanner.savedAt).toLocaleString()}).
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const d = autosaveBanner.data;
+                  if (d.title !== undefined) setTitle(d.title);
+                  if (d.slug !== undefined) setSlug(d.slug);
+                  if (d.summary !== undefined) setSummary(d.summary);
+                  if (d.body !== undefined) setBody(d.body);
+                  if (d.featuredImage !== undefined) setFeaturedImage(d.featuredImage);
+                  if (d.categoryId !== undefined) setCategoryId(d.categoryId);
+                  if (d.tagsInput !== undefined) setTagsInput(d.tagsInput);
+                  if (d.language !== undefined) setLanguage(d.language);
+                  setAutosaveBanner(null);
+                  toast.success("Restored unsaved local draft");
+                }}
+              >
+                Restore Draft
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  try { localStorage.removeItem(`nl_autosave_${contentId}`); } catch {}
+                  setAutosaveBanner(null);
+                }}
+              >
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        )}
 
         <div className="shadcn-scope grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5">
           {/* Main column */}
@@ -1939,6 +2020,93 @@ export default function ContentEditorPage() {
                 />
               </div>
             </Section>
+
+            {/* SEO Checklist & Validator */}
+            {type === "ARTICLE" && (
+              <Section title="SEO Health Check">
+                {(() => {
+                  const checks = [
+                    { ok: title.trim().length >= 20 && title.trim().length <= 110, label: `Headline length (${title.trim().length} chars)` },
+                    { ok: summary.trim().length >= 50 && summary.trim().length <= 240, label: `Meta summary (${summary.trim().length} chars)` },
+                    { ok: Boolean(slug.trim()) && !isPlaceholderSlug(slug), label: "Clean canonical URL slug" },
+                    { ok: Boolean(featuredImage.trim() || featuredVideo.trim()), label: "Featured photo / video set" },
+                    { ok: Boolean(categoryId), label: "Category assigned" },
+                  ];
+                  const score = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
+                  return (
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between font-bold">
+                        <span>Readiness Score</span>
+                        <span className={score >= 80 ? "text-emerald-600" : "text-amber-600"}>{score}%</span>
+                      </div>
+                      {checks.map((c) => (
+                        <div key={c.label} className="flex items-center gap-2 text-muted-foreground">
+                          {c.ok ? (
+                            <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                          ) : (
+                            <AlertCircle size={14} className="text-amber-500 shrink-0" />
+                          )}
+                          <span>{c.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </Section>
+            )}
+
+            {/* Revision History */}
+            {!isNew && (
+              <Section title={`Revision History (${revisions.length})`}>
+                {revisions.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No prior revisions saved yet.</p>
+                ) : (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {revisions.map((rev) => (
+                      <div key={rev.id} className="rounded border p-2 text-xs space-y-1 bg-white">
+                        <div className="font-semibold line-clamp-1">{rev.title}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {new Date(rev.createdAt).toLocaleString()} {rev.editedBy?.name ? `· ${rev.editedBy.name}` : ""}
+                        </div>
+                        {rev.editNote && <div className="text-[11px] text-amber-700">{rev.editNote}</div>}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[11px] px-2"
+                          disabled={restoringRev === rev.id}
+                          onClick={async () => {
+                            setRestoringRev(rev.id);
+                            try {
+                              const res = await fetch(`/api/content/${contentId}/revisions`, {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ revisionId: rev.id }),
+                              });
+                              if (!res.ok) throw new Error("Failed to restore");
+                              const data = await res.json();
+                              if (data.content) {
+                                setTitle(data.content.title || "");
+                                setSummary(data.content.summary || "");
+                                setBody(data.content.body || "");
+                                setFeaturedImage(data.content.featuredImage || "");
+                              }
+                              toast.success("Revision restored");
+                            } catch {
+                              toast.error("Could not restore revision");
+                            } finally {
+                              setRestoringRev(null);
+                            }
+                          }}
+                        >
+                          <RotateCcw size={11} className="mr-1" /> Restore
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Section>
+            )}
 
           </div>
         </div>

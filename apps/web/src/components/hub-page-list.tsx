@@ -10,6 +10,8 @@ import Image from "next/image";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { articleHref } from "@/lib/article-href";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 import type { HubArticle } from "@/lib/hub-pagination";
 
 function fmt(d: Date | null): string {
@@ -28,7 +30,7 @@ function fmt(d: Date | null): string {
  * `basePath` is the hub root (e.g. "/kurnool"); page 1 is the hub itself, so
  * page 1 links go to basePath and pages 2+ to basePath/page/N.
  */
-export function HubPageList({
+export async function HubPageList({
   title,
   basePath,
   page,
@@ -43,7 +45,9 @@ export function HubPageList({
   total: number;
   articles: HubArticle[];
 }) {
-  const hrefFor = (n: number) => (n === 1 ? basePath : `${basePath}/page/${n}`);
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const hrefFor = (n: number) => ph(n === 1 ? basePath : `${basePath}/page/${n}`);
 
   // With many pages, a full bar becomes unusable. Show first, last, and a
   // window around the current page - still real links, still crawlable.
@@ -62,9 +66,9 @@ export function HubPageList({
         <SiteHeader activeSectionSlug={activeSection} />
         <main className="container-news py-6">
           <nav className="mb-3 text-sm text-gray-600">
-        <Link href="/" className="hover:underline">హోమ్</Link>
+        <Link href={ph("/")} className="hover:underline">హోమ్</Link>
         {" › "}
-        <Link href={basePath} className="hover:underline">{title}</Link>
+        <Link href={ph(basePath)} className="hover:underline">{title}</Link>
         {" › "}
         <span>పేజీ {page}</span>
       </nav>
@@ -77,7 +81,7 @@ export function HubPageList({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {articles.map((a) => (
           <article key={a.id} className="border border-gray-100 rounded overflow-hidden">
-            <Link href={articleHref(a)} className="block">
+            <Link href={ph(articleHref(a))} className="block">
               {a.featuredImage ? (
                 <Image
                   src={a.featuredImage}

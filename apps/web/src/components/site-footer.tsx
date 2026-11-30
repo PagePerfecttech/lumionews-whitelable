@@ -12,8 +12,10 @@ import { Footer } from "./footer";
 import { getMenuItems } from "@/lib/menu";
 import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-const getMegaColumns = cache(async (tenantSlug?: string) => {
+const getMegaColumns = cache(async (tenantId?: string | null, tenantPrefix = "") => {
   try {
     const [districts, categories] = await Promise.all([
       prisma.district.findMany({
@@ -24,15 +26,21 @@ const getMegaColumns = cache(async (tenantSlug?: string) => {
       prisma.category.findMany({
         where: {
           active: true,
-          ...(tenantSlug ? { tenant: { slug: tenantSlug } } : { tenantId: null }),
+          ...(tenantId ? { tenantId } : { tenantId: null }),
         },
         orderBy: { name: "asc" },
         select: { slug: true, name: true },
       }),
     ]);
     return [
-      { heading: "జిల్లా వార్తలు", links: districts.map((d) => ({ name: d.name, href: `/${d.slug}` })) },
-      { heading: "విభాగాలు", links: categories.map((c) => ({ name: c.name, href: `/${c.slug}` })) },
+      {
+        heading: "జిల్లా వార్తలు",
+        links: districts.map((d) => ({ name: d.name, href: tenantPublicHref(`/${d.slug}`, tenantPrefix) })),
+      },
+      {
+        heading: "విభాగాలు",
+        links: categories.map((c) => ({ name: c.name, href: tenantPublicHref(`/${c.slug}`, tenantPrefix) })),
+      },
     ];
   } catch {
     return [];
@@ -40,14 +48,19 @@ const getMegaColumns = cache(async (tenantSlug?: string) => {
 });
 
 export async function SiteFooter({ config = {} }: { config?: Record<string, string> }) {
-  let tenantSlug: string | undefined;
-  try {
-    tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
-  } catch {}
+  const reqTenant = await resolveRequestTenant();
+  const tenantSlug = reqTenant.slug || undefined;
   const [footerItems, megaColumns, siteConfig] = await Promise.all([
     getMenuItems("FOOTER", tenantSlug),
-    getMegaColumns(tenantSlug),
+    getMegaColumns(reqTenant.tenantId, reqTenant.pathPrefix),
     Object.keys(config).length > 0 ? Promise.resolve(config) : getSiteConfig(tenantSlug),
   ]);
-  return <Footer config={siteConfig} footerItems={footerItems} megaColumns={megaColumns} />;
+  return (
+    <Footer
+      config={siteConfig}
+      footerItems={footerItems}
+      megaColumns={megaColumns}
+      tenantPrefix={reqTenant.pathPrefix}
+    />
+  );
 }

@@ -99,13 +99,14 @@ export async function MastheadAdSlot({
     }
   }
 
-  if (config?.google_adsense_id && config?.adsense_slot_header) {
+  const adsenseClient = config?.google_adsense_id || config?.google_adsense_client;
+  if (adsenseClient && config?.adsense_slot_header) {
     return (
       <div className="masthead-ad-slot">
         <ins
           className="adsbygoogle"
           style={{ display: "block", width: 728, height: 90 }}
-          data-ad-client={config.google_adsense_id}
+          data-ad-client={adsenseClient}
           data-ad-slot={config.adsense_slot_header}
           data-ad-format="horizontal"
           data-full-width-responsive="false"

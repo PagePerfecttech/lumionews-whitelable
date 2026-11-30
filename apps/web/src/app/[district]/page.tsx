@@ -14,17 +14,16 @@ import type { Metadata } from "next";
 import { prisma } from "@rayalaseema/db";
 import { buildCategoryMetadata, CategoryHubView, CategoryView } from "@/lib/category-render";
 import { buildDistrictMetadata, DistrictView } from "@/lib/district-render";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
-// Re-render at most once a minute so newly tagged/published articles appear on
-// category + district hubs instead of being frozen behind the full-route cache.
-// (Both bare-slug category and district pages resolve through this segment.)
 export const revalidate = 60;
 
-// Cheap existence check so generateMetadata and the page agree on what a slug
-// resolves to without double-rendering. Category takes precedence over district.
 async function classify(slug: string): Promise<"category" | "district" | null> {
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const candidates = reqTenant.slug ? [slug, `${reqTenant.slug}-${slug}`] : [slug];
   const [cat, dist] = await Promise.all([
-    prisma.category.findUnique({ where: { slug }, select: { id: true } }),
+    prisma.category.findFirst({ where: { slug: { in: candidates }, ...tWhere }, select: { id: true } }),
     prisma.district.findUnique({ where: { slug }, select: { id: true } }),
   ]);
   if (cat) return "category";
@@ -50,14 +49,12 @@ export default async function RootSectionPage({
   params: Promise<{ district: string }>;
 }) {
   const { district: slug } = await params;
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const kind = await classify(slug);
-  // Category hubs default to the district-hub layout (lead + 2-col card grid
-  // + Trending rail). A category with its own page-builder template assignment
-  // (exact "/category/<slug>" pattern, e.g. business with market widgets)
-  // renders through TemplateRenderer instead, so admins can shape it.
   if (kind === "category") {
     const ownTemplate = await prisma.templateAssignment.findFirst({
-      where: { pattern: `/category/${slug}`, active: true },
+      where: { pattern: `/category/${slug}`, active: true, ...tWhere },
       select: { id: true },
     });
     if (ownTemplate) return <CategoryView slug={slug} />;

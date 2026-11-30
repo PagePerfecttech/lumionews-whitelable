@@ -42,6 +42,7 @@ import { toast } from "sonner";
 import { AutoFetchModal } from "@/components/auto-fetch-modal";
 import { YoutubeImportModal } from "@/components/youtube/youtube-import-modal";
 import { KycGatedLink, useKycGate } from "@/components/kyc-gated-link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { cn } from "@/lib/utils";
 import {
   AlertDialog,
@@ -193,22 +194,18 @@ export default function ContentListPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { guard: kycGuard } = useKycGate();
+  const { adminHref } = useTenantPaths();
 
-  // Flash from the server-side /content/new KYC guard. When an unverified
-  // user types /content/new directly, the layout redirects here with
-  // ?kyc=blocked - surface the same red toast the in-app gate fires so
-  // they see why nothing happened. The replace() strips the param so a
-  // refresh doesn't re-fire the toast.
   useEffect(() => {
     if (searchParams.get("kyc") === "blocked") {
       toast.error("Your KYC must be verified to create articles.", {
         description: "Upload your documents from the KYC page to unlock editorial actions.",
-        action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
+        action: { label: "Complete KYC", onClick: () => router.push(adminHref("/admin/onboarding/kyc")) },
         duration: 8000,
       });
       const params = new URLSearchParams(Array.from(searchParams.entries()));
       params.delete("kyc");
-      router.replace(`/content${params.toString() ? `?${params}` : ""}`);
+      router.replace(adminHref(`/admin/content${params.toString() ? `?${params}` : ""}`));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -466,7 +463,7 @@ export default function ContentListPage() {
       const kycBlocked = responses.find(({ res, data }) => res.status === 403 && data?.kycRequired);
       if (kycBlocked) {
         toast.error(kycBlocked.data.error || "Your KYC must be verified to publish.", {
-          action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
+          action: { label: "Complete KYC", onClick: () => router.push(adminHref("/admin/onboarding/kyc")) },
           duration: 8000,
         });
         return;
@@ -566,7 +563,7 @@ export default function ContentListPage() {
       const kycBlocked = responses.find(({ res, data }) => res.status === 403 && data?.kycRequired);
       if (kycBlocked) {
         toast.error(kycBlocked.data.error || "Your KYC must be verified to delete articles.", {
-          action: { label: "Complete KYC", onClick: () => router.push("/admin/onboarding/kyc") },
+          action: { label: "Complete KYC", onClick: () => router.push(adminHref("/admin/onboarding/kyc")) },
           duration: 8000,
         });
         setConfirmDelete(null);

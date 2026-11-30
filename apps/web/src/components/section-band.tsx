@@ -11,6 +11,7 @@ import { BandEmpty } from "@/components/band-empty";
 import { RailAd } from "@/components/rail-ad";
 import { CardMeta } from "@/components/card-meta";
 import { cleanHeadline } from "@/lib/slug";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 interface BandArticle {
   id: string;
@@ -94,6 +95,7 @@ export function SectionBand({
 }) {
   // null = show the band's own category (default). A number selects the tab
   // panel at that index. Tabs without a panel stay links and never set this.
+  const { publicHref } = useTenantPaths();
   const [active, setActive] = useState<number | null>(null);
   const activePanel = active != null ? tabs[active]?.panel : null;
   const viewLead = activePanel ? activePanel.lead : lead;
@@ -107,7 +109,7 @@ export function SectionBand({
         <SectionHeading
           title={brand}
           icon={sectionIcon(brandHref.replace(/^\//, "").split(/[?#]/)[0])}
-          href={brandHref}
+          href={publicHref(brandHref)}
         />
         <nav className="sb-tabs">
           {tabs.map((t, i) =>
@@ -123,7 +125,7 @@ export function SectionBand({
                 {t.label}
               </button>
             ) : (
-              <Link key={t.label} href={t.href}>{t.label}</Link>
+              <Link key={t.label} href={publicHref(t.href)}>{t.label}</Link>
             ),
           )}
         </nav>
@@ -135,7 +137,7 @@ export function SectionBand({
           <>
           <div className="sb-lead">
             <div className="sb-lead-text">
-              <Link href={articleHref(viewLead)} className="sb-lead-link">
+              <Link href={publicHref(articleHref(viewLead))} className="sb-lead-link">
                 <h3 className="sb-lead-title">{cleanHeadline(viewLead.title)}</h3>
               </Link>
               {viewLead.summary && <p className="sb-lead-dek">{cleanHeadline(viewLead.summary)}</p>}
@@ -144,20 +146,20 @@ export function SectionBand({
                 <ul className="sb-lead-more">
                   {viewMore.map((a) => (
                     <li key={a.id}>
-                      <Link href={articleHref(a)}>{cleanHeadline(a.title)}</Link>
+                      <Link href={publicHref(articleHref(a))}>{cleanHeadline(a.title)}</Link>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <Link href={articleHref(viewLead)} className="sb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
+            <Link href={publicHref(articleHref(viewLead))} className="sb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
               <SmartImg src={viewLead.featuredImage} width={640} alt={cleanHeadline(viewLead.title)} />
             </Link>
           </div>
 
           <div className="sb-grid">
             {viewGrid.map((a) => (
-              <Link key={a.id} href={articleHref(a)} className="sb-grid-item">
+              <Link key={a.id} href={publicHref(articleHref(a))} className="sb-grid-item">
                 <div className="sb-grid-text">
                   <h4 className="sb-grid-title">{cleanHeadline(a.title)}</h4>
                   <CardMeta dateline={a.dateline} publishedAt={a.publishedAt} />
@@ -210,7 +212,7 @@ export function SectionBand({
             {trendingLabel} <span aria-hidden="true">›</span>
           </div>
           {viewTrending.slice(0, 5).map((a, i) => (
-            <Link key={a.id} href={articleHref(a)} className="sb-rail-item">
+            <Link key={a.id} href={publicHref(articleHref(a))} className="sb-rail-item">
               <span className="sb-rail-num">{String(i + 1).padStart(2, "0")}</span>
               <h4 className="sb-rail-title">{a.title}</h4>
             </Link>

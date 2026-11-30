@@ -1,33 +1,28 @@
 import { ImageResponse } from "next/og";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
-// GET /api/og/[slug] - 1200x630 branded OG image for an article.
-// Renders the headline + brand bar + category label using next/og's
-// ImageResponse (Edge-compatible Satori renderer). #95.
-//
-// Cached at the CDN for 7 days - title changes propagate within a week
-// (acceptable for OG card freshness; promoted A/B winners get the new card
-// on next push by appending ?v=<timestamp>).
 export const runtime = "nodejs";
 
 export async function GET(_: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
   const [article, config] = await Promise.all([
-    prisma.content.findUnique({
-      where: { slug },
+    prisma.content.findFirst({
+      where: { slug, deletedAt: null, ...tWhere },
       select: { title: true, summary: true, type: true, category: { select: { name: true } } },
     }),
-    getSiteConfig().catch(() => ({} as any)),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as Record<string, string>)),
   ]);
-  const tenant = getTenantConfig();
-  const brandName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
-  const tagline = config.site_tagline || tenant.tagline || "Digital News Network";
-  let domain = tenant.domain || "localhost";
-  if (config.site_url) {
+  const brandName = config.site_title_local || config.site_title || reqTenant.nameLocal || reqTenant.name || "NewsLinks";
+  const tagline = config.site_tagline || config.tagline || "Digital News Network";
+  let domain = "newslinks.in";
+  const resolvedUrl = reqTenant.siteUrl || config.site_url;
+  if (resolvedUrl) {
     try {
-      const u = /^https?:\/\//i.test(config.site_url.trim()) ? config.site_url.trim() : `https://${config.site_url.trim()}`;
+      const u = /^https?:\/\//i.test(resolvedUrl.trim()) ? resolvedUrl.trim() : `https://${resolvedUrl.trim()}`;
       domain = new URL(u).hostname;
     } catch {}
   }

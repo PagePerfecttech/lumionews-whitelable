@@ -535,6 +535,7 @@ export async function listMirroredMedia(opts: {
   q?: string; // filename / slug substring
   limit?: number;
   cursor?: string; // MediaMirror.id
+  tenantId?: string | null;
   /** Include rows ingested by the SP→DB reconciler (manual uploads to
    * SharePoint UI). They have a synthetic `sp-only://...` blobUrl and
    * shouldn't appear in the editor's "Use this image" picker, but the
@@ -546,6 +547,9 @@ export async function listMirroredMedia(opts: {
   const where: Record<string, unknown> = opts.includeExternal
     ? { status: { in: ["done", "external"] } }
     : { status: "done" };
+  if (opts.tenantId !== undefined) {
+    where.tenantId = opts.tenantId;
+  }
   if (opts.district || opts.yyyy || opts.mm) {
     const segs = [opts.district, opts.yyyy, opts.mm].filter(Boolean).join("/");
     where.spFolderPath = { startsWith: segs };

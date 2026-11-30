@@ -10,24 +10,22 @@ import { getSiteConfig, getTrendingArticles } from "@/lib/db-queries";
 import { districtHref } from "@/lib/district-href";
 import { SectionHub } from "@/lib/section-hub";
 import { metaTitle } from "@/lib/meta-text";
-import { getTenantConfig } from "@rayalaseema/config";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { HUB_PAGE_SIZE, districtWhere, getHubPageCount } from "@/lib/hub-pagination";
-
-function siteUrl(): string {
-  return process.env.SITE_URL || getTenantConfig().siteUrl;
-}
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 export async function buildDistrictMetadata(slug: string): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
   const district = await prisma.district.findUnique({ where: { slug } });
   if (!district) return { title: "District not found" };
-  const url = `${siteUrl()}${districtHref(slug)}`;
+  const url = `${reqTenant.siteUrl}${tenantPublicHref(districtHref(slug), reqTenant.pathPrefix)}`;
   // Head term "${nameEn} news" leads (search volume target), Telugu mirror
   // for native readers, brand suffix appended by layout.tsx title.template.
   // metaTitle appends the brand suffix when it fits; paired with `absolute`
   // below so the root template doesn't append a second one (Sri Sathya Sai
   // was 73ch with the double treatment).
-  const brandName = getTenantConfig().name || "News Portal";
+  const brandName = reqTenant.name || "News Portal";
   const title = metaTitle(`${district.nameEn} News Today - ${district.name} తాజా వార్తలు`);
   const description = `${district.nameEn} (${district.name}) జిల్లా నుండి తాజా వార్తలు, రాజకీయాలు, క్రీడలు, వాతావరణం, ధరలు. Latest ${district.nameEn} news in Telugu from ${brandName}.`;
   return {
@@ -51,6 +49,8 @@ export async function buildDistrictMetadata(slug: string): Promise<Metadata> {
 }
 
 export async function DistrictView({ slug }: { slug: string }) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const district = await prisma.district.findUnique({
     where: { slug },
     include: {
@@ -69,6 +69,8 @@ export async function DistrictView({ slug }: { slug: string }) {
       where: {
         type: "ARTICLE",
         status: "PUBLISHED",
+        deletedAt: null,
+        ...tenantWhere,
         OR: [
           // Source of truth: ContentLocation join (district-level + any
           // constituency in this district). The schema marks this join as
@@ -102,7 +104,7 @@ export async function DistrictView({ slug }: { slug: string }) {
   if (tagged.length === 0) {
     showingGeneral = true;
     articles = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED" },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       take: 15,
       select: { id: true, title: true, slug: true, summary: true, featuredImage: true, category: { select: { name: true, slug: true } } },
@@ -139,7 +141,7 @@ export async function DistrictView({ slug }: { slug: string }) {
         banner={banner}
         articles={articles}
         trending={trending}
-        siteUrl={siteUrl()}
+        siteUrl={reqTenant.siteUrl}
       />
       <OlderStoriesLink basePath={`/${slug}`} pages={pages} />
     </>

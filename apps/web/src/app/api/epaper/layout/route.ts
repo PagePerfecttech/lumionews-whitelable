@@ -15,8 +15,10 @@ export async function GET(req: NextRequest) {
   editionDate.setHours(0, 0, 0, 0);
 
   try {
-    const edition = await prisma.epaperEdition.findUnique({
-      where: { date_edition: { date: editionDate, edition: editionKey } },
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { date: editionDate, edition: editionKey, ...tenantWhere },
     });
     if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
 
@@ -28,7 +30,7 @@ export async function GET(req: NextRequest) {
       [...(p.slots?.majors || []), ...(p.slots?.secondary || []), ...(p.slots?.briefs || [])].forEach((id: string) => ids.add(id));
     }
     const arts = await prisma.content.findMany({
-      where: { type: "ARTICLE", id: { in: [...ids] } },
+      where: { type: "ARTICLE", id: { in: [...ids] }, ...tenantWhere },
       select: { id: true, title: true, category: { select: { name: true } } },
     });
     const titles: Record<string, { title: string; category: string }> = {};
@@ -53,12 +55,18 @@ export async function PUT(req: NextRequest) {
   editionDate.setHours(0, 0, 0, 0);
 
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     if (!body.pages || !Array.isArray(body.pages)) {
       return NextResponse.json({ error: "pages array required" }, { status: 400 });
     }
+    const existing = await prisma.epaperEdition.findFirst({
+      where: { date: editionDate, edition: editionKey, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
     await prisma.epaperEdition.update({
-      where: { date_edition: { date: editionDate, edition: editionKey } },
+      where: { id: existing.id },
       data: { layout: { pages: body.pages } as any, status: "draft" },
     });
     return NextResponse.json({ success: true });

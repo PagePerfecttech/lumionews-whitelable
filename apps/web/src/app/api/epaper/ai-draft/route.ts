@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json().catch(() => ({}));
     let editionId = (body?.editionId as string) || "";
 
@@ -35,8 +36,8 @@ export async function POST(req: NextRequest) {
       if (isNaN(date.getTime())) {
         return NextResponse.json({ error: "Invalid date" }, { status: 400 });
       }
-      const edition = await prisma.epaperEdition.findUnique({
-        where: { date_edition: { date, edition: "main" } },
+      const edition = await prisma.epaperEdition.findFirst({
+        where: { date, edition: "main", ...(tenantId ? { tenantId } : { tenantId: null }) },
         select: { id: true },
       });
       if (!edition) {
@@ -49,8 +50,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "editionId or date is required" }, { status: 400 });
     }
 
-    const exists = await prisma.epaperEdition.findUnique({
-      where: { id: editionId },
+    const exists = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : {}) },
       select: { id: true },
     });
     if (!exists) {

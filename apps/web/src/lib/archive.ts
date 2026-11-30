@@ -76,6 +76,7 @@ export async function listArchiveMonths(): Promise<ArchiveMonth[]> {
           WHERE "type"::text = 'ARTICLE'
             AND "status"::text = 'PUBLISHED'
             AND "deletedAt" IS NULL
+            AND "tenantId" IS NULL
           GROUP BY 1
           ORDER BY 1 DESC
         `;
@@ -117,7 +118,7 @@ export async function getMonthArticles(
     type: "ARTICLE" as const,
     status: "PUBLISHED" as const,
     deletedAt: null,
-    ...(tenantId ? { tenantId } : {}),
+    tenantId: tenantId ?? null,
     OR: [
       { publishedAt: { gte: start, lt: end } },
       { publishedAt: null, createdAt: { gte: start, lt: end } },

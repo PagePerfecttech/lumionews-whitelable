@@ -10,8 +10,23 @@ import { SUPERADMIN_COOKIE_NAME, verifySuperAdminToken } from "@/lib/superadmin-
 type RedirectMap = Record<string, { to: string; status: number }>;
 
 let cache: { map: RedirectMap; ts: number } | null = null;
-const tenantStatusCache = new Map<string, { status: string | null; ts: number }>();
+const tenantStatusCache = new Map<string, { status: string | null; exists: boolean; ts: number }>();
 const domainCache = new Map<string, { slug: string | null; status: string | null; ts: number }>();
+
+const PLATFORM_HOSTS = new Set([
+  "newslinks.in",
+  "www.newslinks.in",
+  "newslink.in",
+  "www.newslink.in",
+]);
+
+function stripSpoofedTenantHeaders(headers: Headers): Headers {
+  const sanitized = new Headers(headers);
+  sanitized.delete("x-tenant-slug");
+  sanitized.delete("x-tenant-custom-domain");
+  sanitized.delete("x-is-platform-landing");
+  return sanitized;
+}
 
 function getInternalBase(origin: string): string {
   if (process.env.INTERNAL_ORIGIN) return process.env.INTERNAL_ORIGIN;
@@ -45,21 +60,29 @@ async function resolveCustomDomain(
   }
 }
 
-async function getTenantStatus(origin: string, slug: string): Promise<string | null> {
+async function getTenantStatus(
+  origin: string,
+  slug: string,
+): Promise<{ status: string | null; exists: boolean }> {
   const cached = tenantStatusCache.get(slug);
-  if (cached && Date.now() - cached.ts < 30_000) return cached.status;
+  if (cached && Date.now() - cached.ts < 30_000) {
+    return { status: cached.status, exists: cached.exists };
+  }
   try {
     const base = getInternalBase(origin);
     const res = await fetch(`${base}/api/saas/tenant-status?slug=${encodeURIComponent(slug)}`, {
       cache: "no-store",
       signal: AbortSignal.timeout(1500),
     });
-    const data = res.ok ? ((await res.json()) as { status?: string | null }) : {};
+    const data = res.ok
+      ? ((await res.json()) as { status?: string | null; exists?: boolean })
+      : {};
     const status = data.status ?? null;
-    tenantStatusCache.set(slug, { status, ts: Date.now() });
-    return status;
+    const exists = Boolean(data.exists ?? status !== null);
+    tenantStatusCache.set(slug, { status, exists, ts: Date.now() });
+    return { status, exists };
   } catch {
-    return cached?.status ?? null;
+    return { status: cached?.status ?? null, exists: cached?.exists ?? true };
   }
 }
 
@@ -95,12 +118,13 @@ export async function middleware(req: NextRequest) {
   // hard-cache the redirect while you're wiring the subdomain up locally.
   const perma = process.env.NODE_ENV === "production";
 
+  // Strip client-supplied tenant headers immediately to prevent header spoofing.
+  const sanitizedHeaders = stripSpoofedTenantHeaders(req.headers);
+
   const isSuperAdminPath = pathname === "/superadmin" || pathname.startsWith("/superadmin");
+  const cleanHost = host.split(":")[0];
   const isPlatformHost =
-    host === "newslinks.in" ||
-    host === "www.newslinks.in" ||
-    host === "newslink.in" ||
-    host === "www.newslink.in";
+    PLATFORM_HOSTS.has(cleanHost) || cleanHost === "localhost" || cleanHost === "127.0.0.1";
 
   // ---- 0. SAAS PLATFORM MODE ---------------------------------------------
   // Legacy standalone instances only enforce SAAS_LICENSE_KEY when explicitly opted in.
@@ -121,7 +145,7 @@ export async function middleware(req: NextRequest) {
 
   // ---- 0a. SUPERADMIN AUTH GATE -----------------------------------------
   if (isSuperAdminPath) {
-    const requestHeaders = new Headers(req.headers);
+    const requestHeaders = new Headers(sanitizedHeaders);
     requestHeaders.set("x-pathname", pathname);
     if (pathname === "/superadmin/login") {
       return NextResponse.next({ request: { headers: requestHeaders } });
@@ -140,18 +164,58 @@ export async function middleware(req: NextRequest) {
     if (!isValid) {
       return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
-    return NextResponse.next();
+    return NextResponse.next({ request: { headers: sanitizedHeaders } });
   }
 
-  // Never run page redirects or tenant rewrites on internal/public API routes
-  // (prevents middleware fetch recursion on /api/redirects and /api/saas/*).
+  // Resolve tenant context cleanly for API routes while preventing fetch recursion on /api/saas/* & /api/redirects.
   if (pathname.startsWith("/api/")) {
-    return NextResponse.next();
+    if (pathname.startsWith("/api/saas/") || pathname === "/api/redirects" || pathname === "/api/health") {
+      return NextResponse.next({ request: { headers: sanitizedHeaders } });
+    }
+    const apiHeaders = new Headers(sanitizedHeaders);
+    const resolvedApi = resolveTenantSlug(host, "/");
+    let apiTenantSlug = resolvedApi.tenantSlug;
+    let apiCustomDomain = resolvedApi.isCustomDomain;
+
+    if (!apiTenantSlug && apiCustomDomain) {
+      const dynamicDomain = await resolveCustomDomain(origin, host);
+      if (dynamicDomain.slug) {
+        apiTenantSlug = dynamicDomain.slug;
+      }
+    }
+
+    if (!apiTenantSlug && !apiCustomDomain) {
+      const referer = req.headers.get("referer");
+      if (referer) {
+        try {
+          const refUrl = new URL(referer);
+          if (refUrl.host.toLowerCase() === host) {
+            const refResolved = resolveTenantSlug(host, refUrl.pathname);
+            if (refResolved.tenantSlug) {
+              const meta = await getTenantStatus(origin, refResolved.tenantSlug);
+              if (meta.exists) {
+                apiTenantSlug = refResolved.tenantSlug;
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed referer
+        }
+      }
+    }
+
+    if (apiTenantSlug) {
+      apiHeaders.set("x-tenant-slug", apiTenantSlug);
+    }
+    if (apiCustomDomain) {
+      apiHeaders.set("x-tenant-custom-domain", host);
+    }
+    return NextResponse.next({ request: { headers: apiHeaders } });
   }
 
   // On the main SaaS platform domain (newslinks.in), allow the landing page without license lock
-  if (isPlatformHost && pathname === "/") {
-    const requestHeaders = new Headers(req.headers);
+  if (PLATFORM_HOSTS.has(cleanHost) && pathname === "/") {
+    const requestHeaders = new Headers(sanitizedHeaders);
     requestHeaders.set("x-is-platform-landing", "true");
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
@@ -172,18 +236,26 @@ export async function middleware(req: NextRequest) {
   }
 
   if (tenantSlug) {
-    // Enforce tenant suspension across both public portal and tenant admin
+    const isPathBasedTenant =
+      !isCustomDomain && (pathname === `/${tenantSlug}` || pathname.startsWith(`/${tenantSlug}/`));
+
+    // Enforce tenant existence & suspension across both public portal and tenant admin
     if (pathname !== "/suspended" && !pathname.startsWith("/api/saas/")) {
-      const tenantStatus = await getTenantStatus(origin, tenantSlug);
-      if (tenantStatus === "SUSPENDED") {
+      const tenantMeta = await getTenantStatus(origin, tenantSlug);
+      if (isPathBasedTenant && !tenantMeta.exists) {
+        tenantSlug = null;
+      } else if (tenantMeta.status === "SUSPENDED") {
         return NextResponse.rewrite(new URL("/suspended", origin));
       }
     }
+  }
 
-    const requestHeaders = new Headers(req.headers);
+  if (tenantSlug) {
+    const requestHeaders = new Headers(sanitizedHeaders);
     requestHeaders.set("x-tenant-slug", tenantSlug);
     if (isCustomDomain) {
       requestHeaders.set("x-tenant-custom-domain", host);
+      requestHeaders.set("x-pathname", pathname);
       return NextResponse.next({ request: { headers: requestHeaders } });
     }
 
@@ -252,7 +324,7 @@ export async function middleware(req: NextRequest) {
     pathname === "/admin/suspended" ||
     pathname === "/suspended"
   ) {
-    const requestHeaders = new Headers(req.headers);
+    const requestHeaders = new Headers(sanitizedHeaders);
     requestHeaders.set("x-pathname", pathname);
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
@@ -270,7 +342,7 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    const requestHeaders = new Headers(req.headers);
+    const requestHeaders = new Headers(sanitizedHeaders);
     requestHeaders.set("x-pathname", pathname);
     return NextResponse.next({ request: { headers: requestHeaders } });
   }
@@ -340,12 +412,12 @@ export async function middleware(req: NextRequest) {
   if (hit && hit.to && hit.to !== pathname) {
     return NextResponse.redirect(new URL(hit.to, origin), hit.status === 307 ? 307 : 308);
   }
-  return NextResponse.next();
+  return NextResponse.next({ request: { headers: sanitizedHeaders } });
 }
 
 export const config = {
-  // Matches all page routes and API routes; skips _next internal assets and static files
+  // Matches page routes, XML/TXT feeds, manifest.json, and API routes; skips static assets.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|manifest\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2|txt|xml)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff|woff2)$).*)",
   ],
 };

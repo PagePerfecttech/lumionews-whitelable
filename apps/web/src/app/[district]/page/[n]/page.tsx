@@ -14,6 +14,7 @@ import {
   districtWhere,
   getHubPage,
 } from "@/lib/hub-pagination";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const revalidate = 300;
 
@@ -28,8 +29,11 @@ function parsePage(n: string): number | null {
 
 /** Resolves a bare root slug to the category or district it names. */
 async function resolve(slug: string) {
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const candidates = reqTenant.slug ? [slug, `${reqTenant.slug}-${slug}`] : [slug];
   const [category, district] = await Promise.all([
-    prisma.category.findUnique({ where: { slug }, select: { id: true, name: true } }),
+    prisma.category.findFirst({ where: { slug: { in: candidates }, ...tWhere }, select: { id: true, name: true } }),
     prisma.district.findUnique({
       where: { slug },
       select: {
@@ -42,13 +46,18 @@ async function resolve(slug: string) {
   ]);
   // Category wins, matching app/[district]/page.tsx's resolution order.
   if (category) {
-    return { kind: "category" as const, title: category.name, where: categoryWhere(category.id), size: HUB_PAGE_SIZE.category };
+    return {
+      kind: "category" as const,
+      title: category.name,
+      where: { ...categoryWhere(category.id), ...tWhere },
+      size: HUB_PAGE_SIZE.category,
+    };
   }
   if (district) {
     return {
       kind: "district" as const,
       title: district.name,
-      where: districtWhere(district, district.constituencies.map((c) => c.id)),
+      where: { ...districtWhere(district, district.constituencies.map((c) => c.id)), ...tWhere },
       size: HUB_PAGE_SIZE.district,
     };
   }

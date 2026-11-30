@@ -28,6 +28,8 @@ import type {
   webStoriesConfig,
 } from "@rayalaseema/db";
 import type { z } from "zod";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 // --- Helpers ---
 
@@ -102,8 +104,10 @@ const VALID_AD_POSITIONS = new Set<string>(Object.values(AdPosition));
 
 export async function fetchAds(position: string) {
   if (!VALID_AD_POSITIONS.has(position)) return [];
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const ads = await prisma.ad.findMany({
-    where: { active: true, position: position as AdPosition },
+    where: { active: true, position: position as AdPosition, ...tenantWhere },
     orderBy: { createdAt: "desc" },
   });
   return ads.map((a) => ({
@@ -154,14 +158,15 @@ export async function fetchAboveFold(
   _ctx: PageContext,
 ) {
   const exclude = new Set(config.excludeCategories);
-  const tFilter = await resolveBlockTenantFilter();
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
 
   // Homepage freshness window (owner 2026-08-10): stories older than 24h are
   // hidden from the homepage instead of showing as stale news.
   const freshCutoff = new Date(Date.now() - 24 * 3600 * 1000);
 
   const pool = await prisma.content.findMany({
-    where: { type: "ARTICLE", status: "PUBLISHED", publishedAt: { gte: freshCutoff }, ...tFilter },
+    where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, publishedAt: { gte: freshCutoff }, ...tenantWhere },
     orderBy: { publishedAt: "desc" },
     take: 80,
     select: {
@@ -184,7 +189,7 @@ export async function fetchAboveFold(
   // published in the last 24h, fall back to the most recent stories.
   if (filtered.length === 0) {
     const older = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED", ...tFilter },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       take: 30,
       select: {
@@ -233,6 +238,8 @@ export async function fetchAboveFold(
         where: {
           type: "ARTICLE",
           status: "PUBLISHED",
+          deletedAt: null,
+          ...tenantWhere,
           constituency: { district: { slug: d.slug } },
         },
         // Newest first; no freshness cutoff HERE. Most districts only get a
@@ -272,7 +279,7 @@ export async function fetchAboveFold(
   );
 
   const breakingRows = await prisma.content.findMany({
-    where: { type: "BREAKING_NEWS", status: "PUBLISHED", ...tFilter },
+    where: { type: "BREAKING_NEWS", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
     orderBy: { publishedAt: "desc" },
     take: 6,
     select: { id: true, title: true },
@@ -286,25 +293,25 @@ export async function fetchAboveFold(
     breaking: breakingRows.map((b) => ({ id: b.id, text: b.title })),
     latest,
     mostRead,
+    siteNameLocal: reqTenant.nameLocal || reqTenant.name,
   };
 }
 
 // --- SectionBand ---
 
 // Pull the latest published articles for one category slug (primary OR
-// cross-listed). Shared by the band's default panel and each filter tab.
-function fetchBandCategoryArticles(slug: string) {
+// cross-listed), strictly scoped to the active tenant.
+async function fetchBandCategoryArticles(slug: string, tenantWhere: { tenantId: string } | { tenantId: null }, tenantSlug?: string | null) {
+  const candidates = tenantSlug ? [slug, `${tenantSlug}-${slug}`] : [slug];
   return prisma.content.findMany({
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
-      // Match if either the PRIMARY category OR any of the cross-listed
-      // additionalCategories rows points at this slug. Lets a
-      // movie-review primary-categorized story also surface in
-      // /category/entertainment when the editor opted in.
+      deletedAt: null,
+      ...tenantWhere,
       OR: [
-        { category: { slug } },
-        { additionalCategories: { some: { category: { slug } } } },
+        { category: { slug: { in: candidates } } },
+        { additionalCategories: { some: { category: { slug: { in: candidates } } } } },
       ],
     },
     orderBy: { publishedAt: "desc" },
@@ -386,10 +393,14 @@ export async function fetchSectionBand(
     new Set(tabSlugs.filter((s): s is string => Boolean(s) && s !== slug)),
   );
 
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const candidates = reqTenant.slug ? [slug, `${reqTenant.slug}-${slug}`] : [slug];
+
   const [defaultArts, cat, ...extraArts] = await Promise.all([
-    fetchBandCategoryArticles(slug),
-    config.brand ? Promise.resolve(null) : prisma.category.findUnique({ where: { slug }, select: { name: true } }),
-    ...extraSlugs.map((s) => fetchBandCategoryArticles(s)),
+    fetchBandCategoryArticles(slug, tenantWhere, reqTenant.slug),
+    config.brand ? Promise.resolve(null) : prisma.category.findFirst({ where: { slug: { in: candidates }, ...tenantWhere }, select: { name: true } }),
+    ...extraSlugs.map((s) => fetchBandCategoryArticles(s, tenantWhere, reqTenant.slug)),
   ]);
 
   const brand = config.brand || cat?.name || slug;
@@ -495,23 +506,32 @@ export async function fetchCinemaBand(
   config: z.infer<typeof cinemaBandConfig>,
   _ctx: PageContext,
 ) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const baseCinemaSlugs = [
+    "entertainment",
+    "cinema",
+    "movie-reviews",
+    "tollywood",
+    "bollywood",
+    "hollywood",
+    "ott",
+    "south-cinema",
+  ];
+  const candidateCinemaSlugs = reqTenant.slug
+    ? [...baseCinemaSlugs, ...baseCinemaSlugs.map((s) => `${reqTenant.slug}-${s}`)]
+    : baseCinemaSlugs;
+
   const [pool, ...tabArts] = await Promise.all([
     prisma.content.findMany({
       where: {
         type: "ARTICLE",
         status: "PUBLISHED",
+        deletedAt: null,
+        ...tenantWhere,
         category: {
           slug: {
-            in: [
-              "entertainment",
-              "cinema",
-              "movie-reviews",
-              "tollywood",
-              "bollywood",
-              "hollywood",
-              "ott",
-              "south-cinema",
-            ],
+            in: candidateCinemaSlugs,
           },
         },
       },
@@ -527,7 +547,7 @@ export async function fetchCinemaBand(
         category: { select: { name: true, slug: true } },
       },
     }),
-    ...CINEMA_TABS.map((t) => fetchBandCategoryArticles(t.slug)),
+    ...CINEMA_TABS.map((t) => fetchBandCategoryArticles(t.slug, tenantWhere, reqTenant.slug)),
   ]);
   if (!pool[0]) return null;
 
@@ -579,10 +599,14 @@ export async function fetchCinemaBand(
 export async function fetchLoopItems(
   config: z.infer<typeof loopConfig>,
 ): Promise<import("./types").LoopItem[]> {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const rows = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,
+      ...tenantWhere,
       ...(config.categorySlug ? { category: { slug: config.categorySlug } } : {}),
     },
     orderBy: { publishedAt: "desc" },
@@ -606,7 +630,7 @@ export async function fetchLoopItems(
     featuredImage: r.featuredImage,
     publishedAtIso: r.publishedAt ? r.publishedAt.toISOString() : null,
     categoryName: r.category?.name ?? null,
-    href: articleHref(r as never),
+    href: tenantPublicHref(articleHref(r as never), reqTenant.pathPrefix),
   }));
 }
 
@@ -614,10 +638,14 @@ export async function fetchLatestNews(
   config: z.infer<typeof latestNewsConfig>,
   _ctx: PageContext,
 ) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const rows = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,
+      ...tenantWhere,
       ...(config.categorySlug ? { category: { slug: config.categorySlug } } : {}),
     },
     orderBy: { publishedAt: "desc" },
@@ -637,7 +665,7 @@ export async function fetchLatestNews(
     articles: rows.map((r) => ({
       id: r.id,
       title: r.title,
-      href: articleHref(r as never),
+      href: tenantPublicHref(articleHref(r as never), reqTenant.pathPrefix),
       featuredImage: r.featuredImage,
       categoryName: r.category?.name ?? null,
       publishedAtIso: r.publishedAt ? r.publishedAt.toISOString() : null,
@@ -649,10 +677,14 @@ export async function fetchVideoSection(
   config: z.infer<typeof videoSectionConfig>,
   _ctx: PageContext,
 ) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const rows = await prisma.content.findMany({
     where: {
       type: "VIDEO",
       status: "PUBLISHED",
+      deletedAt: null,
+      ...tenantWhere,
       ...(config.featuredOnly ? { featured: true } : {}),
     },
     orderBy: { publishedAt: "desc" },
@@ -693,16 +725,21 @@ export async function fetchCategoryPair(
   config: z.infer<typeof categoryPairConfig>,
   _ctx: PageContext,
 ) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const columns = await Promise.all(
     config.columns.map(async (col) => {
+      const candidates = reqTenant.slug ? [col.slug, `${reqTenant.slug}-${col.slug}`] : [col.slug];
       const arts = await prisma.content.findMany({
         where: {
           type: "ARTICLE",
           status: "PUBLISHED",
+          deletedAt: null,
+          ...tenantWhere,
           // Primary OR cross-listed (see comment in fetchSectionBand).
           OR: [
-            { category: { slug: col.slug } },
-            { additionalCategories: { some: { category: { slug: col.slug } } } },
+            { category: { slug: { in: candidates } } },
+            { additionalCategories: { some: { category: { slug: { in: candidates } } } } },
           ],
         },
         orderBy: { publishedAt: "desc" },
@@ -747,8 +784,10 @@ export async function fetchWebStories(
   config: z.infer<typeof webStoriesConfig>,
   _ctx: PageContext,
 ) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const rows = await prisma.content.findMany({
-    where: { type: "WEB_STORY", status: "PUBLISHED" },
+    where: { type: "WEB_STORY", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
     orderBy: { publishedAt: "desc" },
     take: config.count,
     select: {
@@ -792,11 +831,14 @@ export const fetchGoldSilverCard = fetchMarketTicker;
 const GOVT_TAG_SLUGS = ["pib", "rbi", "sebi"];
 
 export async function fetchGovtFeed(config: z.infer<typeof govtFeedConfig>) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const items = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
       deletedAt: null,
+      ...tenantWhere,
       tags: { some: { tag: { slug: { in: GOVT_TAG_SLUGS } } } },
     },
     orderBy: { publishedAt: "desc" },
@@ -815,7 +857,7 @@ export async function fetchGovtFeed(config: z.infer<typeof govtFeedConfig>) {
     items: items.map((c) => ({
       id: c.id,
       title: c.title,
-      href: articleHref({ slug: c.slug, category: c.category }),
+      href: tenantPublicHref(articleHref({ slug: c.slug, category: c.category }), reqTenant.pathPrefix),
       publishedAt: teluguTimeAgoIso(c.publishedAt),
       tag: c.tags.map((t) => t.tag.slug).find((s) => GOVT_TAG_SLUGS.includes(s)) ?? "",
     })),
@@ -826,8 +868,10 @@ export async function fetchPhotoGallery(
   config: z.infer<typeof photoGalleryConfig>,
   _ctx: PageContext,
 ) {
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const rows = await prisma.content.findMany({
-    where: { type: "PHOTO_GALLERY", status: "PUBLISHED" },
+    where: { type: "PHOTO_GALLERY", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
     orderBy: { publishedAt: "desc" },
     take: config.count,
     select: { id: true, slug: true, title: true, featuredImage: true, payload: true },

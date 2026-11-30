@@ -2,7 +2,7 @@ import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
-import { resolveRequestTenant } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +25,10 @@ export async function GET() {
         where: {
           type: "ARTICLE",
           status: "PUBLISHED",
+          deletedAt: null,
           publishedAt: { gte: fortyEightHoursAgo },
           indexTier: { not: "BRIEF" },
-          ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : {}),
+          ...getTenantContentWhere(reqTenant),
         },
         select: {
           id: true, slug: true, title: true, publishedAt: true, featuredImage: true,

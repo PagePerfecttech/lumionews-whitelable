@@ -7,8 +7,8 @@ import { FeaturedCarousel } from "@/components/featured-carousel";
 import { RailAd } from "@/components/rail-ad";
 import { CardMeta } from "@/components/card-meta";
 import { SmartImg } from "@/components/smart-img";
-import { getTenantConfig } from "@rayalaseema/config";
 import { cleanHeadline } from "@/lib/slug";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 interface AFArticle {
   id: string;
@@ -63,13 +63,18 @@ export function AboveFold({
   breaking,
   latest,
   mostRead = [],
+  tenantPrefix = "",
+  siteNameLocal,
 }: {
   featured: AFArticle[];
   districts: AFDistrict[];
   breaking: AFBreaking[];
   latest: AFArticle[];
   mostRead?: AFArticle[];
+  tenantPrefix?: string;
+  siteNameLocal?: string;
 }) {
+  const ph = (p: string) => tenantPublicHref(p, tenantPrefix);
   // LCP preload handled by next/image directly: featured-carousel's
   // slide 0 passes fetchPriority="high" + loading="eager" to <Image>,
   // and Next 16 emits the matching <link rel="preload" as="image"
@@ -82,23 +87,23 @@ export function AboveFold({
         <div className="af-main">
           {/* HERO - manual carousel of editor-featured stories. Renders a
               plain single hero when only one story is featured. */}
-          <FeaturedCarousel items={featured} />
+          <FeaturedCarousel items={featured} tenantPrefix={tenantPrefix} />
 
           {/* DISTRICT GRID - 2x4, local-first */}
           <div className="af-dist-head">
-            {getTenantConfig().nameLocal ? `${getTenantConfig().nameLocal} జిల్లాలు` : "ప్రాంతీయ జిల్లాలు"} <span aria-hidden="true">›</span>
+            {siteNameLocal ? `${siteNameLocal} జిల్లాలు` : "ప్రాంతీయ జిల్లాలు"} <span aria-hidden="true">›</span>
           </div>
           <div className="af-dist-grid">
             {districts.map((d) => {
               const top = d.articles[0];
               return (
                 <div key={d.slug} className="af-dist-cell">
-                  <Link href={`/${d.slug}`} className="af-dist-name">
+                  <Link href={ph(`/${d.slug}`)} className="af-dist-name">
                     {d.name}
                   </Link>
                   {top ? (
                     <>
-                      <Link href={articleHref(top)} className="af-dist-lead">
+                      <Link href={ph(articleHref(top))} className="af-dist-lead">
                         {top.featuredImage ? (
                           /* alt carries the headline for Google Images
                              attribution (owner call 2026-08-25). Lighthouse
@@ -133,7 +138,7 @@ export function AboveFold({
                           "per district 5 news" - the lead image card doesn't
                           count toward the five). */}
                       {d.articles.slice(1, 6).map((a) => (
-                        <Link key={a.id} href={articleHref(a)} className="af-dist-sub">
+                        <Link key={a.id} href={ph(articleHref(a))} className="af-dist-sub">
                           {cleanHeadline(a.title)}
                         </Link>
                       ))}
@@ -153,7 +158,7 @@ export function AboveFold({
             <div className="af-breaking">
               <div className="af-breaking-head">బ్రేకింగ్</div>
               {breaking.slice(0, 4).map((b) => (
-                <Link key={b.id} href={`/breaking-news/${b.id}`} className="af-breaking-item">{cleanHeadline(b.text)}</Link>
+                <Link key={b.id} href={ph(`/breaking-news/${b.id}`)} className="af-breaking-item">{cleanHeadline(b.text)}</Link>
               ))}
             </div>
           )}
@@ -164,7 +169,7 @@ export function AboveFold({
               తాజా వార్తలు <span aria-hidden="true">›</span>
             </div>
             {latest.slice(0, 5).map((a) => (
-              <Link key={a.id} href={articleHref(a)} className="af-rail-item">
+              <Link key={a.id} href={ph(articleHref(a))} className="af-rail-item">
                 {/* Headline-only rail - category label intentionally omitted; the
                     rail reads as a clean list of latest headlines. */}
                 <h4 className="af-rail-title">{cleanHeadline(a.title)}</h4>
@@ -186,7 +191,7 @@ export function AboveFold({
                 ట్రెండింగ్ <span aria-hidden="true">›</span>
               </div>
               {mostRead.map((a, i) => (
-                <Link key={a.id} href={articleHref(a)} className="af-mr-item">
+                <Link key={a.id} href={ph(articleHref(a))} className="af-mr-item">
                   <span className="af-mr-num">{String(i + 1).padStart(2, "0")}</span>
                   <h4 className="af-mr-title">{a.title}</h4>
                 </Link>

@@ -153,6 +153,7 @@ export default async function EpaperPage({
           where: {
             date: { gte: start, lt: end },
             edition: editionKey,
+            ...tenantFilter,
             OR: [
               { status: "ready" },
               { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -167,6 +168,7 @@ export default async function EpaperPage({
             where: {
               date: { gte: start, lt: end },
               edition: "main",
+              ...tenantFilter,
               OR: [
                 { status: "ready" },
                 { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },

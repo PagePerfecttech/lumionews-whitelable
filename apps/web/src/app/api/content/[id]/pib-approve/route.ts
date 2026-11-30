@@ -15,8 +15,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const ref = ((body?.pibReferenceNumber as string) || "").trim();
     if (!ref) return NextResponse.json({ error: "pibReferenceNumber required" }, { status: 400 });
 
-    const content = await prisma.content.findUnique({
-      where: { id },
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const content = await prisma.content.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : {}) },
       select: { id: true, needsPibApproval: true, pibApprovedAt: true },
     });
     if (!content) return NextResponse.json({ error: "Content not found" }, { status: 404 });
