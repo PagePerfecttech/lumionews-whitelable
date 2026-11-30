@@ -80,6 +80,23 @@ export function PublisherDetailDrawer({
                 >
                   Open Site <ExternalLink className="w-3 h-3" />
                 </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await fetch(`/api/superadmin/tenants/${encodeURIComponent(t.id)}/sso`, {
+                      method: "POST",
+                    });
+                    const d = await res.json();
+                    if (d.success && d.url) {
+                      window.open(d.url, "_blank", "noopener,noreferrer");
+                    } else {
+                      alert(d.error || "1-Click Login failed");
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold hover:bg-indigo-700"
+                >
+                  <KeyRound className="w-3 h-3" /> 1-Click Admin Login
+                </button>
               </div>
             )}
           </div>

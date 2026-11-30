@@ -156,6 +156,7 @@ export interface AuditLogItem {
 export type SuperAdminSection =
   | "overview"
   | "publishers"
+  | "syndicate"
   | "packages"
   | "subscriptions"
   | "billing"

@@ -12,6 +12,9 @@ export interface SaaSNetworkAd {
   active: boolean;
   cpmRate?: number; // In INR (e.g. 25.0 = ₹25 per 1,000 impressions)
   cpcRate?: number; // In INR (e.g. 2.0 = ₹2 per click)
+  revenueSharePct?: number; // Publisher revenue share % (e.g. 60 = 60% to tenant, 40% to platform)
+  marketplaceEnabled?: boolean; // Available in Tenant Central Ads Marketplace for 1-click import
+  priority?: number;
   impressions: number;
   clicks: number;
   startDate?: string | null;
@@ -112,8 +115,8 @@ export async function getSaaSAdsConfig(force = false): Promise<SaaSAdsConfig> {
   }
 
   try {
-    const record = await prisma.siteConfig.findUnique({
-      where: { key: SAAS_ADS_KEY },
+    const record = await prisma.siteConfig.findFirst({
+      where: { tenantId: null, key: SAAS_ADS_KEY },
     });
 
     if (record?.value) {
@@ -159,11 +162,20 @@ export async function saveSaaSAdsConfig(update: Partial<SaaSAdsConfig>): Promise
   };
 
   try {
-    await prisma.siteConfig.upsert({
-      where: { key: SAAS_ADS_KEY },
-      create: { key: SAAS_ADS_KEY, value: JSON.stringify(updated) },
-      update: { value: JSON.stringify(updated) },
+    const existing = await prisma.siteConfig.findFirst({
+      where: { tenantId: null, key: SAAS_ADS_KEY },
+      select: { id: true },
     });
+    if (existing) {
+      await prisma.siteConfig.update({
+        where: { id: existing.id },
+        data: { value: JSON.stringify(updated) },
+      });
+    } else {
+      await prisma.siteConfig.create({
+        data: { tenantId: null, key: SAAS_ADS_KEY, value: JSON.stringify(updated) },
+      });
+    }
     memoryCache = { config: updated, ts: Date.now() };
   } catch (err: any) {
     console.error("[SaaS Ads] Failed to save config to SiteConfig:", err?.message);

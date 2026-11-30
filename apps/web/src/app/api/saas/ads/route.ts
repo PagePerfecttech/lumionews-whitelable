@@ -109,7 +109,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === "add_ad") {
+    if (action === "add_ad" || action === "create") {
       const adData = body?.ad as Partial<SaaSNetworkAd>;
       if (!adData || !adData.name || !adData.position) {
         return NextResponse.json({ success: false, error: "Name and position are required" }, { status: 400 });
@@ -127,6 +127,9 @@ export async function POST(req: NextRequest) {
         active: adData.active !== undefined ? Boolean(adData.active) : true,
         cpmRate: typeof adData.cpmRate === "number" ? adData.cpmRate : currentConfig.defaultCpm,
         cpcRate: typeof adData.cpcRate === "number" ? adData.cpcRate : currentConfig.defaultCpc,
+        revenueSharePct: typeof adData.revenueSharePct === "number" ? adData.revenueSharePct : 60,
+        marketplaceEnabled: adData.marketplaceEnabled !== undefined ? Boolean(adData.marketplaceEnabled) : true,
+        priority: typeof adData.priority === "number" ? adData.priority : 1,
         impressions: 0,
         clicks: 0,
         startDate: adData.startDate || null,

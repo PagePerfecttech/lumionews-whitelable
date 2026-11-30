@@ -538,15 +538,40 @@ export async function getLicenseStatus(forceRefresh = false): Promise<LicenseInf
  * Validates a Master SSO Token issued by your Central Super Admin Hub.
  * Allows 1-click passwordless login from your Central Dashboard into any client site.
  */
+function getSsoSecret(): string | null {
+  return (
+    process.env.SAAS_CLIENT_SECRET?.trim() ||
+    process.env.NEXTAUTH_SECRET?.trim() ||
+    process.env.AUTH_SECRET?.trim() ||
+    null
+  );
+}
+
+export function signMasterSsoToken(input: { email: string; name?: string }): string {
+  const secret = getSsoSecret();
+  if (!secret) {
+    throw new Error("SAAS_CLIENT_SECRET or NEXTAUTH_SECRET is not configured");
+  }
+  const payload = {
+    iss: "saas_master_hub",
+    email: input.email,
+    name: input.name || "SaaS Super Admin",
+    exp: Date.now() + 5 * 60 * 1000,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const signature = crypto.createHmac("sha256", secret).update(payloadB64).digest("hex");
+  return `${payloadB64}.${signature}`;
+}
+
 export async function verifyMasterSsoToken(token: string): Promise<{
   valid: boolean;
   email?: string;
   name?: string;
   error?: string;
 }> {
-  const secret = process.env.SAAS_CLIENT_SECRET?.trim();
+  const secret = getSsoSecret();
   if (!secret) {
-    return { valid: false, error: "SAAS_CLIENT_SECRET not configured on client instance" };
+    return { valid: false, error: "SAAS_CLIENT_SECRET or NEXTAUTH_SECRET not configured" };
   }
 
   try {

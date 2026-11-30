@@ -106,11 +106,20 @@ export async function fetchAds(position: string) {
   if (!VALID_AD_POSITIONS.has(position)) return [];
   const reqTenant = await resolveRequestTenant();
   const tenantWhere = getTenantContentWhere(reqTenant);
+  const now = new Date();
   const ads = await prisma.ad.findMany({
-    where: { active: true, position: position as AdPosition, ...tenantWhere },
+    where: {
+      active: true,
+      position: position as AdPosition,
+      ...tenantWhere,
+      AND: [
+        { OR: [{ startDate: null }, { startDate: { lte: now } }] },
+        { OR: [{ endDate: null }, { endDate: { gte: now } }] },
+      ],
+    },
     orderBy: { createdAt: "desc" },
   });
-  return ads.map((a) => ({
+  const mapped = ads.map((a) => ({
     id: a.id,
     position: a.position,
     htmlContent: a.htmlContent,
@@ -118,6 +127,27 @@ export async function fetchAds(position: string) {
     linkUrl: a.linkUrl,
     name: a.name,
   }));
+
+  // Revenue Fallback: if tenant hasn't filled this slot (and not on platform landing),
+  // serve active Super Admin SaaS Network Ad for this position.
+  if (mapped.length === 0 && !reqTenant.isPlatformHost) {
+    try {
+      const { getSaaSAdForPosition } = await import("@/lib/saas-ads");
+      const netAd = await getSaaSAdForPosition(position);
+      if (netAd) {
+        mapped.push({
+          id: netAd.id,
+          position: netAd.position as AdPosition,
+          htmlContent: netAd.htmlContent ?? null,
+          imageUrl: netAd.imageUrl ?? null,
+          linkUrl: netAd.linkUrl ?? null,
+          name: netAd.name,
+        });
+      }
+    } catch {}
+  }
+
+  return mapped;
 }
 
 export async function fetchAdHeaderLeaderboard(
@@ -147,7 +177,7 @@ async function resolveBlockTenantFilter(): Promise<{ tenant?: { slug: string } }
     if (slug) {
       return { tenant: { slug } };
     }
-  } catch {}
+  } catch { }
   return {};
 }
 
@@ -261,7 +291,7 @@ export async function fetchAboveFold(
           // articleHref() needs constituency.district.slug for the
           // /[district]/[constituency]/<slug>-<id8> canonical URL.
           constituency: { select: { slug: true, name: true, district: { select: { slug: true, name: true } } } },
-      desk: { select: { name: true } },
+          desk: { select: { name: true } },
         },
       });
       return {
@@ -754,7 +784,7 @@ export async function fetchCategoryPair(
           // cross-listed match) + constituency, so links are canonical.
           category: { select: { slug: true } },
           constituency: { select: { slug: true, name: true, district: { select: { slug: true, name: true } } } },
-      desk: { select: { name: true } },
+          desk: { select: { name: true } },
         },
       });
       const toCol = (a: typeof arts[number]) => ({

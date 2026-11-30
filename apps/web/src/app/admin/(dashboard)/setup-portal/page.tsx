@@ -101,6 +101,8 @@ export default function TenantPortalSetupPage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("purpose", "branding");
+      fd.append("assetType", "logo");
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok || !data.url) throw new Error(data.error || "Upload failed");

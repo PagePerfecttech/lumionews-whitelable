@@ -439,10 +439,12 @@ export default function SettingsPage() {
                                 if (!file) return;
                                 const formData = new FormData();
                                 formData.append("file", file);
+                                formData.append("purpose", f.key === "og_image_url" ? "media" : "branding");
+                                formData.append("assetType", f.key);
                                 try {
-                                  const res = await fetch("/api/setup", { method: "POST", body: formData });
+                                  const res = await fetch("/api/upload", { method: "POST", body: formData });
                                   const d = await res.json();
-                                  if (d.success && d.url) {
+                                  if (res.ok && d.url) {
                                     update(f.key, d.url);
                                   } else {
                                     alert(d.error || "Upload failed");

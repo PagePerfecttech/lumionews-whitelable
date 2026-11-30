@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { SuperAdminOverview } from "./superadmin-overview";
 import { PublisherDetailDrawer } from "./publisher-detail-drawer";
+import { SuperAdminSyndicateView } from "./superadmin-syndicate-view";
 import {
   HealthAndSecurityView,
   LeadsCrmView,
@@ -66,6 +67,7 @@ const NAV_GROUPS: {
     label: "Publisher Management",
     items: [
       { id: "publishers", label: "All Publishers", icon: Building2 },
+      { id: "syndicate", label: "Syndicate News", icon: Zap },
     ],
   },
   {
@@ -111,6 +113,7 @@ const NAV_GROUPS: {
 const SECTION_LABELS: Record<SuperAdminSection, string> = {
   overview: "Overview",
   publishers: "All Publishers",
+  syndicate: "Syndicate News",
   packages: "Packages & Modules",
   subscriptions: "Subscriptions",
   billing: "Billing & Invoices",
@@ -245,13 +248,21 @@ export function SuperAdminConsole({
   const [pushStatus, setPushStatus] = useState<string | null>(null);
 
   // Network Ads form
+  const [toastMsg, setToastMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
+  const pushToast = (text: string, type: "success" | "error" = "success") => {
+    setToastMsg({ text, type });
+    setTimeout(() => setToastMsg((prev) => (prev?.text === text ? null : prev)), 4000);
+  };
   const [newAd, setNewAd] = useState({
     name: "",
     position: "LEADERBOARD",
     imageUrl: "",
     linkUrl: "",
+    htmlContent: "",
     cpmRate: 25,
     cpcRate: 2,
+    revenueSharePct: 60,
+    marketplaceEnabled: true,
   });
   const [adSaving, setAdSaving] = useState(false);
 
@@ -664,6 +675,19 @@ export function SuperAdminConsole({
             />
           )}
 
+          {section === "syndicate" && <SuperAdminSyndicateView onToast={pushToast} />}
+          {toastMsg && (
+            <div
+              className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg shadow-lg text-xs font-semibold border ${
+                toastMsg.type === "error"
+                  ? "bg-rose-600 text-white border-rose-700"
+                  : "bg-slate-900 text-white border-slate-800"
+              }`}
+            >
+              {toastMsg.text}
+            </div>
+          )}
+
           {section === "publishers" && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -778,6 +802,24 @@ export function SuperAdminConsole({
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch(`/api/superadmin/tenants/${encodeURIComponent(t.id)}/sso`, {
+                                  method: "POST",
+                                });
+                                const d = await res.json();
+                                if (d.success && d.url) {
+                                  window.open(d.url, "_blank", "noopener,noreferrer");
+                                } else {
+                                  pushToast(d.error || "1-Click Login failed", "error");
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700 inline-flex items-center gap-1 font-semibold"
+                              title="1-Click Login as Tenant Admin"
+                            >
+                              <KeyRound className="w-3 h-3" /> Login
+                            </button>
                             <button
                               type="button"
                               onClick={() => setDetailTenantId(t.id)}
@@ -964,13 +1006,26 @@ export function SuperAdminConsole({
                       const res = await fetch("/api/saas/ads", {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ action: "create", ad: newAd }),
+                        body: JSON.stringify({ action: "add_ad", ad: newAd }),
                       });
                       const d = await res.json();
                       if (d.success) {
                         setAdsConfig(d.config);
                         setAdsMetrics(d.metrics);
-                        setNewAd({ name: "", position: "LEADERBOARD", imageUrl: "", linkUrl: "", cpmRate: 25, cpcRate: 2 });
+                        setNewAd({
+                          name: "",
+                          position: "LEADERBOARD",
+                          imageUrl: "",
+                          linkUrl: "",
+                          htmlContent: "",
+                          cpmRate: 25,
+                          cpcRate: 2,
+                          revenueSharePct: 60,
+                          marketplaceEnabled: true,
+                        });
+                        pushToast("Network & Marketplace ad created", "success");
+                      } else {
+                        pushToast(d.error || "Failed to add ad", "error");
                       }
                     } finally {
                       setAdSaving(false);
@@ -978,7 +1033,7 @@ export function SuperAdminConsole({
                   }}
                   className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3"
                 >
-                  <h2 className="text-sm font-bold text-slate-900">Create Fallback Ad</h2>
+                  <h2 className="text-sm font-bold text-slate-900">Create Network / Marketplace Ad</h2>
                   <input
                     type="text"
                     required
@@ -992,16 +1047,20 @@ export function SuperAdminConsole({
                     onChange={(e) => setNewAd({ ...newAd, position: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs bg-white"
                   >
-                    <option value="LEADERBOARD">LEADERBOARD</option>
-                    <option value="SIDEBAR">SIDEBAR</option>
+                    <option value="LEADERBOARD">LEADERBOARD (728×90)</option>
+                    <option value="HEADER_LEADERBOARD">HEADER_LEADERBOARD</option>
+                    <option value="BANNER_MID">BANNER_MID</option>
+                    <option value="SIDEBAR_SQUARE">SIDEBAR_SQUARE (300×250)</option>
+                    <option value="SIDEBAR_TALL">SIDEBAR_TALL (300×600)</option>
+                    <option value="IN_FEED">IN_FEED</option>
                     <option value="IN_ARTICLE">IN_ARTICLE</option>
-                    <option value="MOBILE_ANCHOR">MOBILE_ANCHOR</option>
+                    <option value="MOBILE_ANCHOR">MOBILE_ANCHOR (320×50)</option>
                   </select>
                   <input
                     type="text"
                     value={newAd.imageUrl}
                     onChange={(e) => setNewAd({ ...newAd, imageUrl: e.target.value })}
-                    placeholder="Image URL"
+                    placeholder="Banner Image URL (Cloudflare R2)"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
                   />
                   <input
@@ -1011,6 +1070,57 @@ export function SuperAdminConsole({
                     placeholder="Target Click URL"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
                   />
+                  <textarea
+                    rows={2}
+                    value={newAd.htmlContent}
+                    onChange={(e) => setNewAd({ ...newAd, htmlContent: e.target.value })}
+                    placeholder="Optional Custom HTML / Responsive Ad Snippet"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-mono"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">CPM (₹)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.5}
+                        value={newAd.cpmRate}
+                        onChange={(e) => setNewAd({ ...newAd, cpmRate: Number(e.target.value) })}
+                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">CPC (₹)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.5}
+                        value={newAd.cpcRate}
+                        onChange={(e) => setNewAd({ ...newAd, cpcRate: Number(e.target.value) })}
+                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-slate-500 mb-0.5">Tenant %</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={newAd.revenueSharePct}
+                        onChange={(e) => setNewAd({ ...newAd, revenueSharePct: Number(e.target.value) })}
+                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs"
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newAd.marketplaceEnabled}
+                      onChange={(e) => setNewAd({ ...newAd, marketplaceEnabled: e.target.checked })}
+                      className="rounded border-slate-300"
+                    />
+                    Publish to Tenant Central Ads Marketplace
+                  </label>
                   <button
                     type="submit"
                     disabled={adSaving}
