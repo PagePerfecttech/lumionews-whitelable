@@ -269,6 +269,14 @@ export default function LoginPage() {
             >
               {loading ? "Signing in..." : "Sign In"}
             </Button>
+            <div className="text-right">
+              <a
+                href={tenantSlug ? `/${tenantSlug}/admin/forgot-password` : "/admin/forgot-password"}
+                className="text-xs text-slate-600 hover:text-[#FF2C2C] hover:underline"
+              >
+                Forgot password?
+              </a>
+            </div>
           </form>
         </CardContent>
 
