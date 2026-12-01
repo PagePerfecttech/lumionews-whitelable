@@ -169,6 +169,66 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, recordedFailure: true });
     }
 
+    if (eventType === "subscription.charged") {
+      const sub = event.payload?.subscription?.entity;
+      const pay = event.payload?.payment?.entity;
+      const notes = (sub?.notes || pay?.notes || {}) as Record<string, string>;
+      const tenantSlug = notes.tenantSlug ? String(notes.tenantSlug).trim().toLowerCase() : null;
+      const tenant = tenantSlug
+        ? await prisma.tenant.findUnique({ where: { slug: tenantSlug } }).catch(() => null)
+        : null;
+      if (tenant) {
+        const paymentId = pay?.id || `sub_pay_${Date.now()}`;
+        const dup = await prisma.invoice.findFirst({ where: { razorpayPaymentId: paymentId }, select: { id: true } });
+        if (!dup) {
+          const amountRupees = Math.round((pay?.amount || 149900) / 100);
+          const gstAmount = amountRupees - Math.round(amountRupees / 1.18);
+          const planId = normalizePlanId(notes.planId || tenant.planId);
+          const planMeta = getPlanMeta(planId);
+          const isAnnual = notes.billingCycle === "annual" || notes.billingCycle === "yearly";
+          const nextValid = new Date(Date.now() + (isAnnual ? 365 : 30) * 86400_000);
+          await prisma.$transaction([
+            prisma.tenant.update({
+              where: { id: tenant.id },
+              data: {
+                status: "ACTIVE",
+                planId,
+                validUntil: nextValid,
+                features: getDefaultFeaturesForPlan(planId) as any,
+              },
+            }),
+            prisma.invoice.create({
+              data: {
+                invoiceNumber: `NL-SUB-${Date.now().toString().slice(-6)}`,
+                tenantId: tenant.id,
+                amount: amountRupees,
+                gstAmount,
+                currency: "INR",
+                status: "PAID",
+                planName: planMeta.name,
+                billingPeriod: isAnnual ? "AutoPay Annual (365 Days)" : "AutoPay Monthly (30 Days)",
+                paymentMethod: "RAZORPAY_AUTOPAY",
+                razorpayPaymentId: paymentId,
+              },
+            }),
+          ]);
+        }
+      }
+      return NextResponse.json({ success: true, eventType });
+    }
+
+    if (eventType === "subscription.halted" || eventType === "subscription.cancelled") {
+      const sub = event.payload?.subscription?.entity;
+      const tenantSlug = sub?.notes?.tenantSlug ? String(sub.notes.tenantSlug).trim().toLowerCase() : null;
+      if (tenantSlug) {
+        await prisma.tenant.updateMany({
+          where: { slug: tenantSlug },
+          data: { status: eventType === "subscription.halted" ? "PAST_DUE" : "CANCELLED" },
+        });
+      }
+      return NextResponse.json({ success: true, eventType });
+    }
+
     return NextResponse.json({ success: true, received: true });
   } catch (err: any) {
     console.error("[Razorpay Webhook Error]:", err?.message);

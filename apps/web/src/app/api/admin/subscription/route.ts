@@ -13,6 +13,7 @@ import {
   calculateInclusiveGst,
   createRazorpayOrder,
   createRazorpayPaymentLink,
+  createRazorpaySubscription,
 } from "@/lib/razorpay";
 
 export const dynamic = "force-dynamic";
@@ -162,12 +163,47 @@ export async function POST(req: NextRequest) {
 
     const targetPlanId = normalizePlanId(typeof body.planId === "string" ? body.planId : tenant.planId);
     const billingCycle: "monthly" | "annual" = body.billingCycle === "annual" ? "annual" : "monthly";
-    const preferredMode: "checkout" | "link" = body.mode === "link" ? "link" : "checkout";
+    const preferredMode: "checkout" | "link" | "autopay" =
+      body.mode === "autopay" || body.autopay === true
+        ? "autopay"
+        : body.mode === "link"
+          ? "link"
+          : "checkout";
 
     const charge = computePlanCharge(targetPlanId, billingCycle);
     const cycleTag = billingCycle === "annual" ? "yr" : "mo";
     const origin = getExternalOrigin(req);
     const invoiceNumber = `NL-INV-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`;
+
+    if (preferredMode === "autopay") {
+      const sub = await createRazorpaySubscription({
+        planId: targetPlanId,
+        planName: charge.meta.name,
+        amountInRupees: charge.amountInr,
+        billingCycle,
+        trialDays: typeof body.trialDays === "number" ? body.trialDays : 14,
+        notes: {
+          tenantId: tenant.id,
+          tenantSlug: tenant.slug,
+          planId: targetPlanId,
+          billingCycle,
+        },
+      });
+      if (!sub.success || !sub.subscriptionId) {
+        return NextResponse.json({ success: false, error: sub.error || "AutoPay setup failed." }, { status: 400 });
+      }
+      return NextResponse.json({
+        success: true,
+        mode: "autopay",
+        keyId: sub.keyId,
+        subscriptionId: sub.subscriptionId,
+        shortUrl: sub.shortUrl,
+        planId: targetPlanId,
+        planName: charge.meta.name,
+        billingCycle,
+        trialDays: typeof body.trialDays === "number" ? body.trialDays : 14,
+      });
+    }
 
     if (preferredMode === "checkout") {
       const order = await createRazorpayOrder({

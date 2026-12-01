@@ -291,3 +291,117 @@ export async function fetchRazorpayPaymentLinkStatus(paymentLinkId: string): Pro
     return { success: false, error: err?.message || "Razorpay status check failed." };
   }
 }
+
+const rzpPlanCache = new Map<string, string>();
+
+export async function getOrCreateRazorpayPlan(params: {
+  planId: string;
+  planName: string;
+  amountInRupees: number;
+  billingCycle: "monthly" | "annual";
+}): Promise<string | null> {
+  const envKey = `RAZORPAY_PLAN_${params.planId.toUpperCase()}_${params.billingCycle.toUpperCase()}`;
+  const envPlan = process.env[envKey]?.trim();
+  if (envPlan) return envPlan;
+
+  const cacheKey = `${params.planId}:${params.billingCycle}`;
+  if (rzpPlanCache.has(cacheKey)) return rzpPlanCache.get(cacheKey)!;
+
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keyId || !keySecret) return null;
+
+  try {
+    const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const res = await fetch("https://api.razorpay.com/v1/plans", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${authHeader}`,
+      },
+      body: JSON.stringify({
+        period: params.billingCycle === "annual" ? "yearly" : "monthly",
+        interval: 1,
+        item: {
+          name: `NewsLinks ${params.planName} (${params.billingCycle})`,
+          amount: Math.round(params.amountInRupees * 100),
+          currency: "INR",
+        },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.id) {
+      rzpPlanCache.set(cacheKey, data.id);
+      return data.id as string;
+    }
+  } catch {}
+  return null;
+}
+
+export async function createRazorpaySubscription(params: {
+  planId: string;
+  planName: string;
+  amountInRupees: number;
+  billingCycle: "monthly" | "annual";
+  trialDays?: number;
+  notes?: Record<string, string>;
+}): Promise<{
+  success: boolean;
+  subscriptionId?: string;
+  shortUrl?: string;
+  keyId?: string;
+  error?: string;
+}> {
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keyId || !keySecret) {
+    return { success: false, error: "Razorpay credentials not configured." };
+  }
+
+  const rzpPlanId = await getOrCreateRazorpayPlan({
+    planId: params.planId,
+    planName: params.planName,
+    amountInRupees: params.amountInRupees,
+    billingCycle: params.billingCycle,
+  });
+  if (!rzpPlanId) {
+    return { success: false, error: "Could not resolve or create Razorpay subscription plan." };
+  }
+
+  try {
+    const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+    const trialDays = params.trialDays ?? 14;
+    const startAt = Math.floor(Date.now() / 1000) + trialDays * 86400;
+
+    const res = await fetch("https://api.razorpay.com/v1/subscriptions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Basic ${authHeader}`,
+      },
+      body: JSON.stringify({
+        plan_id: rzpPlanId,
+        total_count: params.billingCycle === "annual" ? 10 : 120,
+        quantity: 1,
+        customer_notify: 1,
+        start_at: startAt,
+        notes: params.notes || {},
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.id) {
+      return {
+        success: false,
+        error: data?.error?.description || "Failed to create Razorpay AutoPay subscription.",
+      };
+    }
+    return {
+      success: true,
+      subscriptionId: data.id,
+      shortUrl: data.short_url,
+      keyId,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Razorpay subscription request failed." };
+  }
+}
