@@ -1057,13 +1057,53 @@ export function SuperAdminConsole({
                     <option value="IN_ARTICLE">IN_ARTICLE</option>
                     <option value="MOBILE_ANCHOR">MOBILE_ANCHOR (320×50)</option>
                   </select>
-                  <input
-                    type="text"
-                    value={newAd.imageUrl}
-                    onChange={(e) => setNewAd({ ...newAd, imageUrl: e.target.value })}
-                    placeholder="Banner Image URL (Cloudflare R2)"
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
-                  />
+                  <div className="space-y-1.5">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newAd.imageUrl}
+                        onChange={(e) => setNewAd({ ...newAd, imageUrl: e.target.value })}
+                        placeholder="Banner Image URL (Cloudflare R2)"
+                        className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-xs"
+                      />
+                      <label className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer shrink-0">
+                        Upload
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const fd = new FormData();
+                            fd.append("file", file);
+                            fd.append("role", "ad");
+                            try {
+                              const r = await fetch("/api/upload", { method: "POST", body: fd });
+                              const d = await r.json();
+                              if (r.ok && d.url) {
+                                setNewAd((prev) => ({ ...prev, imageUrl: d.url }));
+                                pushToast("Banner uploaded to R2", "success");
+                              } else {
+                                pushToast(d.error || "Upload failed", "error");
+                              }
+                            } catch {
+                              pushToast("Upload failed", "error");
+                            } finally {
+                              e.target.value = "";
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {newAd.imageUrl && (
+                      <img
+                        src={newAd.imageUrl}
+                        alt="Ad preview"
+                        className="w-full max-h-24 object-contain rounded-lg border border-slate-200 bg-slate-50"
+                      />
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={newAd.linkUrl}
