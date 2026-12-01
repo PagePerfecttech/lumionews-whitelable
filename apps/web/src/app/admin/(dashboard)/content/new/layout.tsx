@@ -14,6 +14,8 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@rayalaseema/db";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 
 export default async function NewContentLayout({
   children,
@@ -30,7 +32,8 @@ export default async function NewContentLayout({
       select: { kycStatus: true },
     });
     if (profile?.kycStatus !== "VERIFIED") {
-      redirect("/content?kyc=blocked");
+      const prefix = await getServerTenantPrefix();
+      redirect(tenantAdminHref("/admin/content?kyc=blocked", prefix));
     }
   }
 

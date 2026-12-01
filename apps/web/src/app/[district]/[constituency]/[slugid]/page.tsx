@@ -6,6 +6,10 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import { getArticleBySlug } from "@/lib/db-queries";
 import { articleHref, parseSlugId } from "@/lib/article-href";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
+
+export const dynamic = "force-dynamic";
 
 type Params = Promise<{ district: string; constituency: string; slugid: string }>;
 
@@ -20,8 +24,8 @@ async function findArticle(slugid: string) {
 }
 
 export default async function LegacyGeoArticleRedirect({ params }: { params: Params }) {
-  const { slugid } = await params;
+  const [{ slugid }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   const article = await findArticle(slugid);
   if (!article) return notFound();
-  permanentRedirect(articleHref(article as never));
+  permanentRedirect(tenantPublicHref(articleHref(article as never), reqTenant.pathPrefix));
 }

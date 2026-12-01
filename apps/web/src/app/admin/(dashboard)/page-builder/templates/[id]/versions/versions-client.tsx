@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { confirm } from "@/components/confirm-dialog";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 interface Version {
   id: string;
@@ -20,6 +21,7 @@ export function VersionsClient({
   versions: Version[];
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [busy, startTransition] = useTransition();
   const [restoring, setRestoring] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export function VersionsClient({
       setError((await res.json().catch(() => ({}))).error || "Restore failed");
       return;
     }
-    startTransition(() => router.push(`/page-builder/templates/${templateId}`));
+    startTransition(() => router.push(adminHref(`/admin/page-builder/templates/${templateId}`)));
   }
 
   return (

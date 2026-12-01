@@ -11,7 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { processImageBuffer } from "@/lib/image-process";
 import { queueMirror, type MirrorRole } from "@/lib/sharepoint";
 
@@ -39,7 +39,11 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
 
-  if (!blobConfigured()) {
+  const userTenantId = (session.user as any)?.tenantId as string | undefined;
+  const tenantSlug = req.headers.get("x-tenant-slug");
+  const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
+
+  if (!blobConfigured() && !tenantOverrides) {
     return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
   }
 
@@ -78,7 +82,7 @@ export async function POST(req: NextRequest) {
 
     // Reuse the standard pipeline (EXIF strip + brand + resize-to-max-width).
     const p = await processImageBuffer(cropped);
-    const url = await uploadBuffer(p.buffer, p.ext, p.contentType);
+    const url = await uploadBuffer(p.buffer, p.ext, p.contentType, tenantOverrides);
 
     // Mirror to SharePoint. Cropped images inherit the editor's chosen
     // role (defaults to cover - crop UI is mostly used for hero images).
@@ -91,6 +95,7 @@ export async function POST(req: NextRequest) {
       role: mirrorRole,
       mimeType: p.contentType,
       sizeBytes: p.buffer.length,
+      tenantId: userTenantId ?? null,
     }).catch((e) => console.warn("[upload/crop] sp mirror enqueue failed:", e));
 
     return NextResponse.json({ url, width: w, height: h });

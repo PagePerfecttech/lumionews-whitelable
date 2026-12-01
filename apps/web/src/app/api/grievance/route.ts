@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { rateLimit } from "@/lib/rate-limit";
+import { logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,12 @@ const grievanceSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const blocked = await rateLimit(req, {
+    maxRequests: 5,
+    windowMs: 60 * 60 * 1000,
+    prefix: "grievance",
+  });
+  if (blocked) return blocked;
   try {
     const json = await req.json();
     const parsed = grievanceSchema.safeParse(json);
@@ -37,7 +45,28 @@ export async function POST(req: NextRequest) {
     const trackingId = `GRV-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
     const receivedAt = new Date().toISOString();
 
-    console.info(`[grievance] Registered statutory grievance ${trackingId} for ${email} regarding ${articleUrl}`);
+    await logAudit({
+      action: "grievance.submit",
+      resource: "grievance",
+      resourceId: trackingId,
+      meta: { name, email, articleUrl, category, objection: objection.slice(0, 500), receivedAt },
+      req,
+    }).catch(() => {});
+
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    if (resendKey) {
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${resendKey}` },
+        body: JSON.stringify({
+          from: process.env.EMAIL_FROM?.trim() || "NewsLinks <noreply@newslinks.in>",
+          to: [email],
+          subject: `Grievance Acknowledgment — ${trackingId}`,
+          html: `<p>Dear ${name},</p><p>Your statutory grievance (<strong>${trackingId}</strong>) regarding <code>${articleUrl}</code> has been received on ${receivedAt}.</p>`,
+        }),
+        signal: AbortSignal.timeout(4000),
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
 import { processImageBuffer } from "@/lib/image-process";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { isUrlSafeToFetch } from "@/lib/ssrf-guard";
 
 const ENDPOINT = process.env.AZURE_IMAGES_ENDPOINT;
@@ -35,7 +35,10 @@ const ALLOWED_OPS = Object.keys(OP_PROMPTS);
 export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
   if (isAuthError(session)) return session;
-  if (!ENDPOINT || !KEY || !blobConfigured()) {
+  const userTenantId = (session.user as any)?.tenantId as string | undefined;
+  const tenantSlug = req.headers.get("x-tenant-slug");
+  const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
+  if (!ENDPOINT || !KEY || (!blobConfigured() && !tenantOverrides)) {
     return NextResponse.json({ error: "Image editing isn't set up yet. Please contact your administrator." }, { status: 503 });
   }
   try {
@@ -119,7 +122,7 @@ export async function POST(req: NextRequest) {
 
     const rawBuf = Buffer.from(b64, "base64");
     const processed = await processImageBuffer(rawBuf);
-    const hosted = await uploadBuffer(processed.buffer, processed.ext, processed.contentType);
+    const hosted = await uploadBuffer(processed.buffer, processed.ext, processed.contentType, tenantOverrides);
     return NextResponse.json({ url: hosted, op: opKey, bytes: processed.buffer.length });
   } catch (e: any) {
     console.error("[images/enhance]", e);

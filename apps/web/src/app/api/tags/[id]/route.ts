@@ -15,12 +15,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json().catch(() => ({}));
     const { kind } = body as { kind?: string };
     if (!kind || !TAG_KINDS.includes(kind as (typeof TAG_KINDS)[number])) {
       return NextResponse.json({ error: `kind must be one of ${TAG_KINDS.join(", ")}` }, { status: 400 });
     }
-    const existing = await prisma.tag.findUnique({ where: { id } });
+    const existing = await prisma.tag.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const updated = await prisma.tag.update({
       where: { id },
@@ -36,7 +39,10 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const existing = await prisma.tag.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.tag.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await prisma.tag.delete({ where: { id } });
     await logAudit({

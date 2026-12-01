@@ -21,6 +21,8 @@ export async function GET(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantFilter = tenantId ? { tenantId } : { tenantId: null };
     const url = new URL(req.url);
     const source = (url.searchParams.get("source") || "latest").trim();
     const category = (url.searchParams.get("category") || "").trim();
@@ -30,7 +32,7 @@ export async function GET(req: NextRequest) {
     // The "categories" source previews Category rows, not Content.
     if (source === "categories") {
       const cats = await prisma.category.findMany({
-        where: { active: true },
+        where: { active: true, ...tenantFilter },
         orderBy: { sortOrder: "asc" },
         take: count,
         select: { name: true, description: true, color: true },
@@ -56,6 +58,8 @@ export async function GET(req: NextRequest) {
       where: {
         type,
         status: "PUBLISHED",
+        deletedAt: null,
+        ...tenantFilter,
         ...(featured || source === "featured" ? { featured: true } : {}),
         ...(category
           ? { OR: [{ category: { slug: category } }, { additionalCategories: { some: { category: { slug: category } } } }] }

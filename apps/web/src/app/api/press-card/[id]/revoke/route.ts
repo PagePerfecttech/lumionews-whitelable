@@ -12,7 +12,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const parsed = schema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return zodErrorResponse(parsed.error);
   try {
-    return NextResponse.json(await revokePressCard(id, parsed.data.note));
+    const staffRole = (session.user as any)?.role;
+    const staffTenantId = staffRole === "SUPER_ADMIN" ? undefined : ((session.user as any)?.tenantId ?? null);
+    return NextResponse.json(await revokePressCard(id, parsed.data.note, staffTenantId));
   } catch (e) {
     if (e instanceof PressCardIssueError) return NextResponse.json({ error: e.message, code: e.code }, { status: issueErrorStatus(e.code) });
     return apiError(e);

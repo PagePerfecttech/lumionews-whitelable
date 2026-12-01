@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { convertPdfToCmyk, isCmykEnabled } from "@/lib/epaper/cmyk-pipe";
-import { uploadBuffer } from "@/lib/blob";
+import { uploadBuffer, resolveTenantStorageOverrides } from "@/lib/blob";
 
 // POST /api/epaper/cmyk - body { editionId }
 //
@@ -18,11 +18,14 @@ export async function POST(req: NextRequest) {
         detail: "Set GHOSTSCRIPT_BIN env to /usr/bin/gs (apt install ghostscript). Optionally CMYK_ICC_PROFILE for press-grade gamut.",
       }, { status: 503 });
     }
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const editionId = body?.editionId as string;
     if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
 
-    const edition = await prisma.epaperEdition.findUnique({ where: { id: editionId } });
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!edition?.pdfUrl) return NextResponse.json({ error: "Render the edition first" }, { status: 400 });
 
     const res = await fetch(edition.pdfUrl);
@@ -30,7 +33,8 @@ export async function POST(req: NextRequest) {
     const srcBytes = new Uint8Array(await res.arrayBuffer());
 
     const cmykBytes = await convertPdfToCmyk(srcBytes);
-    const url = await uploadBuffer(Buffer.from(cmykBytes), "pdf", "application/pdf");
+    const tenantOverrides = await resolveTenantStorageOverrides(edition.tenantId);
+    const url = await uploadBuffer(Buffer.from(cmykBytes), "pdf", "application/pdf", tenantOverrides);
     return NextResponse.json({ ok: true, url, iccProfile: process.env.CMYK_ICC_PROFILE || "default" });
   } catch (e) { return apiError(e); }
 }

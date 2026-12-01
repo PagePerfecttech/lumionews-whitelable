@@ -18,6 +18,7 @@ import { z } from "zod";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { logAudit } from "@/lib/audit";
+import { rateLimit } from "@/lib/rate-limit";
 
 const bodySchema = z.object({
   currentPassword: z.string().min(1, "Current password is required"),
@@ -31,6 +32,12 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const blocked = await rateLimit(req, {
+    maxRequests: 10,
+    windowMs: 15 * 60 * 1000,
+    prefix: "change_password",
+  });
+  if (blocked) return blocked;
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {

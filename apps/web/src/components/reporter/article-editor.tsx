@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Camera, ImageIcon, Lock, X, Loader2 } from "lucide-react";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 // Web port of the Expo NewArticleScreen.
 //
@@ -33,6 +34,7 @@ interface Props {
 
 export function ArticleEditor({ kycVerified }: Props) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
 
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
@@ -179,7 +181,7 @@ export function ArticleEditor({ kycVerified }: Props) {
         throw new Error(data.error || `Save failed (${r.status})`);
       }
 
-      router.push("/reporter/articles?status=" + (intent === "submit" ? "SUBMITTED" : "DRAFT"));
+      router.push(adminHref("/admin/reporter/articles?status=" + (intent === "submit" ? "SUBMITTED" : "DRAFT")));
       router.refresh();
     } catch (e: any) {
       setTopError(e?.message || "Save failed");

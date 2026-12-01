@@ -31,21 +31,23 @@ export async function POST(req: NextRequest) {
 
     // Handle payment_link.paid or payment.captured
     if (eventType === "payment_link.paid" || eventType === "payment.captured") {
-      const paymentLink = event.payload?.payment_link?.entity || event.payload?.payment?.entity;
-      const customerEmail = paymentLink?.customer?.email || event.payload?.payment?.entity?.email;
-      const amountPaise = paymentLink?.amount || event.payload?.payment?.entity?.amount || 149900;
+      const paymentEntity = event.payload?.payment?.entity;
+      const paymentLink = event.payload?.payment_link?.entity || paymentEntity;
+      const notes = (paymentEntity?.notes || paymentLink?.notes || {}) as Record<string, string>;
+      const customerEmail = paymentLink?.customer?.email || paymentEntity?.email;
+      const amountPaise = paymentLink?.amount || paymentEntity?.amount || 149900;
       const amountRupees = Math.round(amountPaise / 100);
-      const paymentId = event.payload?.payment?.entity?.id || paymentLink?.id || `pay_${Date.now()}`;
-      const referenceId = paymentLink?.reference_id || "";
+      const paymentId = paymentEntity?.id || paymentLink?.id || `pay_${Date.now()}`;
+      const referenceId = paymentLink?.reference_id || paymentEntity?.order_id || "";
 
       // Calculate GST (18% inclusive)
       // Base = Total / 1.18, GST = Total - Base
       const baseAmount = Math.round(amountRupees / 1.18);
       const gstAmount = amountRupees - baseAmount;
 
-      // Resolve tenant by reference_id (<slug>_...) or customer email — never fall back to a hardcoded tenant
-      let tenantSlug: string | null = null;
-      if (referenceId.includes("_")) {
+      // Resolve tenant by notes.tenantSlug, reference_id (<slug>_...), or customer email
+      let tenantSlug: string | null = notes.tenantSlug ? String(notes.tenantSlug).trim().toLowerCase() : null;
+      if (!tenantSlug && referenceId.includes("_") && !referenceId.startsWith("order_")) {
         tenantSlug = referenceId.split("_")[0].trim().toLowerCase();
       }
 
@@ -79,9 +81,14 @@ export async function POST(req: NextRequest) {
       }
 
       const targetTenantId = existingTenant.id;
-      const refParts = referenceId ? referenceId.split("_") : [];
-      const refPlan = refParts.length >= 2 && ["basic", "pro", "bundle"].includes(refParts[1]) ? refParts[1] : null;
-      const isAnnual = refParts.length >= 3 && refParts[2] === "yr";
+      const refParts = referenceId && !referenceId.startsWith("order_") ? referenceId.split("_") : [];
+      const refPlan =
+        (notes.planId && ["basic", "pro", "bundle"].includes(notes.planId) ? notes.planId : null) ||
+        (refParts.length >= 2 && ["basic", "pro", "bundle"].includes(refParts[1]) ? refParts[1] : null);
+      const isAnnual =
+        notes.billingCycle === "yearly" ||
+        notes.billingCycle === "annual" ||
+        (refParts.length >= 3 && refParts[2] === "yr");
       const planId = normalizePlanId(
         refPlan ||
           (amountRupees >= 2500 && amountRupees < 4500 ? "bundle" : amountRupees >= 1000 && amountRupees < 2500 ? "pro" : existingTenant.planId),

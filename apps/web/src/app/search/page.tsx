@@ -6,6 +6,7 @@ import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 interface Article {
   id: string;
@@ -40,8 +41,18 @@ export default function SearchPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
+  const [tenantPrefix, setTenantPrefix] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    fetch("/api/config")
+      .then((r) => r.json())
+      .then((cfg) => {
+        if (cfg?.tenant_prefix) setTenantPrefix(cfg.tenant_prefix);
+      })
+      .catch(() => {});
+  }, []);
 
   // Auto-transliterate as user types English
   useEffect(() => {
@@ -180,7 +191,7 @@ export default function SearchPage() {
             </p>
 
             {articles.map((a) => (
-              <Link key={a.id} href={articleHref(a)} style={{ textDecoration: "none" }}>
+              <Link key={a.id} href={tenantPublicHref(articleHref(a), tenantPrefix)} style={{ textDecoration: "none" }}>
                 <div style={{
                   display: "flex", gap: 16, padding: 16, background: "#fff", borderRadius: 10,
                   marginBottom: 10, boxShadow: "0 1px 2px rgba(0,0,0,0.04)", transition: "box-shadow 0.15s",

@@ -1,6 +1,8 @@
 import { prisma } from "@rayalaseema/db";
 import Link from "next/link";
 import { AlertCircle, Hourglass, FileText, ArrowRight } from "lucide-react";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 
 // Mirrors the Expo app's KycBanner. Server component - fetches fresh KYC
 // status from the DB on every render (no AsyncStorage cache like the
@@ -26,7 +28,8 @@ export async function KycBanner({ userId }: Props) {
   const note = profile?.kycRejectionNote ?? null;
   if (status === "VERIFIED") return null;
 
-  const ui = getUi(status);
+  const prefix = await getServerTenantPrefix();
+  const ui = getUi(status, prefix);
 
   return (
     <div
@@ -167,7 +170,8 @@ export async function KycBanner({ userId }: Props) {
   );
 }
 
-function getUi(status: KycStatus) {
+function getUi(status: KycStatus, prefix: string) {
+  const kycHref = tenantAdminHref("/admin/reporter/profile#kyc", prefix);
   switch (status) {
     case "REJECTED":
       return {
@@ -178,7 +182,7 @@ function getUi(status: KycStatus) {
         step: 1 as const,
         title: "Action required",
         msg: "Update your documents and re-submit.",
-        cta: { label: "Re-submit documents", href: "/reporter/profile#kyc" },
+        cta: { label: "Re-submit documents", href: kycHref },
       };
     case "SUBMITTED":
       return {
@@ -202,7 +206,7 @@ function getUi(status: KycStatus) {
         step: 1 as const,
         title: "Complete your KYC",
         msg: "Three simple steps to start publishing.",
-        cta: { label: "Upload documents", href: "/reporter/profile#kyc" },
+        cta: { label: "Upload documents", href: kycHref },
       };
   }
 }

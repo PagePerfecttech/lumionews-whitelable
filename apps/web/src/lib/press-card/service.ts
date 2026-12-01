@@ -4,11 +4,10 @@
 // clicking Issue at once get one card + one 409, never two cards.
 import crypto from "node:crypto";
 import { prisma, Prisma, computePressCardStatus, nextCardNo, mintPressCardToken, defaultValidTill, type PressCardLiveStatus } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
 import { verifyUrlFor } from "./template";
 
-function getPressCardPrefix(): string {
-  return (process.env.PRESS_CARD_PREFIX || getTenantConfig().shortName || "PRESS").toUpperCase().replace(/[^A-Z0-9]/g, "") || "PRESS";
+function formatPressCardPrefix(slugOrShort?: string | null): string {
+  return (slugOrShort || process.env.PRESS_CARD_PREFIX || "PRESS").toUpperCase().replace(/[^A-Z0-9]/g, "") || "PRESS";
 }
 
 export type PressCardIssueErrorCode =
@@ -109,7 +108,14 @@ export async function issuePressCard(input: {
 }): Promise<PressCardDto> {
   const user = await prisma.user.findUnique({
     where: { id: input.userId },
-    select: { id: true, name: true, active: true, reporterProfile: { select: { kycStatus: true, photoUrl: true } } },
+    select: {
+      id: true,
+      name: true,
+      active: true,
+      tenantId: true,
+      tenant: { select: { slug: true } },
+      reporterProfile: { select: { kycStatus: true, photoUrl: true } },
+    },
   });
   if (!user || !user.active) throw new PressCardIssueError("NOT_FOUND", "User not found or inactive");
   const current = await getUserPressCard(user.id);
@@ -129,9 +135,10 @@ export async function issuePressCard(input: {
       throw new PressCardIssueError("ALREADY_ACTIVE", "User already has an active card");
     }
     const year = validFrom.getUTCFullYear();
-    const prefix = getPressCardPrefix();
+    const prefix = formatPressCardPrefix(user.tenant?.slug);
     const nos = await tx.pressCard.findMany({
       where: {
+        tenantId: user.tenantId ?? null,
         OR: [
           { cardNo: { startsWith: `${prefix}/${year}/` } },
           { cardNo: { startsWith: `RSN/${year}/` } },
@@ -143,7 +150,7 @@ export async function issuePressCard(input: {
       data: {
         cardNo: nextCardNo(nos.map((n) => n.cardNo), year, prefix), token: mintPressCardToken(secureRandom),
         name: user.name, designation: input.designation.trim(), photoUrl, validFrom, validTill,
-        userId: user.id, issuedById: input.issuedById,
+        userId: user.id, issuedById: input.issuedById, tenantId: user.tenantId ?? null,
       },
       select: SELECT,
     });
@@ -151,17 +158,17 @@ export async function issuePressCard(input: {
   return toDto(row);
 }
 
-export async function revokePressCard(cardId: string, note: string): Promise<PressCardDto> {
-  const r = await prisma.pressCard.findUnique({ where: { id: cardId }, select: { status: true } });
-  if (!r) throw new PressCardIssueError("NOT_FOUND", "Card not found");
+export async function revokePressCard(cardId: string, note: string, tenantId?: string | null): Promise<PressCardDto> {
+  const r = await prisma.pressCard.findUnique({ where: { id: cardId }, select: { status: true, tenantId: true } });
+  if (!r || (tenantId !== undefined && r.tenantId !== tenantId)) throw new PressCardIssueError("NOT_FOUND", "Card not found");
   if (r.status === "REVOKED") throw new PressCardIssueError("NOT_ACTIVE", "Card is already revoked");
   const row = await prisma.pressCard.update({ where: { id: cardId }, data: { status: "REVOKED", revokedAt: new Date(), revokeNote: note.trim() }, select: SELECT });
   return toDto(row);
 }
 
-export async function renewPressCard(cardId: string, issuedById: string): Promise<PressCardDto> {
-  const old = await prisma.pressCard.findUnique({ where: { id: cardId }, select: { ...SELECT, issuedById: true } });
-  if (!old || !old.userId) throw new PressCardIssueError("NOT_FOUND", "Card not found or not linked to a user");
+export async function renewPressCard(cardId: string, issuedById: string, tenantId?: string | null): Promise<PressCardDto> {
+  const old = await prisma.pressCard.findUnique({ where: { id: cardId }, select: { ...SELECT, issuedById: true, tenantId: true } });
+  if (!old || !old.userId || (tenantId !== undefined && old.tenantId !== tenantId)) throw new PressCardIssueError("NOT_FOUND", "Card not found or not linked to a user");
   if (old.status === "REVOKED") throw new PressCardIssueError("NOT_ACTIVE", "Revoked cards cannot be renewed; issue a new card");
 
   // Renewing re-issues for the same holder, so the same eligibility rules
@@ -183,9 +190,13 @@ export async function renewPressCard(cardId: string, issuedById: string): Promis
     if (!fresh || fresh.status !== "ACTIVE") throw new PressCardIssueError("NOT_ACTIVE", "Card already renewed");
     await tx.pressCard.update({ where: { id: cardId }, data: { status: "REVOKED", revokedAt: new Date(), revokeNote: "renewed" } });
     const year = validFrom.getUTCFullYear();
-    const prefix = getPressCardPrefix();
+    const tenantSlug = old.tenantId
+      ? (await tx.tenant.findUnique({ where: { id: old.tenantId }, select: { slug: true } }))?.slug
+      : null;
+    const prefix = formatPressCardPrefix(tenantSlug);
     const nos = await tx.pressCard.findMany({
       where: {
+        tenantId: old.tenantId ?? null,
         OR: [
           { cardNo: { startsWith: `${prefix}/${year}/` } },
           { cardNo: { startsWith: `RSN/${year}/` } },
@@ -197,7 +208,7 @@ export async function renewPressCard(cardId: string, issuedById: string): Promis
       data: {
         cardNo: nextCardNo(nos.map((n) => n.cardNo), year, prefix), token: mintPressCardToken(secureRandom),
         name: old.name, designation: old.designation, photoUrl: old.photoUrl, validFrom, validTill: defaultValidTill(validFrom),
-        userId: old.userId, issuedById, renewedFromId: old.id,
+        userId: old.userId, issuedById, renewedFromId: old.id, tenantId: old.tenantId ?? null,
       },
       select: SELECT,
     });

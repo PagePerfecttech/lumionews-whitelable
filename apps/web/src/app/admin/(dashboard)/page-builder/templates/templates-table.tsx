@@ -7,6 +7,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { confirm } from "@/components/confirm-dialog";
 import {
   Select,
@@ -46,6 +47,7 @@ function slugify(s: string): string {
 
 export function TemplatesTable({ initialRows }: { initialRows: Row[] }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [showCreate, setShowCreate] = useState(false);
   const [busy, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -215,7 +217,7 @@ export function TemplatesTable({ initialRows }: { initialRows: Row[] }) {
           onClose={() => setShowCreate(false)}
           onCreated={(id) => {
             setShowCreate(false);
-            startTransition(() => router.push(`/page-builder/templates/${id}`));
+            startTransition(() => router.push(adminHref(`/admin/page-builder/templates/${id}`)));
           }}
         />
       )}

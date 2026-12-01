@@ -1,9 +1,4 @@
 // /gallery/[slug] - PHOTO_GALLERY Content type detail page (Spec #1 #111).
-//
-// The gallery renders as an inline magazine flipbook on the page,
-// with a fullscreen toggle for immersive reading. Crawlers see the
-// full <noscript> masonry grid with every <img> + caption so the
-// photos stay SEO-indexable and reachable for users with JS off.
 import "@/styles/route-gallery-slug-page.css";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -12,22 +7,21 @@ import { SiteFooter } from "@/components/site-footer";
 import { ShareBar } from "@/components/share-bar";
 import { GalleryFlipbook } from "@/components/gallery-flipbook";
 import { getPhotoGalleryBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
+  const reqTenant = await resolveRequestTenant();
   const [gallery, config] = await Promise.all([
     getPhotoGalleryBySlug(slug),
-    getSiteConfig().catch(() => ({} as any)),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
   ]);
   if (!gallery) return { title: "Not found" };
-  const tenant = getTenantConfig();
-  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
-  const url = `${SITE_URL}/gallery/${slug}`;
-  const ogImage = gallery.coverImage || gallery.featuredImage || `${SITE_URL}/api/og/${slug}`;
+  const siteName = reqTenant.nameLocal || reqTenant.name || config.site_title_local || config.site_title || "News";
+  const url = `${reqTenant.siteUrl}/gallery/${slug}`;
+  const ogImage = gallery.coverImage || gallery.featuredImage || `${reqTenant.siteUrl}/api/og/${slug}`;
   return {
     title: `${gallery.title} | ${siteName}`,
     description: gallery.summary || `${gallery._count.photos} photos`,
@@ -38,61 +32,80 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function GalleryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [gallery, config] = await Promise.all([getPhotoGalleryBySlug(slug), getSiteConfig()]);
+  const reqTenant = await resolveRequestTenant();
+  const [gallery, config] = await Promise.all([
+    getPhotoGalleryBySlug(slug),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
+  ]);
   if (!gallery) return notFound();
   incrementViewCount(gallery.id).catch(() => {});
 
-  const photos = gallery.photos as Array<{ url: string; caption?: string }>;
+  const dateValue = gallery.publishedAt || gallery.createdAt;
+  const dateLabel = dateValue ? new Date(dateValue).toLocaleDateString("te-IN", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  }) : "";
+
+  const rawPhotos = (gallery.photos || []) as Array<Record<string, any>>;
+  const photos = rawPhotos.map((p) => ({
+    url: String(p.url || p.imageUrl || ""),
+    caption: p.caption ? String(p.caption) : undefined,
+  }));
 
   return (
     <div className="min-h-screen" style={{ background: "#fff" }}>
       <SiteHeader config={config} breakingNews={[]} />
-      <main style={{ maxWidth: 1080, margin: "0 auto", padding: "16px 12px 48px" }}>
-        <h1 style={{ fontFamily: "var(--font-telugu-heading), serif", fontSize: 28, fontWeight: 800, color: "#111", marginBottom: 8 }}>
+      <main style={{ maxWidth: 1100, margin: "0 auto", padding: "16px 12px 48px" }}>
+        <h1
+          style={{
+            fontFamily: "var(--font-telugu-heading), serif",
+            fontSize: 30,
+            fontWeight: 800,
+            color: "#111",
+            marginBottom: 4,
+          }}
+        >
           {gallery.title}
         </h1>
-        <p style={{ fontSize: 14, color: "#666", marginBottom: 16 }}>
-          {gallery._count.photos} {gallery._count.photos === 1 ? "photo" : "photos"}
-          {gallery.summary && <> · {gallery.summary}</>}
+        <p style={{ fontSize: 13, color: "#888", marginBottom: 20 }}>
+          {dateLabel ? `${dateLabel} · ` : ""}{photos.length} ఫోటోలు
         </p>
 
-        {photos.length === 0 && gallery.coverImage && (
-          <img src={gallery.coverImage} alt={gallery.title} style={{ width: "100%", borderRadius: 8 }} />
+        {gallery.summary && (
+          <p
+            style={{
+              fontFamily: "var(--font-telugu-body), sans-serif",
+              fontSize: 16,
+              color: "#444",
+              lineHeight: 1.7,
+              marginBottom: 24,
+            }}
+          >
+            {gallery.summary}
+          </p>
         )}
 
-        {/* Inline magazine flipbook. The user can drag corners to flip
-          pages right on the page; a fullscreen toggle expands the
-          book to a full-viewport overlay. */}
+        {/* Interactive flipbook for readers */}
         <GalleryFlipbook photos={photos} title={gallery.title} />
 
-        {/* SEO + no-JS fallback: every photo + caption rendered as
-          static HTML so crawlers and zero-JS visitors see the full
-          gallery. Hidden visually for JS clients (the inline flipbook
-          above covers them). */}
+        {/* Crawlers / JS-disabled fallback */}
         <noscript>
-          <div style={{ columnCount: 3, columnGap: 12 }} className="gallery-cols">
-            {photos.map((photo, i) => (
-              <a key={i} href={photo.url} target="_blank" rel="noopener noreferrer"
-                style={{ display: "block", breakInside: "avoid", marginBottom: 12 }}>
-                <img src={photo.url} alt={photo.caption || `Photo ${i + 1}`}
-                  style={{ width: "100%", display: "block", borderRadius: 6 }}
-                  loading="lazy" />
-                {photo.caption && (
-                  <p style={{ marginTop: 4, fontSize: 12, color: "#666", fontFamily: "var(--font-telugu-body), sans-serif" }}>
-                    {photo.caption}
-                  </p>
-                )}
-              </a>
+          <div className="gal-grid" style={{ marginTop: 24 }}>
+            {photos.map((p, idx) => (
+              <figure key={idx} className="gal-fig">
+                <img src={p.url} alt={p.caption || gallery.title} loading="lazy" />
+                {p.caption && <figcaption className="gal-cap">{p.caption}</figcaption>}
+              </figure>
             ))}
           </div>
         </noscript>
 
-        <div style={{ marginTop: 24 }}>
-          <ShareBar title={gallery.title} articleUrl={`${SITE_URL}/gallery/${slug}`} />
+        <div style={{ marginTop: 32 }}>
+          <ShareBar title={gallery.title} articleUrl={`${reqTenant.siteUrl}/gallery/${slug}`} />
         </div>
       </main>
-
-
       <SiteFooter config={config} />
     </div>
   );

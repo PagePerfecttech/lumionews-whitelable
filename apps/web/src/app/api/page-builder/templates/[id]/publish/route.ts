@@ -23,7 +23,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const body = await req.json().catch(() => ({}));
     const editNote = body?.editNote ? String(body.editNote) : null;
 
-    const tpl = await prisma.template.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tpl = await prisma.template.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!tpl) return NextResponse.json({ error: "Template not found" }, { status: 404 });
 
     const candidate = tpl.draftLayout ?? tpl.layout;

@@ -8,32 +8,70 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
+import { Button } from "@/components/ui/button";
+import { ShoppingBag } from "lucide-react";
 
-import { getTenantConfig } from "@rayalaseema/config";
+export const dynamic = "force-dynamic";
 
-export const revalidate = 1800; // 30 min - mandi prices update once or twice a day
+export async function generateMetadata(): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  const brand = reqTenant.nameLocal || reqTenant.name || "NewsLinks";
+  const canonical = tenantCanonicalUrl(reqTenant, "/mandi-prices");
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
-const TENANT_NAME = getTenantConfig().name || "News Portal";
-
-export const metadata: Metadata = {
-  title: "Today's mandi prices",
-  description:
-    "Latest commodity prices from Andhra Pradesh and Telangana mandis. Chilli, cotton, turmeric, paddy, groundnut, maize, tomato, onion rates from major agricultural markets. Updated daily.",
-  alternates: { canonical: `${SITE_URL}/mandi-prices` },
-  openGraph: {
-    title: "Today's mandi prices",
-    description: "Daily commodity rates from agricultural mandis.",
-    url: `${SITE_URL}/mandi-prices`,
-    type: "website",
-    locale: "te_IN",
-  },
-};
+  return {
+    title: `Today's mandi prices - ఈరోజు మండీ ధరలు | ${brand}`,
+    description:
+      `Latest commodity prices from regional agricultural markets. Chilli, cotton, turmeric, paddy, groundnut, maize, tomato, onion rates. Updated daily on ${brand}.`,
+    alternates: { canonical },
+    openGraph: {
+      title: `Today's mandi prices - ఈరోజు మండీ ధరలు | ${brand}`,
+      description: "Daily commodity rates from agricultural mandis.",
+      url: canonical,
+      type: "website",
+      locale: "te_IN",
+    },
+  };
+}
 
 export default async function MandiPricesPage() {
+  const reqTenant = await resolveRequestTenant();
+  const tenantSlug = reqTenant.slug || undefined;
+
+  const isMandiAllowed = await isFeatureAllowed("enableMandiRates", tenantSlug);
+  if (!isMandiAllowed) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#f8fafc" }}>
+        <SiteHeader />
+        <main style={{ maxWidth: 760, margin: "64px auto", padding: "0 20px", textAlign: "center" }}>
+          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 16, padding: "56px 24px", boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)" }}>
+            <div style={{ width: 68, height: 68, borderRadius: "50%", background: "#fef3c7", color: "#d97706", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 20 }}>
+              <ShoppingBag size={34} />
+            </div>
+            <h1 style={{ fontSize: 24, fontWeight: 800, color: "#0f172a", marginBottom: 10 }}>మండీ ధరల ఫీచర్ అందుబాటులో లేదు</h1>
+            <p style={{ fontSize: 15, color: "#64748b", maxWidth: 520, margin: "0 auto 26px", lineHeight: 1.7 }}>
+              ఈ దినపత్రిక సబ్‌స్క్రిప్షన్ ప్లాన్‌లో వ్యవసాయ మార్కెట్ ధరల విడ్జెట్ ప్రస్తుతం చేర్చబడలేదు. తాజా వార్తల కోసం మా వెబ్‌సైట్ హోమ్‌పేజీని సందర్శించండి.
+            </p>
+            <Button asChild size="lg" style={{ background: "var(--brand, #B91414)", color: "#fff", fontWeight: 700 }}>
+              <a href={reqTenant.pathPrefix || "/"}>తాజా వార్తల హోమ్‌పేజీకి వెళ్లండి &rarr;</a>
+            </Button>
+          </div>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  const siteUrl = reqTenant.siteUrl;
+  const tenantName = reqTenant.nameLocal || reqTenant.name || "News Portal";
+  const tenantFilter = reqTenant.tenantId
+    ? { OR: [{ tenantId: reqTenant.tenantId }, { tenantId: null }] }
+    : { tenantId: null };
+
   const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const rows = await prisma.mandiPrice.findMany({
-    where: { active: true, date: { gte: yesterday } },
+    where: { active: true, date: { gte: yesterday }, ...tenantFilter },
     orderBy: [{ commodity: "asc" }, { market: "asc" }, { date: "desc" }],
   });
 
@@ -46,7 +84,7 @@ export default async function MandiPricesPage() {
   }
 
   const breadcrumbLd = buildBreadcrumbListSchema({
-    items: [{ name: "Home", url: SITE_URL }, { name: "Today's mandi prices" }],
+    items: [{ name: "Home", url: siteUrl }, { name: "Today's mandi prices" }],
   });
   const articleLd = {
     "@context": "https://schema.org",
@@ -55,8 +93,8 @@ export default async function MandiPricesPage() {
     description: "Latest commodity prices - chilli, cotton, turmeric, paddy, groundnut, maize, tomato, onion - from major AP mandis.",
     datePublished: rows[0]?.date.toISOString() || new Date().toISOString(),
     dateModified: rows[0]?.date.toISOString() || new Date().toISOString(),
-    publisher: { "@type": "NewsMediaOrganization", name: TENANT_NAME, url: SITE_URL },
-    mainEntityOfPage: { "@type": "WebPage", "@id": `${SITE_URL}/mandi-prices` },
+    publisher: { "@type": "NewsMediaOrganization", name: tenantName, url: siteUrl },
+    mainEntityOfPage: { "@type": "WebPage", "@id": tenantCanonicalUrl(reqTenant, "/mandi-prices") },
     inLanguage: "te",
   };
 

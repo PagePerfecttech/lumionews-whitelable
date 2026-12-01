@@ -6,7 +6,8 @@ export async function POST(_: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
-    const res = await seedEpaperTemplates(prisma);
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const res = await seedEpaperTemplates(prisma, tenantId);
     return NextResponse.json({
       success: true,
       count: res.count,

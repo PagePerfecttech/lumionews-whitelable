@@ -23,11 +23,11 @@ const issueSchema = z.object({
     .refine((u) => {
       try {
         const parsed = new URL(u);
-        return parsed.protocol === "https:" && parsed.hostname.endsWith(".blob.core.windows.net");
+        return parsed.protocol === "https:";
       } catch {
         return false;
       }
-    }, { message: "photoUrl must be an https Azure blob URL" })
+    }, { message: "photoUrl must be an https URL" })
     .optional(),
 }).strict();
 
@@ -36,10 +36,15 @@ export async function GET(req: NextRequest) {
   if (isAuthError(session)) return session;
   const userId = req.nextUrl.searchParams.get("userId");
   if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
+  const staffRole = (session.user as any)?.role;
+  const staffTenantId = (session.user as any)?.tenantId ?? null;
   const [card, user] = await Promise.all([
     getUserPressCard(userId),
-    prisma.user.findUnique({ where: { id: userId }, select: { name: true, reporterProfile: { select: { kycStatus: true, photoUrl: true } } } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, tenantId: true, reporterProfile: { select: { kycStatus: true, photoUrl: true } } } }),
   ]);
+  if (user && staffRole !== "SUPER_ADMIN" && user.tenantId !== staffTenantId) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const reason = user ? issuableReason(user.reporterProfile, card) : "KYC_NOT_VERIFIED";
   // Any unlinked v1 card can be hand-picked and linked from the dialog -
   // most don't match the user's current name (renames, nicknames, OCR'd v1
@@ -49,7 +54,10 @@ export async function GET(req: NextRequest) {
   // the common case still shows at the top of the <select>.
   let unlinked: { id: string; cardNo: string; name: string }[] = [];
   if (user && card?.liveStatus !== "ACTIVE") {
-    const rows = await prisma.pressCard.findMany({ where: { userId: null }, select: { id: true, cardNo: true, name: true } });
+    const rows = await prisma.pressCard.findMany({
+      where: { userId: null, ...(staffRole !== "SUPER_ADMIN" ? { tenantId: staffTenantId } : {}) },
+      select: { id: true, cardNo: true, name: true },
+    });
     unlinked = rows.sort((a, b) => {
       const aExact = a.name === user.name ? 0 : 1;
       const bExact = b.name === user.name ? 0 : 1;
@@ -72,6 +80,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "validTill must be on or after validFrom" }, { status: 400 });
   }
   try {
+    const staffRole = (session.user as any)?.role;
+    const staffTenantId = (session.user as any)?.tenantId ?? null;
+    if (staffRole !== "SUPER_ADMIN") {
+      const targetUser = await prisma.user.findUnique({ where: { id: b.userId }, select: { tenantId: true } });
+      if (targetUser && targetUser.tenantId !== staffTenantId) {
+        return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+      }
+    }
     const dto = await issuePressCard({
       userId: b.userId, designation: b.designation, photoUrl: b.photoUrl, issuedById: session.user.id,
       validFrom: b.validFrom ? new Date(`${b.validFrom}T00:00:00.000Z`) : undefined,

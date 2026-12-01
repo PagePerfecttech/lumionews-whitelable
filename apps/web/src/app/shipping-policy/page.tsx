@@ -4,21 +4,24 @@ export const revalidate = 0;
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 import type { Metadata } from "next";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "NewsLinks";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "NewsLinks";
   return {
     title: `Shipping & Delivery Policy | ${brand}`,
     description: `Shipping, digital service delivery, and activation policy for ${brand} online software and subscriptions.`,
-    alternates: { canonical: "/shipping-policy" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/shipping-policy") },
   };
 }
 
 export default async function ShippingPolicyPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "NewsLinks.in";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "NewsLinks.in";
   const legal = config.publisher_legal_name || brand;
   const contactEmail = config.contact_email || config.editorial_email || "support@newslinks.in";
   const contactPhone = config.contact_phone || "+91 94400 12345";

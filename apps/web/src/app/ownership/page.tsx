@@ -10,24 +10,29 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   return {
     title: `Ownership & Funding | ${brandLocal}`,
     description: `Ownership structure, funding sources, and publishing entity details for ${brand}.`,
-    alternates: { canonical: "/ownership" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/ownership") },
   };
 }
 
 export default async function OwnershipPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   const legal = config.publisher_legal_name || brand;
-  const siteUrl = process.env.SITE_URL || "https://example.com";
+  const siteUrl = reqTenant.siteUrl;
   const editorialEmail = config.editorial_email || config.contact_email || "editor@example.com";
 
   let ldJson = "";
@@ -67,7 +72,7 @@ export default async function OwnershipPage() {
           <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Editorial independence</h2>
           <p>
             Editorial decisions at {brand} are taken by the editorial team described on our{" "}
-            <Link href="/masthead" style={{ color: "var(--color-brand, #C41E3A)" }}>masthead</Link> page.
+            <Link href={ph("/masthead")} style={{ color: "var(--color-brand, #C41E3A)" }}>masthead</Link> page.
             Commercial stakeholders do not direct reporting choices; the Editor-in-Chief carries final responsibility for published journalism.
           </p>
 

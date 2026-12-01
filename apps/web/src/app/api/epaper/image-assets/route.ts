@@ -13,7 +13,21 @@ export async function GET(req: NextRequest) {
     const category = sp.get("category");
     const q = (sp.get("q") || "").trim();
     const activeOnly = sp.get("active") === "1";
-    const where: any = {};
+
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    const tenantSlug = sp.get("tenant") || req.headers.get("x-tenant-slug");
+
+    let tenantWhere: any = {};
+    if (userRole === "SUPER_ADMIN" && tenantSlug) {
+      tenantWhere = { tenant: { slug: tenantSlug } };
+    } else if (userRole === "SUPER_ADMIN" && !tenantSlug) {
+      tenantWhere = {};
+    } else {
+      tenantWhere = userTenantId ? { tenantId: userTenantId } : { tenantId: null };
+    }
+
+    const where: any = { ...tenantWhere };
     if (category && CATEGORIES.includes(category as any)) where.category = category;
     if (activeOnly) where.active = true;
     if (q) where.OR = [
@@ -38,10 +52,13 @@ export async function POST(req: NextRequest) {
     if (category && !CATEGORIES.includes(category)) {
       return NextResponse.json({ error: "Invalid category" }, { status: 400 });
     }
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+
     const row = await prisma.epaperImageAsset.create({
       data: {
         category: category || "OTHER",
         title, imageUrl,
+        tenantId: userTenantId,
         caption: caption || null,
         tags: tags || null,
         active: active !== false,

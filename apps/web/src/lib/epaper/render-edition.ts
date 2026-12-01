@@ -4,12 +4,11 @@ import { createSnapshot } from "@/lib/epaper/snapshots";
 import { toPressPdf } from "@/lib/epaper/print-ready";
 import { findDuplicateArticles } from "@/lib/epaper/continuity";
 import { findQualityWarnings } from "@/lib/epaper/quality";
-import { uploadBuffer } from "@/lib/blob";
+import { uploadBuffer, resolveTenantStorageOverrides } from "@/lib/blob";
 import { launchChromium } from "@/lib/browser-launcher";
 import sharp from "sharp";
 import { PDFDocument, PDFName, PDFArray, PDFDict, type PDFRef } from "pdf-lib";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
 
 // Shared edition render pipeline. Extracted from /api/epaper/render-v2 so BOTH
 // the manual "Render PDF" route AND the publish transition can run the exact
@@ -57,6 +56,7 @@ export async function renderEdition(editionId: string, userId: string): Promise<
     data: {
       editionId: edition.id,
       triggeredById: userId,
+      tenantId: edition.tenantId,
       status: "running",
       startedAt: new Date(),
       pageCount: edition.pages.length,
@@ -108,11 +108,12 @@ export async function renderEdition(editionId: string, userId: string): Promise<
 }
 
 async function renderEditionAttempt(
-  edition: { id: string; date: Date; pages: Array<{ id: string; pageNumber: number; label: string; templateSlug: string | null; layout: unknown }> },
+  edition: { id: string; tenantId?: string | null; date: Date; pages: Array<{ id: string; pageNumber: number; label: string; templateSlug: string | null; layout: unknown }> },
   jobId: string,
   tStart: number,
   attempt: number,
 ): Promise<RenderEditionResult> {
+  const tenantOverrides = await resolveTenantStorageOverrides(edition.tenantId);
   const browser = await launchChromium();
   const masterPdf = await PDFDocument.create();
 
@@ -210,8 +211,8 @@ async function renderEditionAttempt(
       const webpBytes = await sharp(pngBytes).webp({ quality: 90 }).toBuffer();
 
       const [pageUrl, imageUrl] = await Promise.all([
-        uploadBuffer(Buffer.from(pdfBytes), "pdf", "application/pdf"),
-        uploadBuffer(Buffer.from(webpBytes), "webp", "image/webp"),
+        uploadBuffer(Buffer.from(pdfBytes), "pdf", "application/pdf", tenantOverrides),
+        uploadBuffer(Buffer.from(webpBytes), "webp", "image/webp", tenantOverrides),
       ]);
       await prisma.epaperPage.update({
         where: { id: ep.id },
@@ -252,7 +253,7 @@ async function renderEditionAttempt(
   // Press-ready: RGB -> CMYK (PDF/X-1a). Fallback-safe on missing Ghostscript.
   const press = toPressPdf(Buffer.from(finalBytes));
   console.log(`[render-edition] press-pdf: ${press.mode} - ${press.note}`);
-  const finalUrl = await uploadBuffer(press.buffer, "pdf", "application/pdf");
+  const finalUrl = await uploadBuffer(press.buffer, "pdf", "application/pdf", tenantOverrides);
 
   await prisma.epaperEdition.update({
     where: { id: edition.id },
@@ -359,18 +360,21 @@ function teluguDateString(d: Date): string {
  * Used whenever Playwright is unavailable, times out, or when executing in serverless environments.
  */
 async function renderEditionFallbackSharp(
-  edition: { id: string; date: Date; pages: Array<{ id: string; pageNumber: number; label: string; templateSlug: string | null; layout: unknown }> },
+  edition: { id: string; tenantId?: string | null; date: Date; pages: Array<{ id: string; pageNumber: number; label: string; templateSlug: string | null; layout: unknown }> },
   jobId: string,
   tStart: number,
   attempt: number,
 ): Promise<RenderEditionResult> {
-  const [config, tenant] = await Promise.all([
-    getSiteConfig().catch(() => ({} as Record<string, string>)),
-    Promise.resolve(getTenantConfig()),
+  const tenant = edition.tenantId
+    ? await prisma.tenant.findUnique({ where: { id: edition.tenantId }, select: { slug: true, name: true, nameLocal: true } }).catch(() => null)
+    : null;
+  const [config, tenantOverrides] = await Promise.all([
+    getSiteConfig(tenant?.slug || undefined).catch(() => ({} as Record<string, string>)),
+    resolveTenantStorageOverrides(edition.tenantId),
   ]);
 
-  const brandTitle = config.site_title || tenant.name || "News Portal";
-  const brandTagline = config.site_tagline || tenant.tagline || "దినపత్రిక - నిష్పాక్షిక వార్తా స్రవంతి";
+  const brandTitle = config.site_title || tenant?.nameLocal || tenant?.name || "News Portal";
+  const brandTagline = config.site_tagline || "దినపత్రిక - నిష్పాక్షిక వార్తా స్రవంతి";
   const brandColor = config.brand_color || "#B91414";
   const dateFormatted = teluguDateString(edition.date);
 
@@ -388,7 +392,7 @@ async function renderEditionFallbackSharp(
   }
 
   const articles = await prisma.content.findMany({
-    where: { id: { in: Array.from(allArticleIds) } },
+    where: { id: { in: Array.from(allArticleIds) }, ...(edition.tenantId ? { tenantId: edition.tenantId } : {}) },
     select: {
       id: true,
       slug: true,
@@ -527,7 +531,7 @@ async function renderEditionFallbackSharp(
 
     // Sharp converts SVG into crisp WebP image
     const webpBytes = await sharp(Buffer.from(pageSvg)).webp({ quality: 90 }).toBuffer();
-    const imageUrl = await uploadBuffer(webpBytes, "webp", "image/webp");
+    const imageUrl = await uploadBuffer(webpBytes, "webp", "image/webp", tenantOverrides);
 
     // Convert to PNG for PDF embedding
     const pngBytes = await sharp(webpBytes).png().toBuffer();
@@ -542,7 +546,7 @@ async function renderEditionFallbackSharp(
   }
 
   const finalPdfBytes = await masterPdf.save();
-  const pdfUrl = await uploadBuffer(Buffer.from(finalPdfBytes), "pdf", "application/pdf");
+  const pdfUrl = await uploadBuffer(Buffer.from(finalPdfBytes), "pdf", "application/pdf", tenantOverrides);
 
   await prisma.epaperEdition.update({
     where: { id: edition.id },

@@ -15,20 +15,20 @@ export async function GET() {
   const rows = reqTenant.isPlatformHost
     ? []
     : await prisma.content.findMany({
-        where: {
-          type: "ARTICLE",
-          status: "PUBLISHED",
-          deletedAt: null,
-          indexTier: { not: "BRIEF" },
-          featuredImage: { not: null },
-          slug: { not: null },
-          publishedAt: { gte: new Date(Date.now() - THIRTY_DAYS_MS) },
-          ...getTenantContentWhere(reqTenant),
-        },
-        select: { slug: true, updatedAt: true },
-        orderBy: { publishedAt: "desc" },
-        take: 1000,
-      });
+      where: {
+        type: "ARTICLE",
+        status: "PUBLISHED",
+        deletedAt: null,
+        indexTier: { not: "BRIEF" },
+        featuredImage: { not: null },
+        slug: { not: null },
+        publishedAt: { gte: new Date(Date.now() - THIRTY_DAYS_MS) },
+        ...getTenantContentWhere(reqTenant),
+      },
+      select: { slug: true, updatedAt: true },
+      orderBy: { publishedAt: "desc" },
+      take: 1000,
+    });
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -39,6 +39,7 @@ ${rows.map((r) => `  <url><loc>${siteUrl}/web-stories/${r.slug}</loc><lastmod>${
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       "X-Sitemap-Urls": String(rows.length),
     },
   });

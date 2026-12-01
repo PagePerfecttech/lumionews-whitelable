@@ -81,6 +81,7 @@ export function SectionBand({
   trending,
   scores,
   cartoon,
+  tenantPrefix,
 }: {
   brand: string;
   brandHref: string;
@@ -92,10 +93,11 @@ export function SectionBand({
   trending: BandTrending[];
   scores?: BandMatch[];
   cartoon?: BandCartoon | null;
+  tenantPrefix?: string;
 }) {
   // null = show the band's own category (default). A number selects the tab
   // panel at that index. Tabs without a panel stay links and never set this.
-  const { publicHref } = useTenantPaths();
+  const { publicHref } = useTenantPaths(tenantPrefix);
   const [active, setActive] = useState<number | null>(null);
   const activePanel = active != null ? tabs[active]?.panel : null;
   const viewLead = activePanel ? activePanel.lead : lead;
@@ -134,43 +136,43 @@ export function SectionBand({
       <div className="sb-body">
         <div className="sb-main">
           {viewLead ? (
-          <>
-          <div className="sb-lead">
-            <div className="sb-lead-text">
-              <Link href={publicHref(articleHref(viewLead))} className="sb-lead-link">
-                <h3 className="sb-lead-title">{cleanHeadline(viewLead.title)}</h3>
-              </Link>
-              {viewLead.summary && <p className="sb-lead-dek">{cleanHeadline(viewLead.summary)}</p>}
-              <CardMeta dateline={viewLead.dateline} publishedAt={viewLead.publishedAt} />
-              {viewMore && viewMore.length > 0 && (
-                <ul className="sb-lead-more">
-                  {viewMore.map((a) => (
-                    <li key={a.id}>
-                      <Link href={publicHref(articleHref(a))}>{cleanHeadline(a.title)}</Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <Link href={publicHref(articleHref(viewLead))} className="sb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
-              <SmartImg src={viewLead.featuredImage} width={640} alt={cleanHeadline(viewLead.title)} />
-            </Link>
-          </div>
+            <>
+              <div className="sb-lead">
+                <div className="sb-lead-text">
+                  <Link href={publicHref(articleHref(viewLead))} className="sb-lead-link">
+                    <h3 className="sb-lead-title">{cleanHeadline(viewLead.title)}</h3>
+                  </Link>
+                  {viewLead.summary && <p className="sb-lead-dek">{cleanHeadline(viewLead.summary)}</p>}
+                  <CardMeta dateline={viewLead.dateline} publishedAt={viewLead.publishedAt} />
+                  {viewMore && viewMore.length > 0 && (
+                    <ul className="sb-lead-more">
+                      {viewMore.map((a) => (
+                        <li key={a.id}>
+                          <Link href={publicHref(articleHref(a))}>{cleanHeadline(a.title)}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <Link href={publicHref(articleHref(viewLead))} className="sb-lead-img" aria-label={cleanHeadline(viewLead.title)}>
+                  <SmartImg src={viewLead.featuredImage} width={640} alt={cleanHeadline(viewLead.title)} />
+                </Link>
+              </div>
 
-          <div className="sb-grid">
-            {viewGrid.map((a) => (
-              <Link key={a.id} href={publicHref(articleHref(a))} className="sb-grid-item">
-                <div className="sb-grid-text">
-                  <h4 className="sb-grid-title">{cleanHeadline(a.title)}</h4>
-                  <CardMeta dateline={a.dateline} publishedAt={a.publishedAt} />
-                </div>
-                <div className="sb-grid-thumb">
-                  <SmartImg src={a.featuredImage} width={256} alt={cleanHeadline(a.title)} />
-                </div>
-              </Link>
-            ))}
-          </div>
-          </>
+              <div className="sb-grid">
+                {viewGrid.map((a) => (
+                  <Link key={a.id} href={publicHref(articleHref(a))} className="sb-grid-item">
+                    <div className="sb-grid-text">
+                      <h4 className="sb-grid-title">{cleanHeadline(a.title)}</h4>
+                      <CardMeta dateline={a.dateline} publishedAt={a.publishedAt} />
+                    </div>
+                    <div className="sb-grid-thumb">
+                      <SmartImg src={a.featuredImage} width={256} alt={cleanHeadline(a.title)} />
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </>
           ) : (
             <BandEmpty />
           )}

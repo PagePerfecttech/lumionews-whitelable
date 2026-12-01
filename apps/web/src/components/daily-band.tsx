@@ -7,7 +7,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 // Sign order and self-hosted art mirror /horoscope.
 const RASHIS = [
@@ -19,18 +20,28 @@ const RASHIS = [
 // Name-chip pastels per sign, in the reference's spirit.
 const CHIP = ["#d9f2e2", "#fde8e8", "#ede4ff", "#dbe9fe", "#fdf3d0", "#d5f1f4", "#fce8f3", "#ffe4d5", "#d9f2e2", "#fdf3d0", "#e0defe", "#d5f1f4"];
 
-const getMandiTop = cache(async () => {
+const getMandiTop = cache(async (tenantId: string | null) => {
   try {
-    return await prisma.mandiPrice.findMany({ where: { active: true }, orderBy: { date: "desc" }, take: 3 });
+    return await prisma.mandiPrice.findMany({
+      where: {
+        active: true,
+        ...(tenantId ? { OR: [{ tenantId }, { tenantId: null }] } : { tenantId: null }),
+      },
+      orderBy: { date: "desc" },
+      take: 3,
+    });
   } catch {
     return [];
   }
 });
 
-async function getBullion(): Promise<{ name: string; price: number; unit: string }[]> {
+async function getBullion(siteUrl: string, tenantSlug?: string | null): Promise<{ name: string; price: number; unit: string }[]> {
   try {
-    const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
-    const res = await fetch(`${siteUrl}/api/tickers`, { next: { revalidate: 300 }, signal: AbortSignal.timeout(6000) });
+    const res = await fetch(`${siteUrl}/api/tickers`, {
+      headers: tenantSlug ? { "x-tenant-slug": tenantSlug } : undefined,
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(6000),
+    });
     if (!res.ok) return [];
     return (await res.json())?.bullion?.slice(0, 3) ?? [];
   } catch {
@@ -40,10 +51,13 @@ async function getBullion(): Promise<{ name: string; price: number; unit: string
 
 // Panchangam for the left card - existing API (Prokerala-backed, can be slow
 // or empty); the card degrades to the date line alone.
-async function getPanchangam(): Promise<{ label: string; value: string }[]> {
+async function getPanchangam(siteUrl: string, tenantSlug?: string | null): Promise<{ label: string; value: string }[]> {
   try {
-    const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
-    const res = await fetch(`${siteUrl}/api/panchangam`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(6000) });
+    const res = await fetch(`${siteUrl}/api/panchangam`, {
+      headers: tenantSlug ? { "x-tenant-slug": tenantSlug } : undefined,
+      next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(6000),
+    });
     if (!res.ok) return [];
     const p = (await res.json())?.today;
     if (!p) return [];
@@ -64,7 +78,13 @@ function istDate(): string {
 }
 
 export async function DailyBand() {
-  const [bullion, mandi, panchangam] = await Promise.all([getBullion(), getMandiTop(), getPanchangam()]);
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const [bullion, mandi, panchangam] = await Promise.all([
+    getBullion(reqTenant.siteUrl, reqTenant.slug),
+    getMandiTop(reqTenant.tenantId),
+    getPanchangam(reqTenant.siteUrl, reqTenant.slug),
+  ]);
 
   const card: React.CSSProperties = { background: "#fff", border: "1px solid #d9d9e3", borderRadius: 6 };
 
@@ -72,7 +92,7 @@ export async function DailyBand() {
     <section style={{ margin: "14px 0 18px" }}>
       <div className="daily-band-grid" style={{ display: "grid", gridTemplateColumns: "260px 1fr", gap: 14 }}>
         {/* పంచాంగం card - the reference's గ్రహం-అనుగ్రహం box. */}
-        <Link href="/horoscope" style={{ ...card, padding: 14, textDecoration: "none", display: "block" }}>
+        <Link href={ph("/horoscope")} style={{ ...card, padding: 14, textDecoration: "none", display: "block" }}>
           <h3 style={{ fontSize: 17, fontWeight: 900, color: "var(--color-brand)", margin: "0 0 8px" }}>గ్రహం - అనుగ్రహం</h3>
           <p suppressHydrationWarning style={{ fontSize: 13, fontWeight: 800, color: "#222", margin: "0 0 8px" }}>తేది: {istDate()}</p>
           {panchangam.length > 0 ? (
@@ -91,7 +111,7 @@ export async function DailyBand() {
           <h3 style={{ fontSize: 17, fontWeight: 900, color: "var(--color-brand)", textAlign: "center", margin: "0 0 10px" }}>రాశిఫలం</h3>
           <div className="rashi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", rowGap: 14, columnGap: 18 }}>
             {RASHIS.map(([id, name], i) => (
-              <Link key={id} href={`/horoscope#${id}`} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
+              <Link key={id} href={ph(`/horoscope#${id}`)} style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none" }}>
                 {/* The OpenMoji sign art carries its own colored background -
                     wrapping it in another colored circle made it read as a
                     tiny dark checkbox (owner). Bare icon, larger. */}
@@ -109,7 +129,7 @@ export async function DailyBand() {
       {(bullion.length > 0 || mandi.length > 0) && (
         <div className="daily-band-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginTop: 14 }}>
           {bullion.length > 0 && (
-            <Link href="/gold-rate" style={{ ...card, padding: 12, textDecoration: "none", display: "block" }}>
+            <Link href={ph("/gold-rate")} style={{ ...card, padding: 12, textDecoration: "none", display: "block" }}>
               <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--color-brand)", margin: "0 0 8px" }}>నేటి ధరలు</h3>
               {bullion.map((b) => (
                 <div key={b.name} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "3px 0", color: "#222" }}>
@@ -120,7 +140,7 @@ export async function DailyBand() {
             </Link>
           )}
           {mandi.length > 0 && (
-            <Link href="/mandi-prices" style={{ ...card, padding: 12, textDecoration: "none", display: "block" }}>
+            <Link href={ph("/mandi-prices")} style={{ ...card, padding: 12, textDecoration: "none", display: "block" }}>
               <h3 style={{ fontSize: 14, fontWeight: 800, color: "var(--color-brand)", margin: "0 0 8px" }}>మండి ధరలు</h3>
               {mandi.map((m) => (
                 <div key={m.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "3px 0", color: "#222" }}>

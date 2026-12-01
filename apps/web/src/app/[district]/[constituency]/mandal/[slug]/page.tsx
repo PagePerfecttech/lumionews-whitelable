@@ -27,10 +27,8 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { articleHref } from "@/lib/article-href";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
-import { getTenantConfig } from "@rayalaseema/config";
 import { getSiteConfig } from "@/lib/db-queries";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 // Route shape: /[district]/[constituency]/mandal/[slug]. The /mandal/ prefix
 // was added when this hub clashed with the article slugid route at the same
@@ -66,10 +64,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const p = await params;
   const mandal = await resolveMandal(p);
   if (!mandal) return { title: "Not found" };
-  const siteConfig = await getSiteConfig();
-  const brandName = siteConfig.site_title || getTenantConfig().name || "News Portal";
+  const reqTenant = await resolveRequestTenant();
+  const siteConfig = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const brandName = reqTenant.name || siteConfig.site_title || "News Portal";
   const title = `${mandal.nameEn} Mandal News - ${mandal.name} వార్తలు`;
   const description = `${mandal.nameEn} (${mandal.name}) మండలం నుండి తాజా వార్తలు. Local news from ${mandal.nameEn} mandal, ${mandal.constituency.nameEn} constituency, ${mandal.constituency.district.nameEn} district. Hyper-local news, politics, civic updates from ${brandName}.`;
+  const siteUrl = reqTenant.siteUrl;
+
   return {
     title,
     description,
@@ -83,11 +84,11 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       `${mandal.nameEn} latest news`,
       `${brandName.toLowerCase()}`,
     ],
-    alternates: { canonical: `${SITE_URL}/${p.district}/${p.constituency}/mandal/${p.slug}` },
+    alternates: { canonical: `${siteUrl}/${p.district}/${p.constituency}/mandal/${p.slug}` },
     openGraph: {
       title,
       description,
-      url: `${SITE_URL}/${p.district}/${p.constituency}/mandal/${p.slug}`,
+      url: `${siteUrl}/${p.district}/${p.constituency}/mandal/${p.slug}`,
       type: "website",
       locale: "te_IN",
       siteName: brandName,
@@ -99,8 +100,6 @@ export default async function MandalPage({ params }: { params: Params }) {
   const p = await params;
   const mandal = await resolveMandal(p);
   if (!mandal) return notFound();
-  // Verify the URL chain - mandal slug must belong to the constituency named
-  // in the URL, which in turn must belong to the named district.
   if (
     mandal.constituency.slug !== p.constituency ||
     mandal.constituency.district.slug !== p.district
@@ -108,17 +107,21 @@ export default async function MandalPage({ params }: { params: Params }) {
     return notFound();
   }
 
-  // Articles tagged to this mandal's constituency. Mandal-level tagging
-  // becomes meaningful after G1 NER lands (#231); for now we surface
-  // constituency-level articles so the page is never empty.
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const siteUrl = reqTenant.siteUrl;
+  const prefix = reqTenant.pathPrefix;
+
+  // Articles tagged to this mandal's constituency with tenant isolation
   const articles = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,
+      ...tWhere,
       OR: [
         { title: { contains: mandal.nameEn, mode: "insensitive" } },
         { title: { contains: mandal.name } },
-        { constituencyId: mandal.constituency.slug ? undefined : undefined }, // placeholder; full mandal join lands in G2
       ],
     },
     include: {
@@ -134,7 +137,10 @@ export default async function MandalPage({ params }: { params: Params }) {
   if (articles.length < 3) {
     displayed = await prisma.content.findMany({
       where: {
-        type: "ARTICLE", status: "PUBLISHED",
+        type: "ARTICLE",
+        status: "PUBLISHED",
+        deletedAt: null,
+        ...tWhere,
         constituency: { slug: mandal.constituency.slug },
       },
       include: {
@@ -148,9 +154,9 @@ export default async function MandalPage({ params }: { params: Params }) {
 
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [
-      { name: "Home", url: SITE_URL },
-      { name: mandal.constituency.district.name, url: `${SITE_URL}/${p.district}` },
-      { name: mandal.constituency.name, url: `${SITE_URL}/${p.district}/${p.constituency}` },
+      { name: "Home", url: siteUrl },
+      { name: mandal.constituency.district.name, url: `${siteUrl}/${p.district}` },
+      { name: mandal.constituency.name, url: `${siteUrl}/${p.district}/${p.constituency}` },
       { name: mandal.name },
     ],
   });
@@ -161,11 +167,11 @@ export default async function MandalPage({ params }: { params: Params }) {
       <SiteHeader activeSectionSlug={p.district} />
       <main style={{ maxWidth: 1280, margin: "0 auto", padding: "20px 12px" }}>
         <nav style={{ fontSize: 13, color: "#888", marginBottom: 12 }}>
-          <Link href="/" style={{ color: "#888", textDecoration: "none" }}>Home</Link>
+          <Link href={prefix || "/"} style={{ color: "#888", textDecoration: "none" }}>Home</Link>
           <span> / </span>
-          <Link href={`/${p.district}`} style={{ color: "#888", textDecoration: "none" }}>{mandal.constituency.district.name}</Link>
+          <Link href={`${prefix}/${p.district}`} style={{ color: "#888", textDecoration: "none" }}>{mandal.constituency.district.name}</Link>
           <span> / </span>
-          <Link href={`/${p.district}/${p.constituency}`} style={{ color: "#888", textDecoration: "none" }}>{mandal.constituency.name}</Link>
+          <Link href={`${prefix}/${p.district}/${p.constituency}`} style={{ color: "#888", textDecoration: "none" }}>{mandal.constituency.name}</Link>
           <span> / </span>
           <span style={{ color: "#333" }}>{mandal.name}</span>
         </nav>
@@ -179,12 +185,12 @@ export default async function MandalPage({ params }: { params: Params }) {
         {displayed.length === 0 ? (
           <p style={{ fontSize: 14, color: "#888", padding: 24, textAlign: "center" }}>
             No articles tagged to {mandal.nameEn} yet. Constituency news at{" "}
-            <Link href={`/${p.district}/${p.constituency}`} style={{ color: "var(--color-brand)" }}>{mandal.constituency.nameEn}</Link>.
+            <Link href={`${prefix}/${p.district}/${p.constituency}`} style={{ color: "var(--color-brand)" }}>{mandal.constituency.nameEn}</Link>.
           </p>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16 }}>
             {displayed.map((a) => (
-              <Link key={a.id} href={articleHref(a)} style={{ textDecoration: "none" }}>
+              <Link key={a.id} href={articleHref(a, prefix)} style={{ textDecoration: "none" }}>
                 <div style={{ background: "#fff", borderRadius: 8, overflow: "hidden", border: "1px solid #eee" }}>
                   {a.featuredImage && (
                     <img src={a.featuredImage} alt={a.title} style={{ width: "100%", aspectRatio: "16/10", objectFit: "cover" }} loading="lazy" />

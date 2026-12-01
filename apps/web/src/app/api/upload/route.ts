@@ -134,6 +134,7 @@ export async function POST(req: NextRequest) {
       role,
       mimeType: outCt,
       sizeBytes: outBuf.length,
+      tenantId: userTenantId,
     }).catch((e) => console.warn("[upload] sp mirror enqueue failed:", e));
 
     // Low-resolution warning (don't block) - a small image looks blurry shown

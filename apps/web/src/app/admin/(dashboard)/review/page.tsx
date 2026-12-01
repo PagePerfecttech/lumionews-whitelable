@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { KycGatedLink, useKycGate } from "@/components/kyc-gated-link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { useSession } from "next-auth/react";
 import {
   ColumnDef,
@@ -165,6 +166,7 @@ export default function ReviewPage() {
   // doesn't even open when the editor isn't VERIFIED.
   const { blocked: kycBlocked, kycStatus: gateKycStatus, guard: kycGuard } = useKycGate();
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
 
   // TanStack state
   const [sorting, setSorting] = useState<SortingState>([{ id: "createdAt", desc: true }]);
@@ -217,7 +219,7 @@ export default function ReviewPage() {
           : gateKycStatus === "REJECTED"
             ? "Your last submission was rejected. Re-upload from the KYC page."
             : "Upload your documents from the KYC page to unlock editorial actions.",
-      action: { label: "Complete KYC", onClick: () => router.push("/onboarding/kyc") },
+      action: { label: "Complete KYC", onClick: () => router.push(adminHref("/admin/onboarding/kyc")) },
       duration: 8000,
     });
   };
@@ -426,7 +428,7 @@ export default function ReviewPage() {
         cell: ({ row }) => (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <KycGatedLink
-              href={`/content/${row.original.id}`}
+              href={`/admin/content/${row.original.id}`}
               style={{ fontSize: 14, fontWeight: 700, color: "#111", textDecoration: "none" }}
               action="edit articles"
             >
@@ -575,7 +577,7 @@ export default function ReviewPage() {
           return (
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
               <KycGatedLink
-                href={`/content/${a.id}`}
+                href={`/admin/content/${a.id}`}
                 style={{
                   padding: "4px 10px",
                   background: "#eff6ff",
@@ -808,7 +810,7 @@ export default function ReviewPage() {
                 className={cn("opacity-70", loading && "animate-spin")}
               />
             </Button>
-            <KycGatedLink href="/content/new" action="create articles">
+            <KycGatedLink href="/admin/content/new" action="create articles">
               <Button>
                 <PlusIcon aria-hidden="true" className="-ms-1 opacity-90" size={16} />
                 New Article

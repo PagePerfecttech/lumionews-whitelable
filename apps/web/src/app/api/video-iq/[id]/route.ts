@@ -13,8 +13,9 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   const auth = await requireAuth();
   if (isAuthError(auth)) return auth;
   const { id } = await ctx.params;
+  const tenantId = auth.user.tenantId ?? null;
   const row = await prisma.videoOptimization.findUnique({ where: { id } });
-  if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!row || row.tenantId !== tenantId) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json(row);
 }
 
@@ -23,8 +24,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   if (isAuthError(auth)) return auth;
   try {
     const { id } = await ctx.params;
-    const row = await prisma.videoOptimization.findUnique({ where: { id }, select: { id: true, status: true, chosen: true, suggestions: true, scores: true, breaking: true } });
-    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const tenantId = auth.user.tenantId ?? null;
+    const row = await prisma.videoOptimization.findUnique({ where: { id }, select: { id: true, tenantId: true, status: true, chosen: true, suggestions: true, scores: true, breaking: true } });
+    if (!row || row.tenantId !== tenantId) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (!["READY", "APPROVED", "FAILED"].includes(row.status)) {
       return NextResponse.json({ error: `cannot edit a run in status ${row.status}` }, { status: 409 });
     }

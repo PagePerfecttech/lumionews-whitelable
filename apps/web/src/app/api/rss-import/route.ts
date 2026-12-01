@@ -140,10 +140,14 @@ export async function GET(req: NextRequest) {
 
     const feed = await parseRssFeed(feedUrl);
 
-    // Cross-reference existing articles in DB by sourceUrl
+    const tenantId: string | null = (session?.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+
+    // Cross-reference existing articles in DB by sourceUrl (scoped to this tenant)
     const links = feed.items.map((i) => i.link).filter(Boolean);
     const existingRows = await prisma.content.findMany({
       where: {
+        ...tenantWhere,
         sourceUrl: { in: links },
       },
       select: {
@@ -161,9 +165,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Preload platform categories to map each story into its exact matching category
+    // Preload tenant categories to map each story into its exact matching category
     const allCategories = await prisma.category.findMany({
-      where: { active: true },
+      where: { ...tenantWhere, active: true },
       select: { id: true, name: true, slug: true, nameEn: true },
       orderBy: { sortOrder: "asc" },
     });

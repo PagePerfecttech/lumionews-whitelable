@@ -11,6 +11,16 @@ export async function POST(_req: NextRequest, ctx: Ctx) {
   const auth = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(auth)) return auth;
   const { videoId } = await ctx.params;
+  const video = await prisma.channelVideo.findFirst({
+    where: {
+      videoId,
+      ...(auth.user.tenantId ? { tenantId: auth.user.tenantId } : { tenantId: null }),
+    },
+    select: { videoId: true },
+  });
+  if (!video) {
+    return NextResponse.json({ error: "Video not found" }, { status: 404 });
+  }
   if (!process.env.DATAFORSEO_LOGIN || !process.env.DATAFORSEO_PASSWORD) {
     return NextResponse.json({ error: "DataForSEO not configured on server" }, { status: 503 });
   }

@@ -29,7 +29,7 @@ import { NextRequest, NextResponse } from "next/server";
 import sharp from "sharp";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { processImageBuffer } from "@/lib/image-process";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { isUrlSafeToFetch } from "@/lib/ssrf-guard";
 import { queueMirror, type MirrorRole } from "@/lib/sharepoint";
 
@@ -102,7 +102,10 @@ async function applyOp(input: Buffer, op: QuickOp): Promise<Buffer> {
 export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
   if (isAuthError(session)) return session;
-  if (!blobConfigured()) {
+  const userTenantId = (session.user as any)?.tenantId as string | undefined;
+  const tenantSlug = req.headers.get("x-tenant-slug");
+  const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
+  if (!blobConfigured() && !tenantOverrides) {
     return NextResponse.json({ error: "Image storage isn't set up." }, { status: 503 });
   }
 
@@ -144,7 +147,7 @@ export async function POST(req: NextRequest) {
     // output is brand-consistent regardless of which op the editor ran.
     const rawOut = await applyOp(inBuf, op as QuickOp);
     const processed = await processImageBuffer(rawOut);
-    const hosted = await uploadBuffer(processed.buffer, processed.ext, processed.contentType);
+    const hosted = await uploadBuffer(processed.buffer, processed.ext, processed.contentType, tenantOverrides);
 
     // Mirror the new blob to SP. Caller's role (defaults to cover) +
     // contentId thread article context.
@@ -157,6 +160,7 @@ export async function POST(req: NextRequest) {
       role: mirrorRole,
       mimeType: processed.contentType,
       sizeBytes: processed.buffer.length,
+      tenantId: userTenantId ?? null,
     }).catch((e) => console.warn("[images/quick-fix] sp mirror enqueue failed:", e));
 
     return NextResponse.json({ url: hosted, op, bytes: processed.buffer.length });

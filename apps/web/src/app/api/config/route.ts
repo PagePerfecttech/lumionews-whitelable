@@ -64,6 +64,9 @@ export async function GET() {
       configMap[c.key] = c.value;
     }
   }
+  if (reqTenant.pathPrefix) {
+    configMap.tenant_prefix = reqTenant.pathPrefix;
+  }
   return NextResponse.json(configMap, {
     headers: {
       "Cache-Control": "public, s-maxage=300, stale-while-revalidate=60",

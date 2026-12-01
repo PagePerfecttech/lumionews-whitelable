@@ -8,15 +8,19 @@ import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { RailAd } from "@/components/rail-ad";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-const getDistrictLatest = cache(async (districtSlug: string, excludeId: string) => {
+const getDistrictLatest = cache(async (districtSlug: string, excludeId: string, tenantId: string | null) => {
   const district = await prisma.district.findUnique({
     where: { slug: districtSlug },
     select: { id: true, name: true, constituencies: { where: { acNumber: { not: null } }, select: { id: true } } },
   });
   if (!district) return null;
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
   const articles = await prisma.content.findMany({
     where: {
+      ...tenantWhere,
       type: "ARTICLE",
       status: "PUBLISHED",
       deletedAt: null,
@@ -35,7 +39,9 @@ const getDistrictLatest = cache(async (districtSlug: string, excludeId: string) 
 });
 
 export async function DistrictLatestRail({ districtSlug, excludeId }: { districtSlug: string; excludeId: string }) {
-  const data = await getDistrictLatest(districtSlug, excludeId);
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const data = await getDistrictLatest(districtSlug, excludeId, reqTenant.tenantId);
   if (!data || data.articles.length === 0) return null;
 
   return (
@@ -57,7 +63,7 @@ export async function DistrictLatestRail({ districtSlug, excludeId }: { district
           {data.articles.map((a) => (
             <Link
               key={a.id}
-              href={articleHref(a)}
+              href={ph(articleHref(a))}
               style={{
                 display: "block", padding: "9px 11px", fontSize: 13, lineHeight: 1.55,
                 color: "#222", textDecoration: "none", fontWeight: 700,
@@ -70,7 +76,7 @@ export async function DistrictLatestRail({ districtSlug, excludeId }: { district
           {/* మరిన్ని button, bottom-right - into the district hub. */}
           <div style={{ textAlign: "right" }}>
             <Link
-              href={`/${districtSlug}`}
+              href={ph(`/${districtSlug}`)}
               style={{
                 display: "inline-block", padding: "5px 14px", fontSize: 12.5, fontWeight: 800,
                 color: "#fff", background: "var(--color-brand)", borderRadius: 4, textDecoration: "none",

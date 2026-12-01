@@ -10,25 +10,27 @@
 
 import type { Metadata } from "next";
 import { CategoryHubView } from "@/lib/category-render";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 
-import { getTenantConfig } from "@rayalaseema/config";
+export const dynamic = "force-dynamic";
 
-export const revalidate = 600;
+export async function generateMetadata(): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  const brand = reqTenant.nameLocal || reqTenant.name || "NewsLinks";
+  const canonical = tenantCanonicalUrl(reqTenant, "/devotional");
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
-
-export const metadata: Metadata = {
-  title: "Devotional news - Tirumala, Tirupati, Temples",
-  description:
-    "TTD news, seva bookings, festival schedules and devotional stories from temple towns - Tirumala, Tirupati, Srisailam, Kanipakam. భక్తి వార్తలు.",
-  alternates: { canonical: `${SITE_URL}/devotional` },
-  openGraph: {
-    title: "Devotional news - భక్తి వార్తలు",
-    url: `${SITE_URL}/devotional`,
-    type: "website",
-    locale: "te_IN",
-  },
-};
+  return {
+    title: `Devotional news - Tirumala, Tirupati, Temples | ${brand}`,
+    description: `TTD news, seva bookings, festival schedules and devotional stories from temple towns - Tirumala, Tirupati, Srisailam, Kanipakam. భక్తి వార్తలు - ${brand}.`,
+    alternates: { canonical },
+    openGraph: {
+      title: `Devotional news - భక్తి వార్తలు | ${brand}`,
+      url: canonical,
+      type: "website",
+      locale: "te_IN",
+    },
+  };
+}
 
 export default async function DevotionalPage() {
   return <CategoryHubView slug="devotional" />;

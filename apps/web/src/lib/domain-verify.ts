@@ -28,6 +28,40 @@ export function sanitizeCustomDomain(raw?: string | null): string | null {
 /**
  * Verifies via live DNS lookups whether `domain` points to NewsLinks CNAME or VPS IP.
  */
+export async function provisionCloudflareCustomHostname(
+  domain: string,
+): Promise<{ provisioned: boolean; status?: string; error?: string }> {
+  const zoneId = process.env.CLOUDFLARE_ZONE_ID?.trim();
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+  if (!zoneId || !apiToken) {
+    return { provisioned: false, error: "Cloudflare for SaaS not configured" };
+  }
+  try {
+    const res = await fetch(
+      `https://api.cloudflare.com/client/v4/zones/${zoneId}/custom_hostnames`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiToken}`,
+        },
+        body: JSON.stringify({
+          hostname: domain,
+          ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } },
+        }),
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.success) {
+      return { provisioned: true, status: data.result?.status || "pending" };
+    }
+    return { provisioned: false, error: data?.errors?.[0]?.message || `HTTP ${res.status}` };
+  } catch (err: any) {
+    return { provisioned: false, error: err?.message || "Cloudflare request failed" };
+  }
+}
+
 export async function verifyDomainDns(rawDomain: string): Promise<DomainVerificationResult> {
   const expectedCname = (process.env.SAAS_CNAME_TARGET || "cname.newslinks.in").toLowerCase();
   const expectedIp = (process.env.VPS_PUBLIC_IP || "77.216.135.72").trim();

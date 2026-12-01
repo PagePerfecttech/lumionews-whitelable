@@ -18,8 +18,9 @@ export async function POST(req: NextRequest) {
     const contentId = typeof body.contentId === "string" ? body.contentId : "";
     if (!contentId) return NextResponse.json({ error: "contentId required" }, { status: 400 });
 
-    const c = await prisma.content.findUnique({ where: { id: contentId }, select: { id: true, type: true, payload: true } });
-    if (!c || (c.type !== "VIDEO" && c.type !== "REEL")) {
+    const tenantId = auth.user.tenantId ?? null;
+    const c = await prisma.content.findUnique({ where: { id: contentId }, select: { id: true, type: true, payload: true, tenantId: true } });
+    if (!c || (tenantId ? c.tenantId !== tenantId : c.tenantId !== null) || (c.type !== "VIDEO" && c.type !== "REEL")) {
       return NextResponse.json({ error: "content is not a video" }, { status: 400 });
     }
     const p = (c.payload ?? {}) as Record<string, unknown>;
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
     }
 
     const row = await prisma.videoOptimization.create({
-      data: { contentId, source, blobUrl: source === "BLOB" ? url : null, videoId, createdById: auth.user.id },
+      data: { contentId, source, blobUrl: source === "BLOB" ? url : null, videoId, createdById: auth.user.id, tenantId },
     });
     await logAudit({ action: "video_iq.queue", resource: "content", resourceId: contentId, meta: { runId: row.id, source }, actor: auth.user, req });
     return NextResponse.json({ id: row.id, status: row.status }, { status: 201 });
@@ -50,7 +51,8 @@ export async function GET(req: NextRequest) {
   if (isAuthError(auth)) return auth;
   const contentId = req.nextUrl.searchParams.get("contentId") || "";
   if (!contentId) return NextResponse.json({ error: "contentId required" }, { status: 400 });
-  const row = await prisma.videoOptimization.findFirst({ where: { contentId }, orderBy: { createdAt: "desc" } });
+  const tenantWhere = auth.user.tenantId ? { tenantId: auth.user.tenantId } : { tenantId: null };
+  const row = await prisma.videoOptimization.findFirst({ where: { ...tenantWhere, contentId }, orderBy: { createdAt: "desc" } });
   if (!row) return new NextResponse(null, { status: 204 });
   return NextResponse.json(row);
 }

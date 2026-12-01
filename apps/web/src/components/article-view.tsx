@@ -24,7 +24,8 @@ import { injectInlineByline, formatRelativeTelugu } from "@/lib/byline";
 import { sanitizeArticleHtml } from "@/lib/sanitize";
 import { categoryHref } from "@/lib/category-href";
 import { articleHref } from "@/lib/article-href";
-import { resolveRequestTenant } from "@/lib/request-tenant";
+import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 import { cleanHeadline } from "@/lib/slug";
 import { buildNewsArticleSchema, buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
@@ -97,8 +98,12 @@ interface Props {
 
 export async function ArticleView({ article, related, trending, siteUrl }: Props) {
   const reqTenant = await resolveRequestTenant();
+  const siteConfig = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const brandName = siteConfig.site_title || siteConfig.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandNameLocal = siteConfig.site_title_local || reqTenant.nameLocal || brandName;
+  const logoUrl = siteConfig.logo_url || siteConfig.site_logo || `${reqTenant.siteUrl}/logo.png`;
   const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
-  const canonical = `${siteUrl}${articleHref(article)}`;
+  const canonical = tenantCanonicalUrl(reqTenant, articleHref(article));
   // Eenadu breadcrumb: geo articles crumb through the DISTRICT (kurnool
   // vaarthalu), not the category; no "Home" label anywhere.
   const districtName = article.constituency?.district?.slug
@@ -146,12 +151,12 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
     // schema; staff are sub-editors, not promoted authors. Falls back to the
     // publication itself when no desk row is linked, so the Person path in
     // the generator is never taken for articles.
-    desk: a.desk ?? { name: getTenantConfig().nameLocal || getTenantConfig().name, nameEn: getTenantConfig().name },
+    desk: a.desk ?? { name: brandNameLocal, nameEn: brandName },
     publisher: {
-      siteUrl,
-      publicationName: getTenantConfig().name,
-      publicationNameTe: getTenantConfig().nameLocal || getTenantConfig().name,
-      logoUrl: getTenantConfig().assets?.logoHorizontalRed || getTenantConfig().assets?.logoLightUrl || `${siteUrl}/logo.png`,
+      siteUrl: reqTenant.siteUrl,
+      publicationName: brandName,
+      publicationNameTe: brandNameLocal,
+      logoUrl,
     } satisfies PublisherConfig,
     locationChain: a.constituency
       ? ({
@@ -179,10 +184,10 @@ export async function ArticleView({ article, related, trending, siteUrl }: Props
   // articles crumb through the district, others through the category.
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [
-      { name: "తెలుగు వార్తలు", url: siteUrl },
+      { name: "తెలుగు వార్తలు", url: tenantCanonicalUrl(reqTenant, "/") },
       districtName && article.constituency?.district?.slug
-        ? { name: `${districtName} వార్తలు`, url: `${siteUrl}/${article.constituency.district.slug}` }
-        : { name: article.category.name, url: `${siteUrl}${categoryHref(article.category.slug)}` },
+        ? { name: `${districtName} వార్తలు`, url: tenantCanonicalUrl(reqTenant, `/${article.constituency.district.slug}`) }
+        : { name: article.category.name, url: tenantCanonicalUrl(reqTenant, categoryHref(article.category.slug)) },
       { name: article.title },
     ],
   });

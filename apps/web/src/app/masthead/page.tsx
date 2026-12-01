@@ -8,15 +8,20 @@ import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   return {
     title: `Masthead | ${brandLocal}`,
     description: `Editorial team and leadership of ${brand} (${brandLocal}) - Editor-in-Chief, desk leads, and editorial staff.`,
-    alternates: { canonical: "/masthead" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/masthead") },
   };
 }
 
@@ -35,15 +40,18 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export default async function MastheadPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
-  const siteUrl = process.env.SITE_URL || "https://example.com";
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
+  const siteUrl = reqTenant.siteUrl;
 
   const team = await prisma.user.findMany({
     where: {
       active: true,
       role: { in: ["ADMIN", "EDITOR", "SUB_EDITOR"] },
+      ...(reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : { tenantId: null }),
     },
     select: {
       id: true,
@@ -88,7 +96,7 @@ export default async function MastheadPage() {
           <p style={{ fontSize: 15, color: "#444", lineHeight: 1.8, marginBottom: 32 }}>
             Editorial decisions at {brand} are made by the team listed below. The Editor-in-Chief carries final
             responsibility for published reporting. The masthead is updated whenever team roles change.
-            Field correspondents appear on their individual <Link href="/author" style={{ color: "var(--color-brand, #C41E3A)" }}>author profiles</Link>.
+            Field correspondents appear on our <Link href={ph("/latest-news-list")} style={{ color: "var(--color-brand, #C41E3A)" }}>latest news</Link> reports.
           </p>
         )}
 

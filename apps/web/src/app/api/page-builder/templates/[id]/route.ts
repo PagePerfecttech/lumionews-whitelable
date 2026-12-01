@@ -13,8 +13,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const t = await prisma.template.findUnique({
-      where: { id },
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const t = await prisma.template.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
       include: {
         _count: { select: { versions: true } },
         assignments: { orderBy: { priority: "desc" } },
@@ -32,6 +33,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.template.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const body = await req.json();
     const data: { name?: string; description?: string | null } = {};
     if (typeof body.name === "string") data.name = body.name.trim();
@@ -53,6 +60,12 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.template.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await prisma.template.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (error) {

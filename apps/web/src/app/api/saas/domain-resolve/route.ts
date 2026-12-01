@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { computeEffectiveTenantStatus } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,15 @@ export async function GET(req: NextRequest) {
           { customDomain: `www.${cleanHost}` },
         ],
       },
-      select: { slug: true, status: true },
+      select: { slug: true, status: true, validUntil: true },
     });
+    const effectiveStatus = tenant
+      ? computeEffectiveTenantStatus(tenant.status, tenant.validUntil)
+      : null;
     return NextResponse.json({
       slug: tenant?.slug ?? null,
       status: tenant?.status ?? null,
+      effectiveStatus,
     });
   } catch {
     return NextResponse.json({ slug: null, status: null });

@@ -11,6 +11,12 @@ export async function GET(req: NextRequest) {
   try {
     const editionId = req.nextUrl.searchParams.get("editionId");
     if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
     const rows = await prisma.epaperEditionSnapshot.findMany({
       where: { editionId },
       orderBy: { createdAt: "desc" },
@@ -39,6 +45,12 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const editionId = body?.editionId as string;
     if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
     const snap = await createSnapshot(editionId, "manual", {
       note: body.note,
       snappedById: session.user.id,

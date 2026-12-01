@@ -20,8 +20,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const user = await prisma.user.findUnique({
-      where: { id },
+    const tenantId = session.user.tenantId ?? null;
+    const user = await prisma.user.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
       include: {
         reporterProfile: {
           include: {

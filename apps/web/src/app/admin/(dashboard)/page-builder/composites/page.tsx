@@ -3,13 +3,23 @@
 // editor's "Group into composite" action (F1 #168); this page handles
 // name/slug/description maintenance + delete.
 
+import { redirect } from "next/navigation";
 import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { CompositesClient } from "./composites-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function CompositesPage() {
+  const prefix = await getServerTenantPrefix();
+  const session = await auth();
+  if (!session?.user) redirect(tenantAdminHref("/admin/login", prefix));
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+
   const rows = await prisma.compositeBlock.findMany({
+    where: tenantId ? { tenantId } : { tenantId: null },
     orderBy: { updatedAt: "desc" },
     include: { createdBy: { select: { name: true } } },
   });

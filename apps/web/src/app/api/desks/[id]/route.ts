@@ -7,8 +7,9 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const desk = await prisma.desk.findUnique({
-      where: { id },
+    const tenantWhere = session.user.tenantId ? { tenantId: session.user.tenantId } : { tenantId: null };
+    const desk = await prisma.desk.findFirst({
+      where: { id, ...tenantWhere },
       include: { _count: { select: { contents: true } } },
     });
     if (!desk) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -23,6 +24,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantWhere = session.user.tenantId ? { tenantId: session.user.tenantId } : { tenantId: null };
+    const existing = await prisma.desk.findFirst({ where: { id, ...tenantWhere }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const rawBody = await req.json();
     const parsed = deskUpdateSchema.safeParse(rawBody);
     if (!parsed.success) {
@@ -55,9 +59,12 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantWhere = session.user.tenantId ? { tenantId: session.user.tenantId } : { tenantId: null };
+    const existing = await prisma.desk.findFirst({ where: { id, ...tenantWhere }, select: { id: true } });
+    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     // Detach content rows pointing at this desk so the FK doesn't block deletion.
     // (Rows fall back to their auto-resolved desk on next save.)
-    await prisma.content.updateMany({ where: { deskId: id }, data: { deskId: null } });
+    await prisma.content.updateMany({ where: { deskId: id, ...tenantWhere }, data: { deskId: null } });
     await prisma.desk.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (e) {

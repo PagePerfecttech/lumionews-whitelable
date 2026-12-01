@@ -61,8 +61,9 @@ function buildFooterColumns(items: any[]): FooterColumn[] {
 
 export function Footer({ config: initialConfig = {}, footerItems, megaColumns, tenantPrefix = "" }: FooterProps) {
   const tenant = getTenantConfig();
-  const ph = (p: string) => tenantPublicHref(p, tenantPrefix);
   const [config, setConfig] = useState(initialConfig);
+  const effectivePrefix = tenantPrefix || config.tenant_prefix || "";
+  const ph = (p: string) => tenantPublicHref(p, effectivePrefix);
   // Admin-published FOOTER menu. SSR'd via `footerItems` when provided (no
   // reflow on refresh); otherwise fetched on mount.
   const [columns, setColumns] = useState<FooterColumn[]>(

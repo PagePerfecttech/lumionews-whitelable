@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 
-// Load config from DB + env (DB takes priority)
-async function getConfig(): Promise<Record<string, string>> {
-  const dbConfigs = await prisma.siteConfig.findMany();
+interface SocialCtx {
+  config: Record<string, string>;
+  siteUrl: string;
+  brandNameEn: string;
+  brandNameTe: string;
+  getUrl: (slug: string) => string;
+}
+
+// Load config from DB for the specific tenant only
+async function getTenantSocialConfig(tenantId: string | null): Promise<Record<string, string>> {
+  const dbConfigs = await prisma.siteConfig.findMany({
+    where: tenantId ? { tenantId } : { tenantId: null },
+  });
   const config: Record<string, string> = {};
   dbConfigs.forEach((c) => (config[c.key] = c.value));
   return config;
@@ -15,13 +25,9 @@ function cfg(config: Record<string, string>, dbKey: string, envKey: string): str
   return config[dbKey] || process.env[envKey] || "";
 }
 
-let _config: Record<string, string> = {};
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
-
-function getBrandHashtags(article: any): string {
-  const brandNameEn = (_config.site_title || getTenantConfig().name || "News").replace(/[^a-zA-Z0-9]/g, "");
-  const brandNameTe = (_config.site_title_local || getTenantConfig().nameLocal || "").replace(/\s+/g, "");
+function getBrandHashtags(article: any, ctx: SocialCtx): string {
+  const brandNameEn = ctx.brandNameEn.replace(/[^a-zA-Z0-9]/g, "") || "News";
+  const brandNameTe = ctx.brandNameTe.replace(/\s+/g, "");
   const catEn = (article.categoryNameEn || "News").replace(/[^a-zA-Z0-9]/g, "");
   const tags = [`#${brandNameEn}`, `#TeluguNews`, `#${catEn}`];
   if (brandNameTe) tags.unshift(`#${brandNameTe}`);
@@ -29,12 +35,12 @@ function getBrandHashtags(article: any): string {
 }
 
 // Telegram
-async function postTelegram(article: any) {
-  const token = cfg(_config, "telegram_bot_token", "TELEGRAM_BOT_TOKEN");
-  const chatId = cfg(_config, "telegram_channel_id", "TELEGRAM_CHANNEL_ID");
+async function postTelegram(article: any, ctx: SocialCtx) {
+  const token = cfg(ctx.config, "telegram_bot_token", "TELEGRAM_BOT_TOKEN");
+  const chatId = cfg(ctx.config, "telegram_channel_id", "TELEGRAM_CHANNEL_ID");
   if (!token || !chatId) throw new Error("Telegram not configured");
 
-  const text = `📰 *${escMd(article.title)}*\n\n${escMd(article.summary || "")}\n\n🔗 [చదవండి](${SITE_URL}/article/${article.slug})`;
+  const text = `📰 *${escMd(article.title)}*\n\n${escMd(article.summary || "")}\n\n🔗 [చదవండి](${ctx.getUrl(article.slug)})`;
 
   // If there's a featured image, send photo with caption
   if (article.featuredImage) {
@@ -69,16 +75,16 @@ async function postTelegram(article: any) {
 }
 
 // Twitter/X
-async function postTwitter(article: any) {
-  const apiKey = cfg(_config, "twitter_api_key", "TWITTER_API_KEY");
-  const apiSecret = cfg(_config, "twitter_api_secret", "TWITTER_API_SECRET");
-  const accessToken = cfg(_config, "twitter_access_token", "TWITTER_ACCESS_TOKEN");
-  const accessSecret = cfg(_config, "twitter_access_secret", "TWITTER_ACCESS_SECRET");
+async function postTwitter(article: any, ctx: SocialCtx) {
+  const apiKey = cfg(ctx.config, "twitter_api_key", "TWITTER_API_KEY");
+  const apiSecret = cfg(ctx.config, "twitter_api_secret", "TWITTER_API_SECRET");
+  const accessToken = cfg(ctx.config, "twitter_access_token", "TWITTER_ACCESS_TOKEN");
+  const accessSecret = cfg(ctx.config, "twitter_access_secret", "TWITTER_ACCESS_SECRET");
   if (!apiKey || !apiSecret || !accessToken || !accessSecret) throw new Error("Twitter not configured");
 
   // OAuth 1.0a signing
   const url = "https://api.twitter.com/2/tweets";
-  const tweetText = `${article.title}\n\n${article.summary?.slice(0, 150) || ""}\n\n${SITE_URL}/article/${article.slug}\n\n${getBrandHashtags(article)}`;
+  const tweetText = `${article.title}\n\n${article.summary?.slice(0, 150) || ""}\n\n${ctx.getUrl(article.slug)}\n\n${getBrandHashtags(article, ctx)}`;
 
   const oauthParams = getOAuthParams(apiKey, accessToken);
   const signature = generateOAuthSignature("POST", url, oauthParams, apiSecret, accessSecret);
@@ -96,13 +102,13 @@ async function postTwitter(article: any) {
 }
 
 // Facebook Page
-async function postFacebook(article: any) {
-  const pageToken = cfg(_config, "facebook_page_token", "FACEBOOK_PAGE_TOKEN");
-  const pageId = cfg(_config, "facebook_page_id", "FACEBOOK_PAGE_ID");
+async function postFacebook(article: any, ctx: SocialCtx) {
+  const pageToken = cfg(ctx.config, "facebook_page_token", "FACEBOOK_PAGE_TOKEN");
+  const pageId = cfg(ctx.config, "facebook_page_id", "FACEBOOK_PAGE_ID");
   if (!pageToken || !pageId) throw new Error("Facebook not configured");
 
-  const message = `📰 ${article.title}\n\n${article.summary || ""}\n\n${getBrandHashtags(article)}`;
-  const link = `${SITE_URL}/article/${article.slug}`;
+  const message = `📰 ${article.title}\n\n${article.summary || ""}\n\n${getBrandHashtags(article, ctx)}`;
+  const link = ctx.getUrl(article.slug);
 
   const res = await fetch(`https://graph.facebook.com/v19.0/${pageId}/feed`, {
     method: "POST",
@@ -115,9 +121,9 @@ async function postFacebook(article: any) {
 }
 
 // LinkedIn Organization
-async function postLinkedIn(article: any) {
-  const accessToken = cfg(_config, "linkedin_access_token", "LINKEDIN_ACCESS_TOKEN");
-  const orgId = cfg(_config, "linkedin_org_id", "LINKEDIN_ORG_ID");
+async function postLinkedIn(article: any, ctx: SocialCtx) {
+  const accessToken = cfg(ctx.config, "linkedin_access_token", "LINKEDIN_ACCESS_TOKEN");
+  const orgId = cfg(ctx.config, "linkedin_org_id", "LINKEDIN_ORG_ID");
   if (!accessToken || !orgId) throw new Error("LinkedIn not configured");
 
   const res = await fetch("https://api.linkedin.com/v2/ugcPosts", {
@@ -133,7 +139,7 @@ async function postLinkedIn(article: any) {
           media: [{
             status: "READY",
             description: { text: article.summary?.slice(0, 200) || "" },
-            originalUrl: `${SITE_URL}/article/${article.slug}`,
+            originalUrl: ctx.getUrl(article.slug),
             title: { text: article.title },
           }],
         },
@@ -147,14 +153,14 @@ async function postLinkedIn(article: any) {
 }
 
 // Instagram (via Facebook Graph API)
-async function postInstagram(article: any) {
-  const pageToken = process.env.FACEBOOK_PAGE_TOKEN;
-  const igAccountId = process.env.INSTAGRAM_ACCOUNT_ID;
+async function postInstagram(article: any, ctx: SocialCtx) {
+  const pageToken = cfg(ctx.config, "facebook_page_token", "FACEBOOK_PAGE_TOKEN");
+  const igAccountId = cfg(ctx.config, "instagram_account_id", "INSTAGRAM_ACCOUNT_ID");
   if (!pageToken || !igAccountId) throw new Error("Instagram not configured");
   if (!article.featuredImage) throw new Error("Instagram requires an image");
 
   // Step 1: Create media container
-  const caption = `📰 ${article.title}\n\n${article.summary || ""}\n\n🔗 Link in bio\n\n${getBrandHashtags(article)}`;
+  const caption = `📰 ${article.title}\n\n${article.summary || ""}\n\n🔗 Link in bio\n\n${getBrandHashtags(article, ctx)}`;
 
   const createRes = await fetch(`https://graph.facebook.com/v19.0/${igAccountId}/media`, {
     method: "POST",
@@ -176,14 +182,14 @@ async function postInstagram(article: any) {
 }
 
 // WhatsApp Business
-async function postWhatsApp(article: any) {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneId = process.env.WHATSAPP_PHONE_ID;
-  const groupId = process.env.WHATSAPP_GROUP_ID;
+async function postWhatsApp(article: any, ctx: SocialCtx) {
+  const token = cfg(ctx.config, "whatsapp_token", "WHATSAPP_TOKEN");
+  const phoneId = cfg(ctx.config, "whatsapp_phone_id", "WHATSAPP_PHONE_ID");
+  const groupId = cfg(ctx.config, "whatsapp_group_id", "WHATSAPP_GROUP_ID");
   if (!token || !phoneId) throw new Error("WhatsApp not configured");
 
   // WhatsApp Business API - send to a broadcast list or group
-  const text = `📰 *${article.title}*\n\n${article.summary || ""}\n\n🔗 ${SITE_URL}/article/${article.slug}`;
+  const text = `📰 *${article.title}*\n\n${article.summary || ""}\n\n🔗 ${ctx.getUrl(article.slug)}`;
 
   const res = await fetch(`https://graph.facebook.com/v19.0/${phoneId}/messages`, {
     method: "POST",
@@ -201,9 +207,9 @@ async function postWhatsApp(article: any) {
 }
 
 // Pinterest
-async function postPinterest(article: any) {
-  const token = process.env.PINTEREST_ACCESS_TOKEN;
-  const boardId = process.env.PINTEREST_BOARD_ID;
+async function postPinterest(article: any, ctx: SocialCtx) {
+  const token = cfg(ctx.config, "pinterest_access_token", "PINTEREST_ACCESS_TOKEN");
+  const boardId = cfg(ctx.config, "pinterest_board_id", "PINTEREST_BOARD_ID");
   if (!token || !boardId) throw new Error("Pinterest not configured");
   if (!article.featuredImage) throw new Error("Pinterest requires an image");
 
@@ -213,8 +219,8 @@ async function postPinterest(article: any) {
     body: JSON.stringify({
       board_id: boardId,
       title: article.title.slice(0, 100),
-      description: `${article.summary?.slice(0, 500) || ""}\n\n${getBrandHashtags(article)}`,
-      link: `${SITE_URL}/article/${article.slug}`,
+      description: `${article.summary?.slice(0, 500) || ""}\n\n${getBrandHashtags(article, ctx)}`,
+      link: ctx.getUrl(article.slug),
       media_source: { source_type: "image_url", url: article.featuredImage },
     }),
   });
@@ -228,11 +234,20 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN"]);
   if (isAuthError(session)) return session;
   try {
-    _config = await getConfig();
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const reqTenant = await resolveRequestTenant();
+    const config = await getTenantSocialConfig(tenantId);
+    const ctx: SocialCtx = {
+      config,
+      siteUrl: reqTenant.siteUrl,
+      brandNameEn: config.site_title || reqTenant.name || "News",
+      brandNameTe: config.site_title_local || reqTenant.nameLocal || "",
+      getUrl: (slug: string) => tenantCanonicalUrl(reqTenant, `/article/${slug}`),
+    };
     const { platforms, article } = await req.json();
     const results: Record<string, { success: boolean; error?: string; data?: any }> = {};
 
-    const handlers: Record<string, (a: any) => Promise<any>> = {
+    const handlers: Record<string, (a: any, c: SocialCtx) => Promise<any>> = {
       telegram: postTelegram,
       twitter: postTwitter,
       facebook: postFacebook,
@@ -245,7 +260,7 @@ export async function POST(req: NextRequest) {
     await Promise.allSettled(
       platforms.map(async (platform: string) => {
         try {
-          const data = await handlers[platform](article);
+          const data = await handlers[platform](article, ctx);
           results[platform] = { success: true, data };
         } catch (err: any) {
           results[platform] = { success: false, error: err.message };

@@ -5,22 +5,27 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   return {
     title: `Editorial Standards | ${brandLocal}`,
     description: `Editorial guidelines, verification practices, fact-checking rules, and corrections policy of ${brand}.`,
-    alternates: { canonical: "/editorial-standards" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/editorial-standards") },
   };
 }
 
 export default async function EditorialStandardsPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const siteUrl = process.env.SITE_URL || "https://example.com";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const siteUrl = reqTenant.siteUrl;
 
   const ld = buildBreadcrumbListSchema({
     items: [{ name: "Home", url: siteUrl }, { name: "Editorial Standards" }],

@@ -34,6 +34,7 @@ import {
   Languages,
   ListFilterIcon,
   PlusIcon,
+  RefreshCwIcon,
   TrashIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -188,6 +189,28 @@ export function CategoriesTable({ data: initialData }: { data: CategoryRow[] }) 
   // doesn't have to know how many rows are involved.
   const [confirmBulkDelete, setConfirmBulkDelete] = useState<CategoryRow[] | null>(null);
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [syncingDefaults, setSyncingDefaults] = useState(false);
+
+  const handleSyncDefaults = async () => {
+    setSyncingDefaults(true);
+    try {
+      const res = await fetch("/api/categories/sync", { method: "POST" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body?.error || "Failed to sync default categories");
+      }
+      toast.success(
+        body.created > 0
+          ? `Restored ${body.created} missing standard categor${body.created === 1 ? "y" : "ies"}`
+          : "All standard categories are already present"
+      );
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to sync default categories");
+    } finally {
+      setSyncingDefaults(false);
+    }
+  };
 
   // Toasts now go through Sonner (the global <Toaster> is mounted in
   // apps/admin/src/app/providers.tsx). No local state needed - toast.success()
@@ -621,6 +644,10 @@ export function CategoriesTable({ data: initialData }: { data: CategoryRow[] }) 
               {table.getRowCount()} categor{table.getRowCount() === 1 ? "y" : "ies"}
             </span>
           )}
+          <Button variant="outline" onClick={handleSyncDefaults} disabled={syncingDefaults}>
+            <RefreshCwIcon aria-hidden="true" className={cn("-ms-1 opacity-80", syncingDefaults && "animate-spin")} size={16} />
+            {syncingDefaults ? "Syncing..." : "Sync Standard"}
+          </Button>
           <Button onClick={() => setFormFor({ mode: "create" })}>
             <PlusIcon aria-hidden="true" className="-ms-1 opacity-90" size={16} />
             Add Category

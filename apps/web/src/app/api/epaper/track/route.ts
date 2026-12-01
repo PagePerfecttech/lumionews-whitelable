@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
 import crypto from "crypto";
 
 // POST /api/epaper/track
@@ -13,6 +15,10 @@ export async function POST(req: NextRequest) {
     // Rate limit to prevent analytics poisoning (10 requests per minute per IP)
     const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "epaper-track" });
     if (limited) return limited;
+
+    const reqTenant = await resolveRequestTenant();
+    const isEpaperAllowed = await isFeatureAllowed("enableEpaper", reqTenant.slug || undefined);
+    if (!isEpaperAllowed) return NextResponse.json({ ok: false }, { status: 403 });
 
     const body = await req.json().catch(() => null);
     if (!body?.editionId || typeof body?.pageNumber !== "number") {
@@ -30,6 +36,12 @@ export async function POST(req: NextRequest) {
     if (pageNumber > 1000) { // Sanity check - ePapers shouldn't exceed 1000 pages
       return NextResponse.json({ ok: false }, { status: 400 });
     }
+
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...getTenantContentWhere(reqTenant) },
+      select: { id: true },
+    });
+    if (!edition) return NextResponse.json({ ok: false }, { status: 404 });
 
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "0.0.0.0";
     const ua = req.headers.get("user-agent") || "";

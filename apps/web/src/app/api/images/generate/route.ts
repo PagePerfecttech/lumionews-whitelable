@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
 import { processImageBuffer } from "@/lib/image-process";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 
 const ENDPOINT = process.env.AZURE_IMAGES_ENDPOINT;
 const KEY = process.env.AZURE_IMAGES_KEY;
@@ -27,7 +27,10 @@ export async function POST(req: NextRequest) {
       error: "AZURE_IMAGES_ENDPOINT / AZURE_IMAGES_KEY not configured",
     }, { status: 503 });
   }
-  if (!blobConfigured()) {
+  const userTenantId = (session.user as any)?.tenantId as string | undefined;
+  const tenantSlug = req.headers.get("x-tenant-slug");
+  const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
+  if (!blobConfigured() && !tenantOverrides) {
     return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
   }
   try {
@@ -79,7 +82,7 @@ export async function POST(req: NextRequest) {
     // Decode → strip any embedded metadata + stamp RE copyright → rehost.
     const rawBuf = Buffer.from(b64, "base64");
     const processed = await processImageBuffer(rawBuf);
-    const url = await uploadBuffer(processed.buffer, processed.ext, processed.contentType);
+    const url = await uploadBuffer(processed.buffer, processed.ext, processed.contentType, tenantOverrides);
 
     return NextResponse.json({
       url,

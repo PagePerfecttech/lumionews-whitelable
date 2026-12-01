@@ -1,32 +1,38 @@
 "use client";
 
+import Link from "next/link";
 import { SmartImg } from "@/components/smart-img";
-import { getTenantConfig } from "@rayalaseema/config";
-
-const tenant = getTenantConfig();
-const brandShort = tenant.shortName || "";
-const brandTitle = tenant.name || "News";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 interface VideoItem {
   id: string;
   title: string;
   thumbnail: string;
+  slug?: string;
 }
 
-export function VideoWidget({ videos }: { videos: VideoItem[] }) {
+export function VideoWidget({ videos, brandName, tenantPrefix }: { videos: VideoItem[]; brandName?: string; tenantPrefix?: string }) {
+  const { publicHref } = useTenantPaths(tenantPrefix);
+  if (!videos || videos.length === 0) return null;
+  const brandTitle = brandName || "News";
+
   return (
     <div className="bg-white h-full flex flex-col">
       {/* Header tab */}
       <div style={{ padding: "8px 8px 0" }}>
         <span className="section-tab">
           <svg width="14" height="14" fill="#fff" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
-          <span className="section-label">{brandShort ? `${brandShort} వీడియోలు` : "తాజా వీడియోలు"}</span>
+          <span className="section-label">{brandName ? `${brandName} వీడియోలు` : "తాజా వీడియోలు"}</span>
         </span>
       </div>
 
       {/* Featured video - YouTube style */}
       <div style={{ padding: 8 }}>
-        <a href="#" className="group" style={{ display: "block", position: "relative", borderRadius: 6, overflow: "hidden" }}>
+        <Link
+          href={videos[0].slug ? publicHref(`/videos/${videos[0].slug}`) : publicHref("/videos")}
+          className="group"
+          style={{ display: "block", position: "relative", borderRadius: 6, overflow: "hidden" }}
+        >
           <img
             src={videos[0].thumbnail}
             alt={videos[0].title}
@@ -57,15 +63,15 @@ export function VideoWidget({ videos }: { videos: VideoItem[] }) {
               {videos[0].title}
             </p>
           </div>
-        </a>
+        </Link>
       </div>
 
       {/* Video list - YouTube style */}
       <div style={{ padding: "0 8px 4px", flex: 1 }}>
         {videos.slice(1).map((video) => (
-          <a
+          <Link
             key={video.id}
-            href="#"
+            href={video.slug ? publicHref(`/videos/${video.slug}`) : publicHref("/videos")}
             className="group"
             style={{ display: "flex", gap: 8, padding: "6px 0", borderBottom: "1px solid #f3f4f6", textDecoration: "none" }}
           >
@@ -92,14 +98,17 @@ export function VideoWidget({ videos }: { videos: VideoItem[] }) {
                 {brandTitle}
               </p>
             </div>
-          </a>
+          </Link>
         ))}
       </div>
 
       {/* View all */}
-      <a href="#" style={{ display: "block", textAlign: "center", padding: 8, borderTop: "1px solid #eee", fontSize: 13, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>
+      <Link
+        href={publicHref("/videos")}
+        style={{ display: "block", textAlign: "center", padding: 8, borderTop: "1px solid #eee", fontSize: 13, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}
+      >
         అన్ని వీడియోలు చూడండి →
-      </a>
+      </Link>
     </div>
   );
 }

@@ -7,7 +7,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   if (isAuthError(session)) return session;
   const { id } = await params;
   try {
-    return NextResponse.json(await renewPressCard(id, session.user.id), { status: 201 });
+    const staffRole = (session.user as any)?.role;
+    const staffTenantId = staffRole === "SUPER_ADMIN" ? undefined : ((session.user as any)?.tenantId ?? null);
+    return NextResponse.json(await renewPressCard(id, session.user.id, staffTenantId), { status: 201 });
   } catch (e) {
     if (e instanceof PressCardIssueError) return NextResponse.json({ error: e.message, code: e.code }, { status: issueErrorStatus(e.code) });
     return apiError(e);

@@ -75,6 +75,38 @@ export function getDefaultFeaturesForPlan(planId?: string | null): Required<Omit
   };
 }
 
+export function getPlanQuotas(planId?: string | null): {
+  maxArticles: number;
+  maxUsers: number;
+  maxStorageMb: number;
+} {
+  const id = normalizePlanId(planId);
+  if (id === "basic") return { maxArticles: 500, maxUsers: 5, maxStorageMb: 2048 };
+  if (id === "bundle") return { maxArticles: 25000, maxUsers: 100, maxStorageMb: 51200 };
+  return { maxArticles: 5000, maxUsers: 25, maxStorageMb: 10240 };
+}
+
+export async function checkTenantQuota(
+  tenantId: string | null | undefined,
+  kind: "articles" | "users",
+): Promise<{ allowed: boolean; current: number; limit: number; planId: CanonicalPlanId }> {
+  if (!tenantId) {
+    return { allowed: true, current: 0, limit: Number.MAX_SAFE_INTEGER, planId: "bundle" };
+  }
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { planId: true },
+  });
+  const planId = normalizePlanId(tenant?.planId);
+  const quotas = getPlanQuotas(planId);
+  const limit = kind === "articles" ? quotas.maxArticles : quotas.maxUsers;
+  const current =
+    kind === "articles"
+      ? await prisma.content.count({ where: { tenantId, deletedAt: null } })
+      : await prisma.user.count({ where: { tenantId, active: true } });
+  return { allowed: current < limit, current, limit, planId };
+}
+
 /**
  * Normalizes a tenant's stored `features` JSON (handling both canonical `enable*`
  * keys and legacy `epaper` / `mobileApi` / `flutterApp` keys) with plan defaults.

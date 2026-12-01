@@ -19,16 +19,20 @@
 import { prisma } from "@rayalaseema/db";
 import { detectEntities, isAutoApply, type EntityEntry } from "@rayalaseema/nlp";
 
-let gazetteerCache: EntityEntry[] | null = null;
-let gazetteerExpires = 0;
+const gazetteerCache = new Map<string, { entries: EntityEntry[]; expires: number }>();
 const GAZ_TTL_MS = 10 * 60 * 1000;
 
-/** Load the APPROVED-tag gazetteer, cached for 10 minutes. */
-export async function loadEntityGazetteer(): Promise<EntityEntry[]> {
+/** Load the APPROVED-tag gazetteer for a tenant, cached for 10 minutes. */
+export async function loadEntityGazetteer(tenantId?: string | null): Promise<EntityEntry[]> {
+  const key = tenantId || "__global__";
   const now = Date.now();
-  if (gazetteerCache && gazetteerExpires > now) return gazetteerCache;
+  const cached = gazetteerCache.get(key);
+  if (cached && cached.expires > now) return cached.entries;
   const tags = await prisma.tag.findMany({
-    where: { status: "APPROVED" },
+    where: {
+      status: "APPROVED",
+      ...(tenantId ? { OR: [{ tenantId }, { tenantId: null }] } : { tenantId: null }),
+    },
     select: {
       id: true,
       name: true,
@@ -42,8 +46,7 @@ export async function loadEntityGazetteer(): Promise<EntityEntry[]> {
     nameEn: t.nameEn,
     aliases: t.aliases,
   }));
-  gazetteerCache = entries;
-  gazetteerExpires = now + GAZ_TTL_MS;
+  gazetteerCache.set(key, { entries, expires: now + GAZ_TTL_MS });
   return entries;
 }
 
@@ -135,7 +138,11 @@ async function recountArticleCounts(tagIds: string[]): Promise<void> {
  */
 export async function tagContentEntities(contentId: string): Promise<void> {
   try {
-    const gazetteer = await loadEntityGazetteer();
+    const content = await prisma.content.findUnique({
+      where: { id: contentId },
+      select: { tenantId: true },
+    });
+    const gazetteer = await loadEntityGazetteer(content?.tenantId);
     await tagOne(contentId, gazetteer);
   } catch (err) {
     console.warn("[tag-ner] failed for content", contentId, err);

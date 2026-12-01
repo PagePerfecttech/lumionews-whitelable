@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { getPresetHomepageLayout } from "@/lib/preset-layouts";
+import { sanitizeCustomDomain } from "@/lib/domain-verify";
 
 const SECRET_CONFIG_KEYS = new Set([
   "r2_secret_access_key",
@@ -60,6 +61,17 @@ export async function GET() {
         if (tenant.razorpayKeyId && !map.razorpay_key_id) map.razorpay_key_id = tenant.razorpayKeyId;
         if (tenant.razorpayKeySecret && !map.razorpay_key_secret) map.razorpay_key_secret = "••••••••";
         if (tenant.aiApiKey && !map.gemini_api_key) map.gemini_api_key = "••••••••";
+        if (tenant.customDomain) {
+          map.custom_domain = tenant.customDomain;
+          map.custom_domain_status = tenant.customDomainVerified
+            ? "Active (DNS Verified)"
+            : "Pending DNS verification";
+        } else if (!map.custom_domain_status) {
+          map.custom_domain_status = "Not configured";
+        }
+        if (!map.cname_instructions) {
+          map.cname_instructions = "cname.newslinks.in (Point A/CNAME @ or www)";
+        }
       }
     }
 
@@ -136,13 +148,13 @@ export async function PUT(req: NextRequest) {
       const tenant = sessionTenantId
         ? await prisma.tenant.findUnique({ where: { id: sessionTenantId } })
         : await prisma.tenant.findFirst({
-            where: {
-              OR: [
-                ...(tenantSlug ? [{ slug: tenantSlug }] : []),
-                ...(tenantCustomDomain ? [{ customDomain: tenantCustomDomain }] : []),
-              ],
-            },
-          });
+          where: {
+            OR: [
+              ...(tenantSlug ? [{ slug: tenantSlug }] : []),
+              ...(tenantCustomDomain ? [{ customDomain: tenantCustomDomain }] : []),
+            ],
+          },
+        });
 
       if (tenant) {
         resolvedTenantSlug = tenant.slug;
@@ -159,6 +171,32 @@ export async function PUT(req: NextRequest) {
           updateData.tagline = body.tagline ?? body.site_tagline ?? null;
         }
         if (body.tagline_local !== undefined) updateData.taglineLocal = body.tagline_local || null;
+        if (body.custom_domain !== undefined) {
+          const rawDomain = String(body.custom_domain || "").trim();
+          const cleanedDomain = rawDomain ? sanitizeCustomDomain(rawDomain) : null;
+          if (rawDomain && !cleanedDomain) {
+            return NextResponse.json(
+              { error: "Invalid custom domain format. Enter a hostname like news.yourdomain.com." },
+              { status: 400 },
+            );
+          }
+          if (cleanedDomain) {
+            const conflict = await prisma.tenant.findFirst({
+              where: { customDomain: cleanedDomain, id: { not: tenant.id } },
+              select: { id: true },
+            });
+            if (conflict) {
+              return NextResponse.json(
+                { error: "This custom domain is already assigned to another publication." },
+                { status: 409 },
+              );
+            }
+          }
+          if (cleanedDomain !== tenant.customDomain) {
+            updateData.customDomain = cleanedDomain;
+            updateData.customDomainVerified = false;
+          }
+        }
         if (body.r2_bucket_name !== undefined) updateData.r2BucketName = body.r2_bucket_name || null;
         if (body.r2_account_id !== undefined) updateData.r2AccountId = body.r2_account_id || null;
         if (body.r2_access_key_id !== undefined) updateData.r2AccessKeyId = body.r2_access_key_id || null;
@@ -221,7 +259,7 @@ export async function PUT(req: NextRequest) {
         resolvedTenantSlug,
         [configTag(resolvedTenantSlug), pageBuilderTag(resolvedTenantSlug)],
       );
-    } catch {}
+    } catch { }
 
     return NextResponse.json({ success: true });
   } catch (error) {

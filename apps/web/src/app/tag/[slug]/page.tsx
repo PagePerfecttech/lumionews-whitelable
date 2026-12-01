@@ -11,8 +11,10 @@ import { cleanHeadline } from "@/lib/slug";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { HUB_PAGE_SIZE, getHubPage, tagWhere } from "@/lib/hub-pagination";
 import { isTagIndexable } from "@/lib/tag-indexing";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
+
+export const dynamic = "force-dynamic";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -24,11 +26,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const tenantWhere = getTenantContentWhere(reqTenant);
   const tag = await prisma.tag.findFirst({ where: { slug, ...tenantWhere } });
   if (!tag) return { title: "Tag not found" };
-  const siteConfig = await getSiteConfig();
+  const siteConfig = await getSiteConfig(reqTenant.slug || undefined);
   const brandName = siteConfig.site_title || reqTenant.name || "News Portal";
-  const siteUrl = reqTenant.siteUrl;
-  const indexable = await isTagIndexable(tag);
-  const pageUrl = `${siteUrl}${tenantPublicHref(`/tag/${slug}`, reqTenant.pathPrefix)}`;
+  const indexable = await isTagIndexable(tag, reqTenant.tenantId);
+  const pageUrl = tenantCanonicalUrl(reqTenant, `/tag/${slug}`);
 
   // Use absolute metadata title here so the root template does not duplicate the suffix.
   const title = `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} - వార్తలు | ${brandName}`;
@@ -41,9 +42,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     robots: indexable
       ? { index: true, follow: true }
       : // Tag pages are crawl paths, not ranking targets: noindex,follow keeps
-        // Google following the article links without indexing the thin hub
-        // itself (GSC de-indexing incident, 2026-08).
-        { index: false, follow: true },
+      // Google following the article links without indexing the thin hub
+      // itself (GSC de-indexing incident, 2026-08).
+      { index: false, follow: true },
     openGraph: {
       title: tag.name,
       url: pageUrl,
@@ -61,14 +62,14 @@ export default async function TagPage({ params }: Props) {
   if (!tag) notFound();
 
   const [config, { articles, total, pages }] = await Promise.all([
-    getSiteConfig(),
+    getSiteConfig(reqTenant.slug || undefined),
     getHubPage(tagWhere(tag.id), 1, HUB_PAGE_SIZE.tag),
   ]);
 
-  const indexable = await isTagIndexable(tag);
+  const indexable = await isTagIndexable(tag, reqTenant.tenantId);
   const siteName = config.site_title || reqTenant.name || "News";
   const siteUrl = config.site_url || reqTenant.siteUrl;
-  const pageUrl = `${siteUrl}${ph(`/tag/${slug}`)}`;
+  const pageUrl = tenantCanonicalUrl(reqTenant, `/tag/${slug}`);
   const description = tag.description || `${tag.name}${tag.nameEn ? ` (${tag.nameEn})` : ""} గురించి అన్ని కథనాలు, తాజా వార్తలు, విశ్లేషణలు ఒకే చోట - ${siteName} topic page.`;
 
   const breadcrumbLd = buildBreadcrumbListSchema({
@@ -80,12 +81,12 @@ export default async function TagPage({ params }: Props) {
 
   const collectionPageLd = indexable
     ? {
-        "@context": "https://schema.org" as const,
-        "@type": "CollectionPage",
-        name: tag.name,
-        description,
-        url: pageUrl,
-      }
+      "@context": "https://schema.org" as const,
+      "@type": "CollectionPage",
+      name: tag.name,
+      description,
+      url: pageUrl,
+    }
     : null;
 
   return (

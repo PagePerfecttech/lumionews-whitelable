@@ -36,8 +36,9 @@ export async function GET(
 
     // Defensive: confirm the category exists so we 404 rather than returning
     // an empty list that looks indistinguishable from "no suggestions yet".
-    const category = await prisma.category.findUnique({
-      where: { id: categoryId },
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const category = await prisma.category.findFirst({
+      where: { id: categoryId, ...(tenantId ? { tenantId } : { tenantId: null }) },
       select: { id: true },
     });
     if (!category) {

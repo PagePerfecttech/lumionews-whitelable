@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { prisma } from "@rayalaseema/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { requireAuth, isAuthError } from "@/lib/api-utils";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
 // Fingerprint = sha256(ip + ua). Same NAT means same key, which matches the
 // "one vote per device on this Wi-Fi" feel of WhatsApp polls. We never store
@@ -45,18 +48,25 @@ function serialise(poll: PollWithOptions, votedOptionIds: Set<string>) {
 // answered.
 export async function GET(req: NextRequest) {
   try {
-    const tenantSlug = req.headers.get("x-tenant-slug");
+    const reqTenant = await resolveRequestTenant();
+    const enabled = await isFeatureAllowed("enablePolls", reqTenant.slug || undefined);
+    if (!enabled) {
+      return NextResponse.json([], { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } });
+    }
+    const tenantWhere = getTenantContentWhere(reqTenant);
     const polls = await prisma.poll.findMany({
       where: {
         active: true,
-        ...(tenantSlug ? { tenant: { slug: tenantSlug } } : {}),
+        ...tenantWhere,
         OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
       },
       include: { options: { orderBy: { id: "asc" } } },
       orderBy: { createdAt: "desc" },
     });
 
-    if (polls.length === 0) return NextResponse.json([]);
+    if (polls.length === 0) {
+      return NextResponse.json([], { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } });
+    }
 
     const voterKey = voterKeyFor(req);
     const myVotes = await prisma.pollVote.findMany({
@@ -70,23 +80,81 @@ export async function GET(req: NextRequest) {
       votedByPoll.set(v.pollId, set);
     }
 
-    return NextResponse.json(polls.map((p) => serialise(p, votedByPoll.get(p.id) ?? new Set())));
+    return NextResponse.json(
+      polls.map((p) => serialise(p, votedByPoll.get(p.id) ?? new Set())),
+      { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } },
+    );
   } catch (e) {
     console.error("[polls] GET error:", e);
     return NextResponse.json([]);
   }
 }
 
-// POST: cast a vote. Body:
-//   { pollId, optionIds: string[] }  - new shape, multi-aware
-//   { optionId }                     - legacy shape (single option, no poll id)
-// Rejects with 409 if this voterKey already voted on the poll.
+// POST: creates a new poll when authenticated admin/editor sends `{ question, options }`,
+// OR casts a public reader vote `{ pollId, optionIds }` / `{ optionId }`.
 export async function POST(req: NextRequest) {
-  const limited = await rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "poll-vote" });
-  if (limited) return limited;
-
   try {
     const body = await req.json();
+
+    // Admin / Editor Poll creation branch
+    if (typeof body?.question === "string") {
+      const session = await requireAuth(["ADMIN", "EDITOR"]);
+      if (isAuthError(session)) return session;
+      const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+      const reqTenant = await resolveRequestTenant();
+      const allowed = await isFeatureAllowed("enablePolls", reqTenant.slug || undefined);
+      if (!allowed) {
+        return NextResponse.json({ error: "Polls feature is not enabled on your plan" }, { status: 403 });
+      }
+
+      const question = body.question.trim();
+      if (!question) {
+        return NextResponse.json({ error: "Poll question is required" }, { status: 400 });
+      }
+      const rawOptions: unknown[] = Array.isArray(body.options) ? body.options : [];
+      const cleanOptions = rawOptions
+        .map((o) => (typeof o === "string" ? o.trim() : typeof (o as any)?.text === "string" ? (o as any).text.trim() : ""))
+        .filter(Boolean)
+        .slice(0, 12);
+      if (cleanOptions.length < 2) {
+        return NextResponse.json({ error: "At least 2 non-empty options are required" }, { status: 400 });
+      }
+
+      let expiresAt: Date | null = null;
+      if (body.expiresAt) {
+        const d = new Date(body.expiresAt);
+        if (Number.isNaN(d.getTime())) {
+          return NextResponse.json({ error: "Invalid expiresAt" }, { status: 400 });
+        }
+        expiresAt = d;
+      }
+
+      const created = await prisma.poll.create({
+        data: {
+          question,
+          allowMultiple: Boolean(body.allowMultiple),
+          active: body.active !== false,
+          expiresAt,
+          tenantId,
+          options: { create: cleanOptions.map((text) => ({ text })) },
+        },
+        include: { options: { orderBy: { id: "asc" } } },
+      });
+
+      return NextResponse.json(created, { status: 201 });
+    }
+
+    // Reader voting branch
+    const limited = await rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "poll-vote" });
+    if (limited) return limited;
+
+    const reqTenant = await resolveRequestTenant();
+    const enabled = await isFeatureAllowed("enablePolls", reqTenant.slug || undefined);
+    if (!enabled) {
+      return NextResponse.json({ error: "Polls are disabled" }, { status: 403 });
+    }
+    const tenantWhere = getTenantContentWhere(reqTenant);
+
     let pollId: string | undefined = body.pollId;
     let optionIds: string[] = Array.isArray(body.optionIds)
       ? body.optionIds.filter((x: unknown): x is string => typeof x === "string")
@@ -105,8 +173,8 @@ export async function POST(req: NextRequest) {
       pollId = opt.pollId;
     }
 
-    const poll = await prisma.poll.findUnique({
-      where: { id: pollId },
+    const poll = await prisma.poll.findFirst({
+      where: { id: pollId, ...tenantWhere },
       include: { options: { select: { id: true } } },
     });
     if (!poll) return NextResponse.json({ error: "Poll not found" }, { status: 404 });

@@ -12,17 +12,14 @@
 // publish month, paginated, with a full pagination bar so no article sits more
 // than four clicks from the homepage.
 
-import { headers } from "next/headers";
 import { prisma } from "@rayalaseema/db";
 import { monthRangeUtc, MONTH_PATTERN } from "@/lib/sitemap-months";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 async function resolveCurrentTenantId(): Promise<string | null> {
   try {
-    const h = await headers();
-    const slug = h.get("x-tenant-slug");
-    if (!slug) return null;
-    const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
-    return t?.id ?? null;
+    const reqTenant = await resolveRequestTenant();
+    return reqTenant.tenantId;
   } catch {
     return null;
   }

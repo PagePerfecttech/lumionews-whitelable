@@ -14,9 +14,10 @@ import {
   districtWhere,
   getHubPage,
 } from "@/lib/hub-pagination";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ district: string; n: string }> };
 
@@ -65,7 +66,7 @@ async function resolve(slug: string) {
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const { district: slug, n } = await params;
+  const [{ district: slug, n }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   const page = parsePage(n);
   if (page === null) return {};
   const r = await resolve(slug);
@@ -73,12 +74,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return {
     title: `${r.title} - పాత వార్తలు, పేజీ ${page}`,
     description: `${r.title} విభాగంలో ప్రచురించిన పాత కథనాలు - పేజీ ${page}. రాజకీయాలు, అభివృద్ధి, స్థానిక వార్తలు. Older ${r.kind === "district" ? "district" : "section"} news, page ${page}.`,
-    alternates: { canonical: `/${slug}/page/${page}` },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, `/${slug}/page/${page}`) },
   };
 }
 
 export default async function HubPaginatedPage({ params }: Params) {
-  const { district: slug, n } = await params;
+  const [{ district: slug, n }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   const page = parsePage(n);
   if (page === null) return notFound();
 
@@ -93,7 +94,7 @@ export default async function HubPaginatedPage({ params }: Params) {
   return (
     <HubPageList
       title={r.title}
-      basePath={`/${slug}`}
+      basePath={tenantPublicHref(`/${slug}`, reqTenant.pathPrefix)}
       page={page}
       pages={pages}
       total={total}

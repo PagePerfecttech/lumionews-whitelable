@@ -1,28 +1,25 @@
 // /story/[slug] - WEB_STORY Content type detail page (Spec #1 #111).
-// Renders payload.slides as a swipeable card carousel (CSS scroll-snap so we
-// don't ship a swiper lib for the MVP). Each slide = full-bleed image + caption.
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getWebStoryBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
+  const reqTenant = await resolveRequestTenant();
   const [story, config] = await Promise.all([
     getWebStoryBySlug(slug),
-    getSiteConfig().catch(() => ({} as any)),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
   ]);
   if (!story) return { title: "Not found" };
-  const tenant = getTenantConfig();
-  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
-  const url = `${SITE_URL}/story/${slug}`;
+  const siteName = reqTenant.nameLocal || reqTenant.name || config.site_title_local || config.site_title || "News";
+  const url = `${reqTenant.siteUrl}/story/${slug}`;
   const firstSlideImage = story.slides[0] ? (story.slides[0] as { image: string }).image : null;
-  const ogImage = story.imageUrl || firstSlideImage || story.featuredImage || `${SITE_URL}/api/og/${slug}`;
+  const ogImage = story.imageUrl || firstSlideImage || story.featuredImage || `${reqTenant.siteUrl}/api/og/${slug}`;
   return {
     title: `${story.title} | ${siteName}`,
     description: story.summary || story.title,
@@ -33,76 +30,96 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function StoryPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [story, config] = await Promise.all([getWebStoryBySlug(slug), getSiteConfig()]);
+  const reqTenant = await resolveRequestTenant();
+  const [story, config] = await Promise.all([
+    getWebStoryBySlug(slug),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
+  ]);
   if (!story) return notFound();
   incrementViewCount(story.id).catch(() => {});
 
-  // Cover slide derived from featuredImage when payload doesn't provide one
-  // explicitly (some operators upload a single cover and rely on it).
-  const slides = story.slides.length > 0
-    ? story.slides
-    : story.imageUrl ? [{ image: story.imageUrl, caption: story.title }] : [];
+  const allSlides = [
+    ...(story.imageUrl || story.featuredImage
+      ? [{ image: story.imageUrl || story.featuredImage!, caption: story.title }]
+      : []),
+    ...story.slides,
+  ];
 
   return (
-    <div className="min-h-screen" style={{ background: "#000" }}>
+    <div className="min-h-screen" style={{ background: "#0a0a0a", color: "#fff" }}>
       <SiteHeader config={config} breakingNews={[]} />
-      <main style={{ maxWidth: 480, margin: "0 auto", padding: "12px" }}>
-        <h1 style={{ fontFamily: "var(--font-telugu-heading), serif", fontSize: 22, fontWeight: 700, color: "#fff", marginBottom: 12 }}>
+      <main style={{ maxWidth: 440, margin: "0 auto", padding: "16px 12px 64px" }}>
+        <h1 style={{ fontFamily: "var(--font-telugu-heading), serif", fontSize: 20, fontWeight: 800, marginBottom: 12 }}>
           {story.title}
         </h1>
+        {story.summary && (
+          <p style={{ fontSize: 13, color: "#aaa", marginBottom: 16 }}>{story.summary}</p>
+        )}
+
         <div
           style={{
             display: "flex",
             overflowX: "auto",
             scrollSnapType: "x mandatory",
-            gap: 0,
-            borderRadius: 8,
-            aspectRatio: "9 / 16",
-            background: "#111",
+            gap: 12,
+            paddingBottom: 16,
+            WebkitOverflowScrolling: "touch",
           }}
         >
-          {slides.map((slide, i) => {
-            const s = slide as { image: string; caption?: string };
-            return (
+          {allSlides.map((slide, i) => (
+            <div
+              key={i}
+              style={{
+                flex: "0 0 100%",
+                scrollSnapAlign: "start",
+                position: "relative",
+                aspectRatio: "9/16",
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "#1a1a1a",
+              }}
+            >
+              {slide.image && (
+                <img
+                  src={slide.image}
+                  alt={slide.caption || `Slide ${i + 1}`}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              )}
+              {slide.caption && (
+                <div
+                  style={{
+                    position: "absolute",
+                    bottom: 0,
+                    insetInline: 0,
+                    padding: "24px 16px 20px",
+                    background: "linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.5) 70%, transparent 100%)",
+                    fontFamily: "var(--font-telugu-body), sans-serif",
+                    fontSize: 15,
+                    lineHeight: 1.6,
+                    color: "#fff",
+                  }}
+                >
+                  {slide.caption}
+                </div>
+              )}
               <div
-                key={i}
                 style={{
-                  flex: "0 0 100%",
-                  scrollSnapAlign: "start",
-                  position: "relative",
-                  background: "#000",
-                  display: "flex",
-                  alignItems: "flex-end",
+                  position: "absolute",
+                  top: 12,
+                  right: 12,
+                  background: "rgba(0,0,0,0.6)",
+                  padding: "4px 8px",
+                  borderRadius: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
                 }}
               >
-                <img
-                  src={s.image}
-                  alt={s.caption || `Slide ${i + 1}`}
-                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-                />
-                {s.caption && (
-                  <div
-                    style={{
-                      position: "relative",
-                      width: "100%",
-                      padding: "32px 16px 24px",
-                      background: "linear-gradient(transparent, rgba(0,0,0,0.85))",
-                      color: "#fff",
-                      fontFamily: "var(--font-telugu-body), sans-serif",
-                      fontSize: 16,
-                      lineHeight: 1.5,
-                    }}
-                  >
-                    {s.caption}
-                  </div>
-                )}
+                {i + 1} / {allSlides.length}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
-        <p style={{ marginTop: 12, fontSize: 12, color: "#999", textAlign: "center" }}>
-          {slides.length} {slides.length === 1 ? "slide" : "slides"} · swipe to read more
-        </p>
       </main>
       <SiteFooter config={config} />
     </div>

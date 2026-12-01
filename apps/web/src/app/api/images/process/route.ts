@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { downloadAndProcess } from "@/lib/image-process";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { isUrlSafeToFetch } from "@/lib/ssrf-guard";
 import { queueMirror, type MirrorRole } from "@/lib/sharepoint";
 
@@ -18,7 +18,10 @@ const VALID_PROCESS_ROLES = new Set<MirrorRole>(["cover", "body", "gallery", "th
 export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
   if (isAuthError(session)) return session;
-  if (!blobConfigured()) {
+  const userTenantId = (session.user as any)?.tenantId as string | undefined;
+  const tenantSlug = req.headers.get("x-tenant-slug");
+  const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
+  if (!blobConfigured() && !tenantOverrides) {
     return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
   }
   try {
@@ -34,7 +37,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { buffer, contentType, ext } = await downloadAndProcess(url);
-    const hosted = await uploadBuffer(buffer, ext, contentType);
+    const hosted = await uploadBuffer(buffer, ext, contentType, tenantOverrides);
 
     // Mirror the rehosted image into SharePoint. Caller-supplied role +
     // contentId let the filename derivation pick up article context;
@@ -48,6 +51,7 @@ export async function POST(req: NextRequest) {
       role: mirrorRole,
       mimeType: contentType,
       sizeBytes: buffer.length,
+      tenantId: userTenantId ?? null,
     }).catch((e) => console.warn("[images/process] sp mirror enqueue failed:", e));
 
     return NextResponse.json({ url: hosted, bytes: buffer.length });

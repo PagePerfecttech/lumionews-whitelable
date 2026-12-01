@@ -4,6 +4,7 @@
 // the same SAS flow the Content editor uses.
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { ToastViewport, useToasts } from "@/components/toast";
 import { ui } from "@/components/video-iq/tabs";
 
@@ -13,6 +14,7 @@ const MAX_MB = 2048;
 
 export function NewRunForm() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const { toasts, push, dismiss } = useToasts();
   const [source, setSource] = useState<"blob" | "youtube">("blob");
   const [blobUrl, setBlobUrl] = useState("");
@@ -73,7 +75,7 @@ export function NewRunForm() {
       const r = await fetch("/api/youtube/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.issues?.join("; ") || j.error || r.statusText);
-      router.push(`/youtube/${j.id}`);
+      router.push(adminHref(`/admin/youtube/${j.id}`));
     } catch (e) {
       push("error", (e as Error).message);
       setBusy(false);

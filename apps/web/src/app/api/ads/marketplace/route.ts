@@ -131,3 +131,39 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  const session = await requireAuth(["ADMIN"]);
+  if (isAuthError(session)) return session;
+
+  try {
+    const body = await req.json().catch(() => ({}));
+    const campaignId = String(body.campaignId || req.nextUrl.searchParams.get("campaignId") || "").trim();
+    const localAdId = String(body.localAdId || req.nextUrl.searchParams.get("localAdId") || "").trim();
+
+    if (!campaignId && !localAdId) {
+      return NextResponse.json({ success: false, error: "campaignId or localAdId is required" }, { status: 400 });
+    }
+
+    const tenantId = session.user.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+
+    const where = localAdId
+      ? { id: localAdId, ...tenantWhere, linkUrl: { contains: "nl_mp=" } }
+      : { ...tenantWhere, linkUrl: { contains: `nl_mp=${encodeURIComponent(campaignId)}` } };
+
+    const result = await prisma.ad.deleteMany({ where });
+
+    if (tenantId) {
+      const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } });
+      if (tenant?.slug) revalidateTenantCache({ tenantSlug: tenant.slug, paths: ["/"] });
+    }
+
+    return NextResponse.json({ success: true, deleted: result.count });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || "Failed to remove marketplace ad" },
+      { status: 500 }
+    );
+  }
+}

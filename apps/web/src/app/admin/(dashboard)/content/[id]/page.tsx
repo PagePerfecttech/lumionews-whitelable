@@ -636,9 +636,9 @@ export default function ContentEditorPage() {
         fetch("/api/desks").then((r) => r.json()).catch(() => []),
         fetch("/api/locations").then((r) => r.json()).catch(() => []),
       ]).then(([cats, deskList, locs]) => {
-        setCategories(cats || []);
-        setDesks(deskList || []);
-        setDistricts(locs || []);
+        setCategories(Array.isArray(cats) ? cats : []);
+        setDesks(Array.isArray(deskList) ? deskList : []);
+        setDistricts(Array.isArray(locs) ? locs : []);
         initialSnapshotRef.current = ""; // any input marks the form dirty
         loadedAsPlaceholderRef.current = false;
         setLoading(false);
@@ -651,9 +651,9 @@ export default function ContentEditorPage() {
       fetch("/api/desks").then((r) => r.json()).catch(() => []),
       fetch("/api/locations").then((r) => r.json()).catch(() => []),
     ]).then(([row, cats, deskList, locs]) => {
-      setCategories(cats || []);
-      setDesks(deskList || []);
-      setDistricts(locs || []);
+      setCategories(Array.isArray(cats) ? cats : []);
+      setDesks(Array.isArray(deskList) ? deskList : []);
+      setDistricts(Array.isArray(locs) ? locs : []);
       if (row.error) {
         setError(row.error);
         setLoading(false);

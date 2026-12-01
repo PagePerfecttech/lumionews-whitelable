@@ -16,7 +16,7 @@ import { buildCategoryMetadata, CategoryHubView, CategoryView } from "@/lib/cate
 import { buildDistrictMetadata, DistrictView } from "@/lib/district-render";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 async function classify(slug: string): Promise<"category" | "district" | null> {
   const reqTenant = await resolveRequestTenant();

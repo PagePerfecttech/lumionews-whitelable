@@ -9,7 +9,9 @@ export async function GET() {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const masters = await prisma.epaperMaster.findMany({
+      where: tenantId ? { tenantId } : { tenantId: null },
       select: { id: true, slug: true, name: true, version: true, updatedAt: true },
       orderBy: { slug: "asc" },
     });
@@ -27,11 +29,13 @@ export async function POST(req: NextRequest) {
     if (!slug || !name) return NextResponse.json({ error: "slug + name required" }, { status: 400 });
     if (!/^[a-z0-9-]+$/.test(slug)) return NextResponse.json({ error: "slug must be lowercase + dashes" }, { status: 400 });
     const layout = body?.layout ?? { blocks: [] };
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const master = await prisma.epaperMaster.create({
       data: {
         slug, name,
         layout,
         geometryOverride: body?.geometryOverride ?? undefined,
+        tenantId,
       },
     });
     return NextResponse.json({ master }, { status: 201 });

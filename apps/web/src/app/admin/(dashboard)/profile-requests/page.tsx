@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -107,6 +108,7 @@ export default function ProfileRequestsPage() {
 }
 
 function ProfileRequestsPageBody() {
+  const { adminHref } = useTenantPaths();
   const searchParams = useSearchParams();
   const reporterId = searchParams.get("reporterId");
   const initialStatus = searchParams.get("status") === "ALL" ? "ALL" : "PENDING";
@@ -215,7 +217,7 @@ function ProfileRequestsPageBody() {
                 ? <>Reviewing requests from <strong>{filteredReporter.name}</strong> · {filteredReporter.email}</>
                 : <>Reviewing requests for reporter <code style={{ fontSize: 12 }}>{reporterId}</code> (no requests on file)</>}
             </span>
-            <Link href="/profile-requests" style={{ marginLeft: "auto" }}>
+            <Link href={adminHref("/admin/profile-requests")} style={{ marginLeft: "auto" }}>
               <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs">
                 <X style={{ width: 12, height: 12 }} /> Clear filter
               </Button>

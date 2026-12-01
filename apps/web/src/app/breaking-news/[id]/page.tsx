@@ -1,7 +1,4 @@
-// /breaking-news/[id] - full page for a single BREAKING_NEWS alert. The list at
-// /breaking-news links each card here. Hero = image on the left, headline +
-// summary + share on the right. Below: a "మరిన్ని" (more breaking) list on the
-// left and a sticky Trending rail on the right.
+// /breaking-news/[id] - full page for a single BREAKING_NEWS alert.
 
 import "@/styles/route-breaking-news-id-page.css";
 import type { Metadata } from "next";
@@ -15,12 +12,10 @@ import { prisma } from "@rayalaseema/db";
 import { getTrendingArticles, getSiteConfig } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-export const revalidate = 30;
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export const dynamic = "force-dynamic";
 
 function fmtDateTime(d: Date): string {
   const months = ["జనవరి","ఫిబ్రవరి","మార్చి","ఏప్రిల్","మే","జూన్","జులై","ఆగస్టు","సెప్టెంబర్","అక్టోబర్","నవంబర్","డిసెంబర్"];
@@ -40,9 +35,9 @@ function timeAgo(d: Date): string {
   return `${Math.floor(h / 24)} రోజుల క్రితం`;
 }
 
-async function getItem(id: string) {
+async function getItem(id: string, tWhere?: any) {
   const row = await prisma.content.findFirst({
-    where: { id, type: "BREAKING_NEWS", status: "PUBLISHED" },
+    where: { id, type: "BREAKING_NEWS", status: "PUBLISHED", deletedAt: null, ...(tWhere || {}) },
     select: { id: true, title: true, summary: true, featuredImage: true, createdAt: true, publishedAt: true, payload: true },
   });
   if (!row) return null;
@@ -53,14 +48,17 @@ async function getItem(id: string) {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const item = await getItem(id);
-  const siteConfig = await getSiteConfig();
-  const brandName = siteConfig.site_title || getTenantConfig().name || "News Portal";
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const item = await getItem(id, tWhere);
+  const siteConfig = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const brandName = reqTenant.name || siteConfig.site_title || "News Portal";
   if (!item) return { title: `బ్రేకింగ్ న్యూస్ | ${brandName}` };
+  const canonical = tenantCanonicalUrl(reqTenant, `/breaking-news/${item.id}`);
   return {
     title: `${item.title} | బ్రేకింగ్ న్యూస్`,
     description: item.summary || item.title,
-    alternates: { canonical: `${SITE_URL}/breaking-news/${item.id}` },
+    alternates: { canonical },
     openGraph: item.featuredImage ? { images: [item.featuredImage] } : undefined,
   };
 }
@@ -68,17 +66,23 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function BreakingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const now = new Date();
-  const item = await getItem(id);
+  const reqTenant = await resolveRequestTenant();
+  const tWhere = getTenantContentWhere(reqTenant);
+  const prefix = reqTenant.pathPrefix;
+  const siteUrl = reqTenant.siteUrl;
+
+  const item = await getItem(id, tWhere);
   if (!item) notFound();
 
-  const [moreRows, trending] = await Promise.all([
+  const [moreRows, trending, siteConfig] = await Promise.all([
     prisma.content.findMany({
-      where: { type: "BREAKING_NEWS", status: "PUBLISHED", id: { not: id } },
+      where: { type: "BREAKING_NEWS", status: "PUBLISHED", deletedAt: null, id: { not: id }, ...tWhere },
       orderBy: { createdAt: "desc" },
       take: 8,
       select: { id: true, title: true, createdAt: true, featuredImage: true, payload: true },
     }),
     getTrendingArticles(8),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
   ]);
 
   const more = moreRows
@@ -92,7 +96,7 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <SiteHeader />
+      <SiteHeader config={siteConfig} />
       <main style={{ maxWidth: 1100, margin: "0 auto", padding: "20px 14px 56px" }}>
         {/* Hero - image left, content right */}
         <article className="bd-hero">
@@ -111,14 +115,14 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
                 </svg>
                 {fmtDateTime(item.when)} IST
               </span>
-              <BreakingShare title={cleanHeadline(item.title)} url={`${SITE_URL}/breaking-news/${item.id}`} />
+              <BreakingShare title={cleanHeadline(item.title)} url={tenantCanonicalUrl(reqTenant, `/breaking-news/${item.id}`)} />
             </div>
             <h1 className="bd-title">{cleanHeadline(item.title)}</h1>
             {item.summary && <p className="bd-summary">{cleanHeadline(item.summary)}</p>}
             {item.url && (
               <div className="bd-cta">
                 <Button asChild size="lg" className="h-11 rounded-xl px-6 text-sm font-bold">
-                  <Link href={item.url}>పూర్తి కథనం చదవండి</Link>
+                  <Link href={tenantPublicHref(item.url, prefix)}>పూర్తి కథనం చదవండి</Link>
                 </Button>
               </div>
             )}
@@ -134,7 +138,7 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
             ) : (
               <div className="bd-more-list">
                 {more.map((m) => (
-                  <Link key={m.id} href={`/breaking-news/${m.id}`} className="bd-card">
+                  <Link key={m.id} href={`${prefix}/breaking-news/${m.id}`} className="bd-card">
                     <span className="bd-card-thumb">
                       {m.image ? <img src={m.image} alt={cleanHeadline(m.title)} loading="lazy" /> : <span className="bd-noimg sm"><img src="/placeholder-news.svg" alt="News" loading="lazy" /></span>}
                     </span>
@@ -157,7 +161,7 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
                 <ol className="bd-trend-list">
                   {trending.map((t, i) => (
                     <li key={t.id}>
-                      <Link href={articleHref(t as never)} className="bd-trend-row">
+                      <Link href={articleHref(t as never, prefix)} className="bd-trend-row">
                         <span className={`bd-trend-num${i < 3 ? " is-top" : ""}`}>{String(i + 1).padStart(2, "0")}</span>
                         <span className="bd-trend-title">{cleanHeadline(t.title)}</span>
                       </Link>
@@ -169,8 +173,7 @@ export default async function BreakingDetailPage({ params }: { params: Promise<{
           </aside>
         </div>
       </main>
-      <SiteFooter />
-
+      <SiteFooter config={siteConfig} />
     </div>
   );
 }

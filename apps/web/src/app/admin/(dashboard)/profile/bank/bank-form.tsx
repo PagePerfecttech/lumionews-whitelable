@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,6 +21,7 @@ type Values = {
 
 export function BankForm({ initial }: { initial: Values }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [values, setValues] = useState<Values>(initial);
   const [busy, setBusy] = useState(false);
 
@@ -65,7 +67,7 @@ export function BankForm({ initial }: { initial: Values }) {
         return;
       }
       toast.success("Bank details updated.");
-      router.push("/profile");
+      router.push(adminHref("/admin/profile"));
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Network error");
@@ -169,7 +171,7 @@ export function BankForm({ initial }: { initial: Values }) {
       </div>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button

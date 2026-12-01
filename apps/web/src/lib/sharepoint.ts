@@ -380,6 +380,7 @@ export interface QueueMirrorArgs {
   role: MirrorRole;
   mimeType: string;
   sizeBytes: number;
+  tenantId?: string | null;
 }
 
 export async function queueMirror(args: QueueMirrorArgs): Promise<{ id: string } | null> {
@@ -406,6 +407,7 @@ export async function queueMirror(args: QueueMirrorArgs): Promise<{ id: string }
       roleIndex,
       mimeType: args.mimeType,
       sizeBytes: args.sizeBytes,
+      tenantId: args.tenantId ?? null,
       status: "pending",
     },
   });

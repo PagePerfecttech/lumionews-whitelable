@@ -9,19 +9,32 @@ import { SiteFooter } from "@/components/site-footer";
 import { VideoCardGrid } from "@/components/video-card-grid";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getVideos, countVideos } from "@/lib/video-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 import "@/styles/video-index.css";
 
-import { getTenantConfig } from "@rayalaseema/config";
+export const dynamic = "force-dynamic";
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
 const PER_PAGE = 24;
 
-export const metadata: Metadata = {
-  title: "వీడియోలు",
-  description:
-    "తాజా వీడియోలు - రోజువారీ బులెటిన్‌లు, గ్రౌండ్ రిపోర్ట్‌లు, ఇంటర్వ్యూలు, షార్ట్స్ మరియు ప్రత్యేక వార్తా కథనాలు.",
-  alternates: { canonical: `${SITE_URL}/videos` },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  const brand = reqTenant.nameLocal || reqTenant.name || "News";
+  const canonical = `${reqTenant.siteUrl}/videos`;
+
+  return {
+    title: `వీడియోలు | ${brand}`,
+    description:
+      `తాజా వీడియోలు - రోజువారీ బులెటిన్‌లు, గ్రౌండ్ రిపోర్ట్‌లు, ఇంటర్వ్యూలు, షార్ట్స్ మరియు ప్రత్యేక వార్తా కథనాలు - ${brand}.`,
+    alternates: { canonical },
+    openGraph: {
+      title: `వీడియోలు | ${brand}`,
+      description: `తాజా వీడియోలు - రోజువారీ బులెటిన్‌లు, గ్రౌండ్ రిపోర్ట్‌లు, షార్ట్స్ - ${brand}.`,
+      url: canonical,
+      siteName: brand,
+      type: "website",
+    },
+  };
+}
 
 export default async function VideosPage({
   searchParams,
@@ -32,7 +45,13 @@ export default async function VideosPage({
   const raw = Number(sp.page ?? 1);
   const page = Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
 
-  const [config, total] = await Promise.all([getSiteConfig(), countVideos("all")]);
+  const reqTenant = await resolveRequestTenant();
+  const prefix = reqTenant.pathPrefix;
+
+  const [config, total] = await Promise.all([
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
+    countVideos("all"),
+  ]);
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
   const current = Math.min(page, totalPages);
   const items = await getVideos({ take: PER_PAGE, skip: (current - 1) * PER_PAGE });
@@ -48,8 +67,8 @@ export default async function VideosPage({
 
         <nav className="vidx-tabs">
           <span className="vidx-tab vidx-tab--active">అన్నీ</span>
-          <Link className="vidx-tab" href="/videos/bulletins">బులెటిన్‌లు</Link>
-          <Link className="vidx-tab" href="/videos/shorts">షార్ట్స్</Link>
+          <Link className="vidx-tab" href={`${prefix}/videos/bulletins`}>బులెటిన్‌లు</Link>
+          <Link className="vidx-tab" href={`${prefix}/videos/shorts`}>షార్ట్స్</Link>
         </nav>
 
         {items.length > 0 ? (
@@ -61,12 +80,12 @@ export default async function VideosPage({
         {totalPages > 1 && (
           <nav className="vidx-pager" aria-label="పేజీలు">
             {current > 1 && (
-              <Link href={current === 2 ? "/videos" : `/videos?page=${current - 1}`}>మునుపటి</Link>
+              <Link href={current === 2 ? `${prefix}/videos` : `${prefix}/videos?page=${current - 1}`}>మునుపటి</Link>
             )}
             <span>
               {current} / {totalPages}
             </span>
-            {current < totalPages && <Link href={`/videos?page=${current + 1}`}>తదుపరి</Link>}
+            {current < totalPages && <Link href={`${prefix}/videos?page=${current + 1}`}>తదుపరి</Link>}
           </nav>
         )}
       </main>

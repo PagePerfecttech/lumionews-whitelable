@@ -36,8 +36,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const body = await req.json();
 
-    const page = await prisma.epaperPage.findUnique({ where: { id } });
+    const page = await prisma.epaperPage.findUnique({
+      where: { id },
+      include: { edition: { select: { tenantId: true } } },
+    });
     if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    if (userRole !== "SUPER_ADMIN" && page.edition.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+    }
 
     // Optimistic concurrency check. If the client passes `expectedVersion` and
     // it doesn't match the current row, refuse the write - somebody else has
@@ -131,8 +140,17 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const page = await prisma.epaperPage.findUnique({ where: { id } });
+    const page = await prisma.epaperPage.findUnique({
+      where: { id },
+      include: { edition: { select: { tenantId: true } } },
+    });
     if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    if (userRole !== "SUPER_ADMIN" && page.edition.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+    }
 
     const layout = (page.layout as unknown as { blocks: Block[] }) ?? { blocks: [] };
     const ids = Array.from(new Set(layout.blocks.map((b) => b.articleId).filter((x): x is string => !!x)));

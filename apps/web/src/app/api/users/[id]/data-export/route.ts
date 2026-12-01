@@ -31,11 +31,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       where: { id },
       select: {
         id: true, email: true, name: true, role: true, avatar: true, bio: true,
-        phone: true, active: true, createdAt: true, updatedAt: true,
+        phone: true, active: true, tenantId: true, createdAt: true, updatedAt: true,
         // Explicitly exclude passwordHash, mustChangePassword from export.
       },
     });
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (!user || (session.user.id !== id && user.tenantId !== (session.user.tenantId ?? null))) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
 
     const [articlesAuthored, comments, auditEvents] = await Promise.all([
       prisma.content.findMany({

@@ -3,9 +3,7 @@
 //
 // The page is deliberately NOT just an embed. It carries the desk's Telugu
 // story text, a dateline, links out to related articles and to other videos,
-// and VideoObject JSON-LD. An embed-only page is thin content, and we are
-// still recovering from a Google indexing penalty caused by exactly that class
-// of page.
+// and VideoObject JSON-LD.
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -20,10 +18,10 @@ import { cleanHeadline } from "@/lib/slug";
 import { getVideoBySlug, getVideos, getRelatedArticlesForVideo, videoHref } from "@/lib/video-queries";
 import { buildVideoObjectSchema, buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { formatRelativeTelugu } from "@/lib/byline";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 import "@/styles/video-page.css";
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -31,16 +29,16 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
+  const reqTenant = await resolveRequestTenant();
   const video = await getVideoBySlug(slug);
   if (!video) return { title: "వీడియో దొరకలేదు" };
 
-  // summary is built from the stripped story text at import time, so the
-  // YouTube links/hashtag block can never reach the meta description.
+  const brand = reqTenant.nameLocal || reqTenant.name || "News";
   const description = (video.summary || video.body).replace(/\s+/g, " ").trim().slice(0, 160);
-  const canonical = `${SITE_URL}${videoHref(video.slug)}`;
+  const canonical = `${reqTenant.siteUrl}${videoHref(video.slug)}`;
 
   return {
-    title: video.title,
+    title: `${video.title} | ${brand}`,
     description,
     alternates: { canonical },
     openGraph: {
@@ -56,8 +54,14 @@ export async function generateMetadata({
 
 export default async function VideoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const tenant = getTenantConfig();
-  const [config, video] = await Promise.all([getSiteConfig(), getVideoBySlug(slug)]);
+  const reqTenant = await resolveRequestTenant();
+  const siteUrl = reqTenant.siteUrl;
+  const prefix = reqTenant.pathPrefix;
+
+  const [config, video] = await Promise.all([
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
+    getVideoBySlug(slug),
+  ]);
   if (!video) notFound();
 
   const [relatedVideos, relatedArticles] = await Promise.all([
@@ -69,8 +73,10 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
     }),
   ]);
 
-  const canonical = `${SITE_URL}${videoHref(video.slug)}`;
+  const canonical = `${siteUrl}${videoHref(video.slug)}`;
   const place = video.constituency?.name || video.constituency?.district?.name || null;
+  const publisherName = reqTenant.name || config.site_title || "NewsLinks";
+  const publisherLogo = reqTenant.logoUrl || config.logo_url || `${siteUrl}/placeholder-news.svg`;
 
   const videoLd = video.videoId
     ? buildVideoObjectSchema({
@@ -83,18 +89,18 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
         durationSeconds: video.durationSeconds,
         transcript: video.transcript,
         publisher: {
-          name: config.site_title || config.publisher_brand_name || tenant.name,
-          logoUrl: config.logo_url || tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || `${SITE_URL}/placeholder-news.svg`,
-          siteUrl: SITE_URL,
+          name: publisherName,
+          logoUrl: publisherLogo,
+          siteUrl,
         },
       })
     : null;
 
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [
-      { name: "Home", url: SITE_URL },
-      { name: "Videos", url: `${SITE_URL}/videos` },
-      ...(video.isShort ? [{ name: "Shorts", url: `${SITE_URL}/videos/shorts` }] : []),
+      { name: "Home", url: siteUrl },
+      { name: "Videos", url: `${siteUrl}/videos` },
+      ...(video.isShort ? [{ name: "Shorts", url: `${siteUrl}/videos/shorts` }] : []),
       { name: video.title },
     ],
   });
@@ -110,13 +116,13 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
 
       <main className="vp">
         <nav className="vp-crumbs">
-          <Link href="/">హోమ్</Link>
+          <Link href={prefix || "/"}>హోమ్</Link>
           <span aria-hidden="true">/</span>
-          <Link href="/videos">వీడియోలు</Link>
+          <Link href={`${prefix}/videos`}>వీడియోలు</Link>
           {video.isShort && (
             <>
               <span aria-hidden="true">/</span>
-              <Link href="/videos/shorts">షార్ట్స్</Link>
+              <Link href={`${prefix}/videos/shorts`}>షార్ట్స్</Link>
             </>
           )}
         </nav>
@@ -172,7 +178,7 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
             <ul className="vp-links">
               {relatedArticles.map((a) => (
                 <li key={a.id}>
-                  <Link href={articleHref(a as never)}>{cleanHeadline(a.title)}</Link>
+                  <Link href={articleHref(a as never, prefix)}>{cleanHeadline(a.title)}</Link>
                 </li>
               ))}
             </ul>

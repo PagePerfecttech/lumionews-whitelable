@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ToastViewport, useToasts } from "@/components/toast";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 type Item = { videoId: string; title: string; publishedAt: string; views: number; velocity: number; outlier: number; towns: string[]; topicKey: string | null; isShort: boolean; durationSec: number | null; channel: { name: string; tier: number } };
 type Cluster = { topicKey: string; channels: number; towns: string[]; views: number; titles: string[]; videoIds: string[]; patterns: string[] };
@@ -22,6 +23,7 @@ const outlierTone = (x: number) => (x >= 10 ? "#fee2e2" : x >= 3 ? "#fef3c7" : "
 
 export function TrendingTable() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const params = useSearchParams();
   const [window_, setWindow] = useState(params.get("window") ?? "24h");
   const [kind, setKind] = useState(params.get("kind") ?? "all");
@@ -46,7 +48,7 @@ export function TrendingTable() {
       const r = await fetch("/api/trending/create-story", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ videoId }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.statusText);
-      router.push(`/content/${j.contentId}`);
+      router.push(adminHref(`/admin/content/${j.contentId}`));
     } catch (e) {
       push("error", (e as Error).message);
     } finally {

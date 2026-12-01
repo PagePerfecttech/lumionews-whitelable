@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ type Values = {
 
 export function AddressForm({ initial }: { initial: Values }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [values, setValues] = useState<Values>(initial);
   const [busy, setBusy] = useState(false);
   const [pincodeInfo, setPincodeInfo] = useState<
@@ -91,7 +93,7 @@ export function AddressForm({ initial }: { initial: Values }) {
         return;
       }
       toast.success("Address updated.");
-      router.push("/profile");
+      router.push(adminHref("/admin/profile"));
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Network error");
@@ -196,7 +198,7 @@ export function AddressForm({ initial }: { initial: Values }) {
       </div>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button onClick={save} disabled={busy || !dirty || pincodeInvalid}>

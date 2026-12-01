@@ -13,7 +13,11 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const page = await prisma.epaperPage.findUnique({ where: { id }, select: { id: true } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const page = await prisma.epaperPage.findFirst({
+      where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
+      select: { id: true },
+    });
     if (!page) {
       return new NextResponse(
         `<!DOCTYPE html><html><body style="font-family:sans-serif;padding:30px;text-align:center;color:#666;"><h3>Page not found</h3></body></html>`,

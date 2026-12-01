@@ -14,10 +14,11 @@ import { getSiteConfig } from "@/lib/db-queries";
 import { prisma } from "@rayalaseema/db";
 import { resolveRequestTenant } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
+import { ensureAllTeluguDistricts } from "@/lib/ensure-locations";
 
 const getMegaColumns = cache(async (tenantId?: string | null, tenantPrefix = "") => {
   try {
-    const [districts, categories] = await Promise.all([
+    let [districts, categories] = await Promise.all([
       prisma.district.findMany({
         where: { active: true },
         orderBy: { sortOrder: "asc" },
@@ -32,6 +33,14 @@ const getMegaColumns = cache(async (tenantId?: string | null, tenantPrefix = "")
         select: { slug: true, name: true },
       }),
     ]);
+    if (districts.length === 0) {
+      await ensureAllTeluguDistricts().catch(() => {});
+      districts = await prisma.district.findMany({
+        where: { active: true },
+        orderBy: { sortOrder: "asc" },
+        select: { slug: true, name: true },
+      });
+    }
     return [
       {
         heading: "జిల్లా వార్తలు",

@@ -6,6 +6,10 @@ import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "సినిమా",
@@ -59,13 +63,16 @@ export default async function CinemaPage({
   const { t } = await searchParams;
   const tab = TABS.some((x) => x.key === t) ? t! : "all";
 
-  const config = await getSiteConfig();
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const config = await getSiteConfig(reqTenant.slug || undefined);
 
   const cats = await prisma.category.findMany({
-    where: { slug: { in: ["entertainment", "movie-reviews"] } },
+    where: { ...tenantWhere, slug: { in: ["entertainment", "cinema", "movie-reviews"] } },
     select: { id: true, slug: true },
   });
-  const entId = cats.find((c) => c.slug === "entertainment")?.id;
+  const entId = cats.find((c) => c.slug === "entertainment" || c.slug === "cinema")?.id;
   const revId = cats.find((c) => c.slug === "movie-reviews")?.id;
   const catIds = cats.map((c) => c.id);
 
@@ -79,7 +86,7 @@ export default async function CinemaPage({
 
   // Spec #1 A1C (#189) - reads Content where type=ARTICLE. rating + reviewerName
   // come from payload now, projected after fetch.
-  const where: any = { type: "ARTICLE", status: "PUBLISHED", categoryId: { in: catIds } };
+  const where: any = { ...tenantWhere, type: "ARTICLE", status: "PUBLISHED", deletedAt: null, categoryId: { in: catIds } };
   if (tab === "reviews" && revId) {
     where.categoryId = revId;
   } else if (KEYWORDS[tab]) {
@@ -108,7 +115,7 @@ export default async function CinemaPage({
     }),
     revId
       ? prisma.content.findMany({
-          where: { type: "ARTICLE", status: "PUBLISHED", categoryId: revId },
+          where: { ...tenantWhere, type: "ARTICLE", status: "PUBLISHED", deletedAt: null, categoryId: revId },
           orderBy: { publishedAt: "desc" },
           take: 10,
           select: { id: true, title: true, slug: true, payload: true },
@@ -156,7 +163,7 @@ export default async function CinemaPage({
             {TABS.map((x) => (
               <Link
                 key={x.key}
-                href={x.key === "all" ? "/cinema" : `/cinema?t=${x.key}`}
+                href={ph(x.key === "all" ? "/cinema" : `/cinema?t=${x.key}`)}
                 style={{
                   fontFamily: "var(--font-telugu-body), sans-serif",
                   fontSize: 12,
@@ -186,7 +193,7 @@ export default async function CinemaPage({
           )}
 
           {lead && (
-            <Link href={articleHref(lead)} style={{ display: "block", textDecoration: "none", marginBottom: 20 }}>
+            <Link href={ph(articleHref(lead))} style={{ display: "block", textDecoration: "none", marginBottom: 20 }}>
               {lead.featuredImage && (
                 <img
                   src={lead.featuredImage}
@@ -217,7 +224,7 @@ export default async function CinemaPage({
           {/* Grid */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 18 }}>
             {rest.map((a) => (
-              <Link key={a.id} href={articleHref(a)} style={{ textDecoration: "none" }}>
+              <Link key={a.id} href={ph(articleHref(a))} style={{ textDecoration: "none" }}>
                 {a.featuredImage ? (
                   <img
                     src={a.featuredImage}
@@ -281,7 +288,7 @@ export default async function CinemaPage({
             {reviews.map((rv) => (
               <Link
                 key={rv.id}
-                href={articleHref(rv)}
+                href={ph(articleHref(rv))}
                 style={{
                   display: "block",
                   textDecoration: "none",

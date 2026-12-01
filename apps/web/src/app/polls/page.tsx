@@ -2,18 +2,19 @@ import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 import { prisma } from "@rayalaseema/db";
 import { PollsClient, type PollDTO } from "./polls-client";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const reqTenant = await resolveRequestTenant();
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
   const brand = config.site_title || reqTenant.name || "News Portal";
-  const canonical = `${reqTenant.siteUrl}${tenantPublicHref("/polls", reqTenant.pathPrefix)}`;
+  const canonical = tenantCanonicalUrl(reqTenant, "/polls");
   return {
     title: `ప్రజాభిప్రాయ పోల్స్ | Reader Polls - ${brand}`,
     description: `Participate in live reader polls and public opinion surveys on ${brand}.`,
@@ -24,18 +25,21 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PollsPage() {
   const reqTenant = await resolveRequestTenant();
   const tenantWhere = getTenantContentWhere(reqTenant);
+  const isPollsAllowed = await isFeatureAllowed("enablePolls", reqTenant.slug || undefined);
   const [config, polls] = await Promise.all([
-    getSiteConfig(),
-    prisma.poll.findMany({
-      where: {
-        active: true,
-        ...tenantWhere,
-        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      },
-      include: { options: { orderBy: { id: "asc" } } },
-      orderBy: { createdAt: "desc" },
-      take: 25,
-    }),
+    getSiteConfig(reqTenant.slug || undefined),
+    isPollsAllowed
+      ? prisma.poll.findMany({
+          where: {
+            active: true,
+            ...tenantWhere,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          },
+          include: { options: { orderBy: { id: "asc" } } },
+          orderBy: { createdAt: "desc" },
+          take: 25,
+        })
+      : Promise.resolve([]),
   ]);
 
   const initialPolls: PollDTO[] = polls.map((p) => {

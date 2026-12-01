@@ -8,15 +8,19 @@ import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { SmartImg } from "@/components/smart-img";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-const getMore = cache(async (districtSlug: string, excludeId: string) => {
+const getMore = cache(async (districtSlug: string, excludeId: string, tenantId: string | null) => {
   const district = await prisma.district.findUnique({
     where: { slug: districtSlug },
     select: { name: true, constituencies: { where: { acNumber: { not: null } }, select: { id: true } } },
   });
   if (!district) return null;
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
   const articles = await prisma.content.findMany({
     where: {
+      ...tenantWhere,
       type: "ARTICLE",
       status: "PUBLISHED",
       deletedAt: null,
@@ -38,7 +42,9 @@ const getMore = cache(async (districtSlug: string, excludeId: string) => {
 });
 
 export async function DistrictMoreGrid({ districtSlug, excludeId }: { districtSlug: string; excludeId: string }) {
-  const data = await getMore(districtSlug, excludeId);
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const data = await getMore(districtSlug, excludeId, reqTenant.tenantId);
   if (!data || data.articles.length === 0) return null;
 
   return (
@@ -48,7 +54,7 @@ export async function DistrictMoreGrid({ districtSlug, excludeId }: { districtSl
       </h2>
       <div className="related-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
         {data.articles.map((a) => (
-          <Link key={a.id} href={articleHref(a)} style={{ display: "flex", gap: 10, textDecoration: "none" }}>
+          <Link key={a.id} href={ph(articleHref(a))} style={{ display: "flex", gap: 10, textDecoration: "none" }}>
             {a.featuredImage && (
               <SmartImg
                 src={a.featuredImage}

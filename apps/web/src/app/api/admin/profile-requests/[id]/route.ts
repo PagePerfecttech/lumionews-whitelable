@@ -52,6 +52,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const def = PROFILE_FIELDS[request.field];
     const profile = request.reporterProfile;
     if (!profile) return NextResponse.json({ error: "Journalist profile missing" }, { status: 500 });
+    const callerTenantId = auth.user.tenantId ?? null;
+    if (profile.user.tenantId !== callerTenantId) {
+      return NextResponse.json({ error: "Request not found" }, { status: 404 });
+    }
 
     const now = new Date();
     const isKycCritical = def.critical === "kyc" || def.critical === "bank";

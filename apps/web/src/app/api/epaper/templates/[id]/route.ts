@@ -9,7 +9,10 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const t = await prisma.epaperTemplate.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const t = await prisma.epaperTemplate.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!t) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return NextResponse.json(t);
   } catch (e) {
@@ -22,6 +25,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.epaperTemplate.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const body = await req.json();
     const data: any = {};
     for (const k of ["slug", "name", "type", "defaultLabel", "fillRules", "layout", "sortOrder", "active"]) {
@@ -42,6 +51,12 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.epaperTemplate.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await prisma.epaperTemplate.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (e) {

@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
+
+export const dynamic = "force-dynamic";
 
 // GET /api/epaper/search?q=<text>&limit=50
 //
@@ -11,16 +15,32 @@ import { prisma } from "@rayalaseema/db";
 //
 // Public - readers search the archive. KILLED editions excluded.
 export async function GET(req: NextRequest) {
+  const reqTenant = await resolveRequestTenant();
+  const isEpaperAllowed = await isFeatureAllowed("enableEpaper", reqTenant.slug || undefined);
+  if (!isEpaperAllowed) {
+    return NextResponse.json(
+      { hits: [] },
+      { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } },
+    );
+  }
+  const tenantWhere = getTenantContentWhere(reqTenant);
+
   const sp = req.nextUrl.searchParams;
   const q = (sp.get("q") || "").trim();
   const limit = Math.max(5, Math.min(100, parseInt(sp.get("limit") || "30", 10)));
-  if (!q || q.length < 2) return NextResponse.json({ hits: [] });
+  if (!q || q.length < 2) {
+    return NextResponse.json(
+      { hits: [] },
+      { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } },
+    );
+  }
 
   const articles = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
       deletedAt: null,
+      ...tenantWhere,
       OR: [
         { title: { contains: q, mode: "insensitive" } },
         { summary: { contains: q, mode: "insensitive" } },
@@ -36,7 +56,7 @@ export async function GET(req: NextRequest) {
     const articleIds = articles.map((a) => a.id);
     const pages = await prisma.epaperPage.findMany({
       where: {
-        edition: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
+        edition: { active: true, status: "ready", NOT: { workflowState: "KILLED" }, ...tenantWhere },
       },
       select: {
         pageNumber: true, label: true, layout: true,
@@ -69,7 +89,7 @@ export async function GET(req: NextRequest) {
   const ocrRows = await prisma.epaperPage.findMany({
     where: {
       ocrText: { contains: q, mode: "insensitive" },
-      edition: { active: true, status: "ready", NOT: { workflowState: "KILLED" } },
+      edition: { active: true, status: "ready", NOT: { workflowState: "KILLED" }, ...tenantWhere },
     },
     select: {
       pageNumber: true, label: true, ocrText: true,
@@ -104,5 +124,7 @@ export async function GET(req: NextRequest) {
   });
 
   const hits = [...dedupedArticleHits, ...ocrHits].slice(0, limit);
-  return NextResponse.json({ hits, total: hits.length, q });
+  const res = NextResponse.json({ hits, total: hits.length, q });
+  res.headers.set("Vary", "Host, x-tenant-slug");
+  return res;
 }

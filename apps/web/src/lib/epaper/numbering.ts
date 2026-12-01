@@ -36,7 +36,7 @@ function anniversaryStart(date: Date): Date {
  * District editions of the same day share the day's numbers (one issue of
  * the newspaper, printed in many editions).
  */
-export async function computeVolumeIssue(date: Date): Promise<{ volumeNumber: number; issueNumber: number }> {
+export async function computeVolumeIssue(date: Date, tenantId: string | null = null): Promise<{ volumeNumber: number; issueNumber: number }> {
   const start = anniversaryStart(date);
   const epoch = new Date(Date.UTC(EPOCH_YEAR, EPOCH_MONTH, EPOCH_DAY));
 
@@ -49,6 +49,7 @@ export async function computeVolumeIssue(date: Date): Promise<{ volumeNumber: nu
       edition: "main",
       date: { gte: countFrom, lt: date },
       NOT: { workflowState: "KILLED" },
+      ...(tenantId ? { tenantId } : { tenantId: null }),
     },
   });
   return { volumeNumber, issueNumber: priorIssues + 1 };

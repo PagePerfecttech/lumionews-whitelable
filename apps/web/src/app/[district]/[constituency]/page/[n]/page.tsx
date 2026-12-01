@@ -6,8 +6,10 @@ import type { Metadata } from "next";
 import { prisma } from "@rayalaseema/db";
 import { HubPageList } from "@/components/hub-page-list";
 import { HUB_PAGE_SIZE, constituencyWhere, getHubPage } from "@/lib/hub-pagination";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ district: string; constituency: string; n: string }> };
 
@@ -29,7 +31,7 @@ async function resolve(districtSlug: string, constituencySlug: string) {
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const { district, constituency, n } = await params;
+  const [{ district, constituency, n }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   const page = parsePage(n);
   if (page === null) return {};
   const c = await resolve(district, constituency);
@@ -37,12 +39,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return {
     title: `${c.name} - పాత వార్తలు, పేజీ ${page}`,
     description: `${c.name} నియోజకవర్గం పాత కథనాలు - పేజీ ${page}. రాజకీయాలు, MLA కార్యక్రమాలు, అభివృద్ధి పనులు, స్థానిక వార్తలు. Older ${c.name} constituency news, page ${page}.`,
-    alternates: { canonical: `/${district}/${constituency}/page/${page}` },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, `/${district}/${constituency}/page/${page}`) },
   };
 }
 
 export default async function ConstituencyPaginatedPage({ params }: Params) {
-  const { district, constituency, n } = await params;
+  const [{ district, constituency, n }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   const page = parsePage(n);
   if (page === null) return notFound();
 
@@ -59,7 +61,7 @@ export default async function ConstituencyPaginatedPage({ params }: Params) {
   return (
     <HubPageList
       title={c.name}
-      basePath={`/${district}/${constituency}`}
+      basePath={tenantPublicHref(`/${district}/${constituency}`, reqTenant.pathPrefix)}
       page={page}
       pages={pages}
       total={total}

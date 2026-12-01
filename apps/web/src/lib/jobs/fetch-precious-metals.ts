@@ -217,7 +217,7 @@ export interface FetchResult {
   error?: string;
 }
 
-export async function fetchAndWritePreciousMetalRates(): Promise<FetchResult> {
+export async function fetchAndWritePreciousMetalRates(tenantId: string | null = null): Promise<FetchResult> {
   const spot = await fetchSpot();
   if (!spot) {
     return { ok: false, error: "Spot rate source unreachable - all providers returned no data" };
@@ -250,7 +250,13 @@ export async function fetchAndWritePreciousMetalRates(): Promise<FetchResult> {
 
     for (const v of variants) {
       const existing = await prisma.preciousMetalRate.findFirst({
-        where: { city: city.en, metal: v.metal, purity: v.purity, date: { gte: today } },
+        where: {
+          city: city.en,
+          metal: v.metal,
+          purity: v.purity,
+          date: { gte: today },
+          ...(tenantId ? { tenantId } : { tenantId: null }),
+        },
       });
       if (existing) {
         await prisma.preciousMetalRate.update({
@@ -269,6 +275,7 @@ export async function fetchAndWritePreciousMetalRates(): Promise<FetchResult> {
             source: spot.source,
             date: today,
             active: true,
+            tenantId,
           },
         });
       }

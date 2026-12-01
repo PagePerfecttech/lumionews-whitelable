@@ -11,9 +11,10 @@ import { prisma } from "@rayalaseema/db";
 import { HubPageList } from "@/components/hub-page-list";
 import { HUB_PAGE_SIZE, getHubPage, tagWhere } from "@/lib/hub-pagination";
 import { isTagIndexable } from "@/lib/tag-indexing";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-export const revalidate = 300;
+export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ slug: string; n: string }> };
 
@@ -25,19 +26,19 @@ function parsePage(n: string): number | null {
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
-  const { slug, n } = await params;
+  const [{ slug, n }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   const page = parsePage(n);
   if (page === null) return {};
-  const tag = await prisma.tag.findUnique({ where: { slug } });
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const tag = await prisma.tag.findFirst({ where: { slug, ...tenantWhere } });
   if (!tag) return {};
 
-  const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
-  const indexable = await isTagIndexable(tag);
+  const indexable = await isTagIndexable(tag, reqTenant.tenantId);
 
   return {
     title: `${tag.name} - పాత వార్తలు, పేజీ ${page}`,
     description: `${tag.name} విభాగంలో ప్రచురించిన పాత కథనాలు - పేజీ ${page}.`,
-    alternates: { canonical: `${siteUrl}/tag/${slug}/page/${page}` },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, `/tag/${slug}/page/${page}`) },
     robots: indexable
       ? { index: true, follow: true }
       : // Same gate as page 1 - see the 2026-08 de-indexing incident comment
@@ -47,11 +48,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 export default async function TagPaginatedPage({ params }: Params) {
-  const { slug, n } = await params;
+  const [{ slug, n }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   const page = parsePage(n);
   if (page === null) return notFound();
 
-  const tag = await prisma.tag.findUnique({ where: { slug } });
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const tag = await prisma.tag.findFirst({ where: { slug, ...tenantWhere } });
   if (!tag) return notFound();
 
   const { articles, total, pages } = await getHubPage(tagWhere(tag.id), page, HUB_PAGE_SIZE.tag);
@@ -62,7 +64,7 @@ export default async function TagPaginatedPage({ params }: Params) {
   return (
     <HubPageList
       title={tag.name}
-      basePath={`/tag/${slug}`}
+      basePath={tenantPublicHref(`/tag/${slug}`, reqTenant.pathPrefix)}
       page={page}
       pages={pages}
       total={total}

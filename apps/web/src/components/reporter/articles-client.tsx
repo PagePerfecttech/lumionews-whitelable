@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FileText, SlidersHorizontal, X, Search } from "lucide-react";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 // Web port of the Expo ArticlesScreen - status chips + a "funnel" button
 // that opens a bottom-sheet of advanced filters (search, sort, categories,
@@ -89,6 +90,7 @@ interface Props {
 
 export function ArticlesClient({ articles, countByStatus, categories }: Props) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const searchParams = useSearchParams();
   const statusParam = searchParams.get("status");
   const filter =
@@ -111,7 +113,7 @@ export function ArticlesClient({ articles, countByStatus, categories }: Props) {
   }, [sheetOpen]);
 
   const setStatus = (s: string) => {
-    router.push(`/reporter/articles?status=${s}`);
+    router.push(adminHref(`/admin/reporter/articles?status=${s}`));
   };
 
   const availableCategories = useMemo(() => {

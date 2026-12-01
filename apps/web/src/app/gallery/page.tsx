@@ -12,14 +12,15 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 
+export const dynamic = "force-dynamic";
 const PAGE_SIZE = 24;
 
 export async function generateMetadata(): Promise<Metadata> {
   const reqTenant = await resolveRequestTenant();
-  const canonical = `${reqTenant.siteUrl}${tenantPublicHref("/gallery", reqTenant.pathPrefix)}`;
+  const canonical = tenantCanonicalUrl(reqTenant, "/gallery");
   return {
     title: "ఫోటో గ్యాలరీ",
     description: "తాజా ఫోటో గ్యాలరీలు - రాజకీయాలు, క్రీడలు, సాంస్కృతిక కార్యక్రమాలు, వార్తలు.",

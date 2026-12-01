@@ -10,6 +10,8 @@ import { SiteFooter } from "@/components/site-footer";
 import { SaasPageShell } from "@/components/saas/saas-shell";
 import { SaasContactForm } from "@/components/saas/contact-form";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -33,13 +35,14 @@ export async function generateMetadata(): Promise<Metadata> {
       alternates: { canonical: "/contact" },
     };
   }
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   return {
     title: `సంప్రదించండి - Contact Us | ${brandLocal}`,
     description: `Contact ${brand} (${brandLocal}) - editorial desk, news tips, advertising, grievance officer and reader feedback.`,
-    alternates: { canonical: "/contact" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/contact") },
   };
 }
 
@@ -71,9 +74,11 @@ export default async function ContactPage() {
     );
   }
 
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   const editorialEmail = config.editorial_email || config.contact_email || "editor@example.com";
   const newsEmail = config.news_tips_email || config.editorial_email || editorialEmail;
   const adsEmail = config.ads_email || config.contact_email || editorialEmail;
@@ -97,7 +102,7 @@ export default async function ContactPage() {
           <p style={{ fontSize: 15, color: "#444", lineHeight: 1.9, marginBottom: 28 }}>
             వార్తా సూచనలు, సవరణలు, ప్రకటనలు, పాఠకుల స్పందనలు — దేని కోసమైనా మమ్మల్ని సంప్రదించవచ్చు.
             వార్తల్లో పొరపాట్లు కనిపిస్తే మా{" "}
-            <Link href="/corrections-policy" style={{ color: "var(--color-brand, #C41E3A)" }}>సవరణల విధానం</Link> ప్రకారం
+            <Link href={ph("/corrections-policy")} style={{ color: "var(--color-brand, #C41E3A)" }}>సవరణల విధానం</Link> ప్రకారం
             ఎడిటోరియల్ డెస్క్‌కు తెలియజేయండి — తగిన విధంగా పరిశీలించి సరిదిద్దుతాము.
           </p>
         )}
@@ -108,7 +113,7 @@ export default async function ContactPage() {
             <p style={{ fontSize: 14, color: "#555", lineHeight: 2 }}>
               Email: <a href={`mailto:${editorialEmail}`} style={{ color: "var(--color-brand, #C41E3A)" }}>{editorialEmail}</a><br />
               News tips / వార్తా సూచనలు: <a href={`mailto:${newsEmail}`} style={{ color: "var(--color-brand, #C41E3A)" }}>{newsEmail}</a><br />
-              Corrections: see <Link href="/corrections-policy" style={{ color: "var(--color-brand, #C41E3A)" }}>corrections policy</Link>
+              Corrections: see <Link href={ph("/corrections-policy")} style={{ color: "var(--color-brand, #C41E3A)" }}>corrections policy</Link>
             </p>
           </div>
 
@@ -117,7 +122,7 @@ export default async function ContactPage() {
             <p style={{ fontSize: 14, color: "#555", lineHeight: 2 }}>
               Email: <a href={`mailto:${adsEmail}`} style={{ color: "var(--color-brand, #C41E3A)" }}>{adsEmail}</a><br />
               {phone && <>Phone: <a href={`tel:${phone.replace(/\s+/g, "")}`} style={{ color: "var(--color-brand, #C41E3A)" }}>{phone}</a><br /></>}
-              Tariffs &amp; banners: <Link href="/ownership" style={{ color: "var(--color-brand, #C41E3A)" }}>ad policy</Link>
+              Tariffs &amp; banners: <Link href={ph("/ownership")} style={{ color: "var(--color-brand, #C41E3A)" }}>ad policy</Link>
             </p>
           </div>
 

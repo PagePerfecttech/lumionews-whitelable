@@ -193,8 +193,23 @@ export async function draftEdition(editionId: string): Promise<EditionDraftResul
     await createSnapshot(editionId, "manual", { note: "Before AI Draft" });
   }
 
+  const editionMeta = await prisma.epaperEdition.findUnique({
+    where: { id: editionId },
+    select: { tenantId: true },
+  });
+  const editionTenantId = editionMeta?.tenantId ?? null;
+
   // ---------- Phase 0: fill every empty story slot (deterministic, no LLM) ---
-  const templates = await prisma.epaperTemplate.findMany({ select: { slug: true, fillRules: true } });
+  let templates = await prisma.epaperTemplate.findMany({
+    where: editionTenantId ? { tenantId: editionTenantId } : { tenantId: null },
+    select: { slug: true, fillRules: true },
+  });
+  if (templates.length === 0 && editionTenantId) {
+    templates = await prisma.epaperTemplate.findMany({
+      where: { tenantId: null },
+      select: { slug: true, fillRules: true },
+    });
+  }
   const window = { since: new Date(Date.now() - 90 * 86400e3), until: new Date() };
 
   let pages = await prisma.epaperPage.findMany({
@@ -225,6 +240,7 @@ export async function draftEdition(editionId: string): Promise<EditionDraftResul
       window,
       referenceTime: Date.now(),
       topUpOnly: true,
+      tenantId: editionTenantId,
     });
     if (r.filledCount > 0) {
       for (const id of r.usedArticleIds) used.add(id);

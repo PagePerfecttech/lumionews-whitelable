@@ -11,7 +11,9 @@ export async function GET() {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const rows = await prisma.templateAssignment.findMany({
+      where: tenantId ? { tenantId } : { tenantId: null },
       orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
       include: {
         template: { select: { id: true, name: true, slug: true, isPublished: true } },
@@ -27,6 +29,7 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const templateId = String(body.templateId || "");
     const pattern = String(body.pattern || "").trim();
@@ -37,7 +40,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const tpl = await prisma.template.findUnique({ where: { id: templateId } });
+    const tpl = await prisma.template.findFirst({
+      where: { id: templateId, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!tpl) return NextResponse.json({ error: "Template not found" }, { status: 404 });
 
     const a = await prisma.templateAssignment.create({
@@ -46,6 +51,7 @@ export async function POST(req: NextRequest) {
         pattern,
         priority: Number.isFinite(Number(body.priority)) ? Number(body.priority) : 10,
         active: body.active ?? true,
+        tenantId,
       },
     });
     return NextResponse.json(a, { status: 201 });

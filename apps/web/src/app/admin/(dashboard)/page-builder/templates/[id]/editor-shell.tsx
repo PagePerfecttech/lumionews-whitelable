@@ -13,6 +13,7 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import Link from "next/link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { WithTooltip } from "@/components/ui/tooltip";
 import { confirm } from "@/components/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -191,6 +192,7 @@ export function EditorShell({
   builtinBlockTypes: string[];
   composites: CompositeOpt[];
 }) {
+  const { adminHref } = useTenantPaths();
   const [layout, setLayout] = useState<Layout>(() => {
     const src = (initial.draftLayout || initial.layout) as Layout;
     return src && Array.isArray(src.blocks) ? src : { version: 1, blocks: [] };
@@ -740,7 +742,7 @@ export function EditorShell({
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 32px)" }}>
       {/* Header */}
       <div style={headerBar}>
-        <Link href="/page-builder/templates" style={backLink}>← Back</Link>
+        <Link href={adminHref("/admin/page-builder/templates")} style={backLink}>← Back</Link>
         <div style={{ marginLeft: 8 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: "#111827" }}>{initial.name}</div>
           <div style={{ fontSize: 11, color: "#6b7280" }}>{initial.slug}</div>
@@ -795,7 +797,7 @@ export function EditorShell({
             </button>
           )}
           <Link
-            href={`/page-builder/templates/${initial.id}/versions`}
+            href={adminHref(`/admin/page-builder/templates/${initial.id}/versions`)}
             style={btnSecondary}
           >
             History ({initial.versionCount})

@@ -10,17 +10,19 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 interface SearchBarProps {
   open: boolean;
   onClose: () => void;
+  tenantPrefix?: string;
 }
 
 // Top-of-page search panel. Smooth reveal via plain CSS
 // grid-template-rows transition (0fr → 1fr animates height with NO
 // JS animation lib) - previously used framer-motion at ~75KB per
 // page just for this collapsible. Form submits on Enter to /search?q=…
-export function SearchBar({ open, onClose }: SearchBarProps) {
+export function SearchBar({ open, onClose, tenantPrefix }: SearchBarProps) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -58,7 +60,7 @@ export function SearchBar({ open, onClose }: SearchBarProps) {
       <div className="rsn-search-inner">
         <div className="container-news py-4">
           <form
-            action="/search"
+            action={tenantPublicHref("/search", tenantPrefix)}
             method="GET"
             className="mx-auto w-full max-w-2xl space-y-2"
           >

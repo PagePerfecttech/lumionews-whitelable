@@ -8,7 +8,10 @@
 //   E5 = mobileVariant selector + auto-save
 
 import { prisma, layoutSchema, BUILTIN_BLOCK_TYPES } from "@rayalaseema/db";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { EditorShell } from "./editor-shell";
 
 export const dynamic = "force-dynamic";
@@ -18,14 +21,19 @@ export default async function TemplateEditorPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
-  const tpl = await prisma.template.findUnique({
-    where: { id },
+  const [{ id }, reqTenant, session] = await Promise.all([params, resolveRequestTenant(), auth()]);
+  if (!session?.user) redirect(tenantAdminHref("/admin/login", reqTenant.pathPrefix));
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+
+  const tpl = await prisma.template.findFirst({
+    where: { id, ...tenantWhere },
     include: { _count: { select: { versions: true } } },
   });
   if (!tpl) return notFound();
 
   const composites = await prisma.compositeBlock.findMany({
+    where: tenantWhere,
     orderBy: { name: "asc" },
     select: { id: true, name: true, slug: true },
   });
@@ -47,9 +55,8 @@ export default async function TemplateEditorPage({
         : null,
   };
 
-  // SITE_URL is the public web app; in development point to localhost:3000.
-  // The editor iframes /page-builder/preview/[id]?draft=1 on this origin.
-  const webUrl = process.env.SITE_URL || "http://localhost:3000";
+  // The editor iframes `{reqTenant.siteUrl}/page-builder/preview/[id]?draft=1`.
+  const webUrl = reqTenant.siteUrl;
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>

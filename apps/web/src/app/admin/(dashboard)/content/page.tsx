@@ -322,7 +322,7 @@ export default function ContentListPage() {
           // so the list stays readable but clicking through to the editor
           // is gated alongside every other edit action.
           <KycGatedLink
-            href={`/content/${row.original.id}`}
+            href={`/admin/content/${row.original.id}`}
             className="block max-w-[340px] truncate text-sm font-semibold text-foreground hover:underline"
             action="edit articles"
           >
@@ -881,7 +881,7 @@ export default function ContentListPage() {
                 <VideoIcon aria-hidden="true" className="-ms-1 opacity-90 text-red-600" size={16} />
                 Import YouTube
               </Button>
-              <KycGatedLink href="/content/new" action="create articles">
+              <KycGatedLink href="/admin/content/new" action="create articles">
                 <Button>
                   <PlusIcon aria-hidden="true" className="-ms-1 opacity-90" size={16} />
                   New Content
@@ -972,50 +972,50 @@ export default function ContentListPage() {
               </p>
               <Pagination className="mx-0 w-auto">
                 <PaginationContent>
-                <PaginationItem>
-                  <Button
-                    aria-label="Go to first page"
-                    disabled={!table.getCanPreviousPage()}
-                    onClick={() => table.firstPage()}
-                    size="icon"
-                    variant="outline"
-                  >
-                    <ChevronFirstIcon aria-hidden="true" size={16} />
-                  </Button>
-                </PaginationItem>
-                <PaginationItem>
-                  <Button
-                    aria-label="Go to previous page"
-                    disabled={!table.getCanPreviousPage()}
-                    onClick={() => table.previousPage()}
-                    size="icon"
-                    variant="outline"
-                  >
-                    <ChevronLeftIcon aria-hidden="true" size={16} />
-                  </Button>
-                </PaginationItem>
-                <PaginationItem>
-                  <Button
-                    aria-label="Go to next page"
-                    disabled={!table.getCanNextPage()}
-                    onClick={() => table.nextPage()}
-                    size="icon"
-                    variant="outline"
-                  >
-                    <ChevronRightIcon aria-hidden="true" size={16} />
-                  </Button>
-                </PaginationItem>
-                <PaginationItem>
-                  <Button
-                    aria-label="Go to last page"
-                    disabled={!table.getCanNextPage()}
-                    onClick={() => table.lastPage()}
-                    size="icon"
-                    variant="outline"
-                  >
-                    <ChevronLastIcon aria-hidden="true" size={16} />
-                  </Button>
-                </PaginationItem>
+                  <PaginationItem>
+                    <Button
+                      aria-label="Go to first page"
+                      disabled={!table.getCanPreviousPage()}
+                      onClick={() => table.firstPage()}
+                      size="icon"
+                      variant="outline"
+                    >
+                      <ChevronFirstIcon aria-hidden="true" size={16} />
+                    </Button>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <Button
+                      aria-label="Go to previous page"
+                      disabled={!table.getCanPreviousPage()}
+                      onClick={() => table.previousPage()}
+                      size="icon"
+                      variant="outline"
+                    >
+                      <ChevronLeftIcon aria-hidden="true" size={16} />
+                    </Button>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <Button
+                      aria-label="Go to next page"
+                      disabled={!table.getCanNextPage()}
+                      onClick={() => table.nextPage()}
+                      size="icon"
+                      variant="outline"
+                    >
+                      <ChevronRightIcon aria-hidden="true" size={16} />
+                    </Button>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <Button
+                      aria-label="Go to last page"
+                      disabled={!table.getCanNextPage()}
+                      onClick={() => table.lastPage()}
+                      size="icon"
+                      variant="outline"
+                    >
+                      <ChevronLastIcon aria-hidden="true" size={16} />
+                    </Button>
+                  </PaginationItem>
                 </PaginationContent>
               </Pagination>
             </div>
@@ -1094,7 +1094,7 @@ function RowActions({
         <DropdownMenuItem asChild>
           {/* Same KYC gate as the title click - the editor is mutate-only,
               so opening it without VERIFIED is just a path to a toast on save. */}
-          <KycGatedLink href={`/content/${row.id}`} action="edit articles">
+          <KycGatedLink href={`/admin/content/${row.id}`} action="edit articles">
             Edit
           </KycGatedLink>
         </DropdownMenuItem>

@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SaasPageShell } from "@/components/saas/saas-shell";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 import type { Metadata } from "next";
 
 async function isSaasPlatformRequest(): Promise<boolean> {
@@ -28,19 +29,21 @@ export async function generateMetadata(): Promise<Metadata> {
       alternates: { canonical: "/terms" },
     };
   }
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
   return {
     title: `Terms of Service | ${brand}`,
     description: `Terms of use for ${brand} - content licensing, acceptable use, comments policy and user responsibilities.`,
-    alternates: { canonical: "/terms" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/terms") },
   };
 }
 
 export default async function TermsPage() {
   const isPlatform = await isSaasPlatformRequest();
-  const config = isPlatform ? {} : await getSiteConfig();
-  const brand = isPlatform ? "NewsLinks.in" : (config.site_title || config.publisher_brand_name || "News Portal");
+  const reqTenant = isPlatform ? null : await resolveRequestTenant();
+  const config = isPlatform ? {} : await getSiteConfig(reqTenant?.slug || undefined);
+  const brand = isPlatform ? "NewsLinks.in" : (config.site_title || config.publisher_brand_name || reqTenant?.name || "News Portal");
   const legal = isPlatform ? "LumioNews / NewsLinks.in" : (config.publisher_legal_name || brand);
   const contactEmail = isPlatform ? "support@newslinks.in" : (config.contact_email || config.editorial_email || "legal@example.com");
 

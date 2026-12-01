@@ -3,6 +3,7 @@
 import { useState, KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { X, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ export function ChipEditor({
   maxLength?: number;
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [chips, setChips] = useState<string[]>(initial);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,7 @@ export function ChipEditor({
         return;
       }
       toast.success("Saved.");
-      router.push("/profile");
+      router.push(adminHref("/admin/profile"));
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Network error");
@@ -174,7 +176,7 @@ export function ChipEditor({
       </div>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button onClick={save} disabled={busy || !dirty}>

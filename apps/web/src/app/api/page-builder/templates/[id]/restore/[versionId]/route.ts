@@ -16,6 +16,12 @@ export async function POST(
   if (isAuthError(session)) return session;
   try {
     const { id, versionId } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.template.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Template not found" }, { status: 404 });
     const version = await prisma.templateVersion.findUnique({ where: { id: versionId } });
     if (!version || version.templateId !== id) {
       return NextResponse.json({ error: "Version not found for this template" }, { status: 404 });

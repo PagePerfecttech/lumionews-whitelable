@@ -179,11 +179,12 @@ interface HeaderProps {
 
 export function Header({ config: initialConfig = {}, breakingNews: initialBreaking = [], mastheadAdSlot, headerItems, mobileItems, secondaryItems, secondaryParentTarget, secondarySticky, enableEpaper = true, tenantPrefix = "" }: HeaderProps) {
   const tenant = getTenantConfig();
-  const ph = (p: string) => tenantPublicHref(p, tenantPrefix);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [config, setConfig] = useState(initialConfig);
+  const effectivePrefix = tenantPrefix || config.tenant_prefix || "";
+  const ph = (p: string) => tenantPublicHref(p, effectivePrefix);
   const [breakingNews, setBreakingNews] = useState(initialBreaking);
   const [tickerPaused, setTickerPaused] = useState(false);
   // Spec #3 E1 (#183) - admin-published HEADER menu. When SiteHeader passes
@@ -203,8 +204,12 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
   // other items match exactly OR are a path prefix (so /district/kurnool/foo
   // still highlights "కర్నూలు").
   const isActive = (slug: string) => {
-    if (slug === "/") return pathname === "/";
-    return pathname === slug || pathname.startsWith(`${slug}/`);
+    const cleanPath =
+      effectivePrefix && pathname.startsWith(effectivePrefix)
+        ? pathname.slice(effectivePrefix.length) || "/"
+        : pathname;
+    if (slug === "/") return cleanPath === "/";
+    return cleanPath === slug || cleanPath.startsWith(`${slug}/`);
   };
 
   useEffect(() => {
@@ -348,7 +353,7 @@ export function Header({ config: initialConfig = {}, breakingNews: initialBreaki
           as an accepted prop for callers but is no longer rendered. */}
 
         {/* Search panel - slow reveal via framer-motion, shadcn Input inside */}
-        <SearchBar open={searchOpen} onClose={() => setSearchOpen(false)} />
+        <SearchBar open={searchOpen} onClose={() => setSearchOpen(false)} tenantPrefix={effectivePrefix} />
 
         {/* Masthead - Eenadu style: Logo left, ad center, links right */}
         <div className="container-news">

@@ -15,6 +15,35 @@ interface WelcomeEmailInput {
  * Uses Resend HTTP API when RESEND_API_KEY is configured, or optional WELCOME_EMAIL_WEBHOOK_URL.
  * Fails soft (returns false) so registration never breaks if email env vars are unset.
  */
+export async function sendPasswordResetEmail(input: {
+  to: string;
+  name?: string | null;
+  resetUrl: string;
+}): Promise<{ sent: boolean }> {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const fromEmail = process.env.EMAIL_FROM?.trim() || "NewsLinks <noreply@newslinks.in>";
+  if (!resendKey) return { sent: false };
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${resendKey}`,
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [input.to],
+        subject: "Reset your NewsLinks password",
+        html: `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;"><h2>Password Reset</h2><p>Hi ${input.name || "there"},</p><p>Click the link below to reset your password. This link expires in 1 hour.</p><p><a href="${input.resetUrl}" style="display:inline-block;padding:10px 18px;background:#C41E3A;color:#fff;text-decoration:none;border-radius:6px;">Reset Password</a></p><p style="color:#64748b;font-size:12px;">If you did not request this, you can safely ignore this email.</p></div>`,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return { sent: res.ok };
+  } catch {
+    return { sent: false };
+  }
+}
+
 export async function sendPublisherWelcomeEmail(input: WelcomeEmailInput): Promise<{
   sent: boolean;
   provider: "resend" | "webhook" | "none";

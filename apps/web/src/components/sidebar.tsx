@@ -9,6 +9,7 @@ import {
   BarChart3,
   Newspaper,
   FolderTree,
+  MapPin,
   Zap,
   Clock,
   Rss,
@@ -81,6 +82,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { name: "Articles", href: "/admin/content", roles: ALL, icon: Newspaper },
       { name: "Categories", href: "/admin/categories", roles: ADMIN_ONLY, icon: FolderTree },
+      { name: "Locations", href: "/admin/locations", roles: ADMIN_ONLY, icon: MapPin },
       { name: "Breaking News", href: "/admin/content?type=BREAKING_NEWS", roles: EDITORIAL, icon: Zap },
       { name: "Scheduled News", href: "/admin/content?status=SCHEDULED", roles: EDITORIAL, icon: Clock },
       { name: "RSS & Wire Import", href: "/admin/rss-import", roles: EDITORIAL, icon: Rss },
@@ -216,7 +218,7 @@ export function Sidebar({
   const effectiveLogo =
     logoUrl ||
     (tenant.assets.logoHorizontalWhite &&
-    tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp"
+      tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp"
       ? tenant.assets.logoHorizontalWhite
       : "");
   const effectiveBrandColor = brandColor || "var(--color-brand, #dc2626)";
@@ -239,7 +241,7 @@ export function Sidebar({
           n.scrollTop = Math.max(0, t);
         }
       }
-    } catch {}
+    } catch { }
   }, [internalPathname]);
 
   const filteredGroups = useMemo(() => {

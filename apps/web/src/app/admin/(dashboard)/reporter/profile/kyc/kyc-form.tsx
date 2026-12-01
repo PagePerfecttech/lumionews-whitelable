@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "../_components/field";
@@ -20,6 +21,7 @@ export function KycForm({
   kycStatus: string;
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [values, setValues] = useState<Values>(initial);
   const [busy, setBusy] = useState(false);
 
@@ -61,7 +63,7 @@ export function KycForm({
     const result = await submitProfileChanges(changes);
     setBusy(false);
     if (result.ok) {
-      router.push("/reporter/profile");
+      router.push(adminHref("/admin/reporter/profile"));
       router.refresh();
     }
   };
@@ -126,7 +128,7 @@ export function KycForm({
       </p>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/reporter/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/reporter/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button onClick={save} disabled={busy || !dirty || aadhaarInvalid || panInvalid}>

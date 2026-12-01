@@ -193,7 +193,8 @@ export async function POST(req: NextRequest) {
         const seen = new Set<string>();
         const tagIds: string[] = [];
 
-        // Phase 1: Find or create all tags (upserts batched by transaction)
+        // Phase 1: Find or create all tags (scoped by tenantId)
+        const articleTenantId = (article as any).tenantId ?? null;
         for (const raw of tagNames) {
           const name = String(raw || "").trim();
           if (!name) continue;
@@ -201,11 +202,14 @@ export async function POST(req: NextRequest) {
           if (!tagSlug || seen.has(tagSlug)) continue;
           seen.add(tagSlug);
           
-          const tag = await tx.tag.upsert({
-            where: { slug: tagSlug },
-            update: {},
-            create: { name, slug: tagSlug }
+          let tag = await tx.tag.findFirst({
+            where: { tenantId: articleTenantId, OR: [{ slug: tagSlug }, { name }] },
           });
+          if (!tag) {
+            tag = await tx.tag.create({
+              data: { name, slug: tagSlug, tenantId: articleTenantId },
+            });
+          }
           tagIds.push(tag.id);
         }
 

@@ -31,7 +31,7 @@ async function loadOwned(req: NextRequest, id: string) {
   // Only fetch the fields needed for the ownership + editability checks.
   const article = await prisma.content.findUnique({
     where: { id },
-    select: { id: true, type: true, authorId: true, status: true },
+    select: { id: true, type: true, authorId: true, status: true, tenantId: true },
   });
   if (!article || article.type !== "ARTICLE" || article.authorId !== reporterId) {
     return { err: NextResponse.json({ error: "Article not found" }, { status: 404 }) };
@@ -122,7 +122,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
               where: { id },
               select: { categoryId: true },
             }))?.categoryId ?? null;
-      data.assignedReviewerId = await pickLeastLoadedReviewer(prisma, targetCategoryId);
+      data.assignedReviewerId = await pickLeastLoadedReviewer(prisma, targetCategoryId, { tenantId: r.article.tenantId ?? null });
     }
 
     const updated = await prisma.content.update({

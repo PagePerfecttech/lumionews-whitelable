@@ -8,6 +8,7 @@ import {
   upsertAppUser,
   verifyGoogleIdToken,
 } from "@/lib/mobile-auth";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 // POST /api/mobile/auth/google  { idToken } -> { token, user }
 // Reader app sign-in: verify the Google ID token, upsert the AppUser by its
@@ -38,7 +39,8 @@ export async function POST(req: NextRequest) {
   const verified = await verifyGoogleIdToken(idToken.trim());
   if (!verified.ok) return NextResponse.json({ error: verified.error }, { status: 401 });
 
-  const user = await upsertAppUser(verified.profile);
+  const reqTenant = await resolveRequestTenant();
+  const user = await upsertAppUser(verified.profile, reqTenant.tenantId);
   if (user.blocked) return NextResponse.json({ error: "account blocked" }, { status: 403 });
 
   const token = await signMobileToken(user.id);

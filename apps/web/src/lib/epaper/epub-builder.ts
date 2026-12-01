@@ -11,7 +11,6 @@
 // is universal (Kindle Previewer, Kobo, Apple Books).
 
 import { prisma } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
 import { getSiteConfig } from "@/lib/db-queries";
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
@@ -116,12 +115,15 @@ export async function buildEpubForEdition(editionId: string): Promise<{ buffer: 
     : [];
   const byId = new Map(articles.map((a) => [a.id, a]));
 
-  const [tenant, siteConfig] = await Promise.all([
-    Promise.resolve(getTenantConfig()),
-    getSiteConfig().catch(() => ({} as Record<string, string>)),
-  ]);
-  const brandName = siteConfig.site_title || tenant.name || "News Portal";
-  const brandSlug = (tenant.slug || "epaper").replace(/[^a-z0-9-]/gi, "-").toLowerCase() || "epaper";
+  const tenantRow = edition.tenantId
+    ? await prisma.tenant.findUnique({
+        where: { id: edition.tenantId },
+        select: { slug: true, name: true, nameLocal: true },
+      })
+    : null;
+  const siteConfig = await getSiteConfig(tenantRow?.slug).catch(() => ({} as Record<string, string>));
+  const brandName = siteConfig.site_title || tenantRow?.nameLocal || tenantRow?.name || "News Portal";
+  const brandSlug = (tenantRow?.slug || "epaper").replace(/[^a-z0-9-]/gi, "-").toLowerCase() || "epaper";
 
   const isoDate = edition.date.toISOString();
   const dateStr = isoDate.slice(0, 10);

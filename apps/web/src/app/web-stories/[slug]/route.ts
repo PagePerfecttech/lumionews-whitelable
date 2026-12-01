@@ -155,6 +155,7 @@ ${textPageMarkup}
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
   });
 }

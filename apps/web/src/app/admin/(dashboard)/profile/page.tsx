@@ -78,11 +78,11 @@ export default async function ProfilePage() {
   const ah = (p: string) => tenantAdminHref(p, reqTenant.pathPrefix);
   const brandName = siteConfig.site_title || reqTenant.name || "News Portal";
   const session = await auth();
-  if (!session?.user) redirect("/login");
+  if (!session?.user) redirect(ah("/admin/login"));
   const userId = (session.user as any).id as string | undefined;
   const role = (session.user as any).role as string | undefined;
-  if (!userId) redirect("/login");
-  if (role === "REPORTER") redirect("/reporter/profile");
+  if (!userId) redirect(ah("/admin/login"));
+  if (role === "REPORTER") redirect(ah("/admin/reporter/profile"));
 
   const data = await prisma.user.findUnique({
     where: { id: userId },
@@ -131,7 +131,7 @@ export default async function ProfilePage() {
       _count: { select: { contents: true } },
     },
   });
-  if (!data) redirect("/login");
+  if (!data) redirect(ah("/admin/login"));
   const rp = decryptProfileFields(data.reporterProfile);
 
   const pill = ROLE_PILL[data.role] ?? ROLE_PILL.USER;

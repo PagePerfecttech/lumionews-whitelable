@@ -10,7 +10,9 @@ export async function GET() {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const rates = await prisma.preciousMetalRate.findMany({
+      where: tenantId ? { tenantId } : { tenantId: null },
       orderBy: [{ date: "desc" }, { city: "asc" }, { metal: "asc" }, { purity: "asc" }],
       take: 250,
     });
@@ -43,6 +45,7 @@ export async function POST(req: NextRequest) {
     if (b.metal === "GOLD" && !b.purity) {
       return NextResponse.json({ error: "Gold rows require a purity (22K or 24K)" }, { status: 400 });
     }
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const created = await prisma.preciousMetalRate.create({
       data: {
         city: b.city.trim(),
@@ -53,6 +56,7 @@ export async function POST(req: NextRequest) {
         unit: b.unit || "per gram",
         source: b.source ? String(b.source).trim() : null,
         active: b.active === undefined ? true : !!b.active,
+        tenantId,
       },
     });
     return NextResponse.json(created, { status: 201 });

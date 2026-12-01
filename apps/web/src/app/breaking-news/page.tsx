@@ -14,11 +14,10 @@ import { prisma } from "@rayalaseema/db";
 import { getTrendingArticles } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 
-// Breaking news changes fast - revalidate often.
-export const revalidate = 30;
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const reqTenant = await resolveRequestTenant();
@@ -26,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "బ్రేకింగ్ న్యూస్ | Breaking News",
     description:
       "తాజా బ్రేకింగ్ న్యూస్ అప్‌డేట్‌లు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ ముఖ్యాంశాలు.",
-    alternates: { canonical: `${reqTenant.siteUrl}${tenantPublicHref("/breaking-news", reqTenant.pathPrefix)}` },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/breaking-news") },
   };
 }
 

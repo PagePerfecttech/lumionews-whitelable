@@ -65,9 +65,10 @@ function parseConnString(conn: string): { accountName: string; accountKey: strin
 export function videoUploadSas(
   ext: string,
   contentType: string,
+  tenantOverrides?: TenantStorageOverrides,
 ): { uploadUrl: string; blobUrl: string } | null {
-  if (isR2Configured()) {
-    const r2Presigned = createR2PresignedUpload(ext, contentType, "videos");
+  if (isR2Configured() || tenantOverrides) {
+    const r2Presigned = createR2PresignedUpload(ext, contentType, "videos", tenantOverrides);
     if (r2Presigned) {
       return { uploadUrl: r2Presigned.uploadUrl, blobUrl: r2Presigned.publicUrl };
     }
@@ -189,7 +190,7 @@ export async function uploadKycDocument(
     try {
       const container = BlobServiceClient.fromConnectionString(CONN).getContainerClient(PRIVATE_CONTAINER);
       const blob = container.getBlockBlobClient(filename);
-      
+
       // ✅ SECURITY: Do NOT set Cache-Control to public
       // Private documents should not be cached by CDNs without authentication
       await blob.uploadData(buffer, {

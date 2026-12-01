@@ -1,11 +1,23 @@
+import { redirect } from "next/navigation";
 import { DesksTable, type DeskRow } from "./desks-table";
 import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
+
+export const dynamic = "force-dynamic";
 
 export default async function DesksPage() {
+  const prefix = await getServerTenantPrefix();
+  const session = await auth();
+  if (!session?.user) redirect(tenantAdminHref("/admin/login", prefix));
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+
   // Newest-first - admins almost always want to see "what did I just add?"
   // at the top. The auto-seed scripts (scripts/seed-desks.ts) populate
   // createdAt on insert too, so existing rows still group reasonably.
   const data = await prisma.desk.findMany({
+    where: tenantId ? { tenantId } : { tenantId: null },
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { contents: true } } },
   });

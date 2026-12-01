@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
-import { getTenantConfig } from "@rayalaseema/config";
+import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
 // POST /api/epaper/publish - body { editionId }
 // On PUBLISHED state transition, fire:
@@ -22,9 +24,18 @@ export async function POST(req: NextRequest) {
     const editionId = body?.editionId as string;
     if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
 
-    const edition = await prisma.epaperEdition.findUnique({ where: { id: editionId } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
     if (!edition.pdfUrl) return NextResponse.json({ error: "Render the edition first (no pdfUrl yet)" }, { status: 400 });
+
+    const reqTenant = await resolveRequestTenant();
+    const tenantSlug = reqTenant.slug || (edition.tenantId ? (await prisma.tenant.findUnique({ where: { id: edition.tenantId }, select: { slug: true } }))?.slug : undefined);
+    if (!(await isFeatureAllowed("enableEpaper", tenantSlug))) {
+      return NextResponse.json({ error: "Digital ePaper publishing is not enabled on your current plan.", code: "FEATURE_LOCKED" }, { status: 403 });
+    }
 
     // Step 1: flip workflow + active. Web /epaper picks the newest active+ready
     // automatically - no other change needed for web release.
@@ -33,10 +44,11 @@ export async function POST(req: NextRequest) {
       data: { active: true, workflowState: "PUBLISHED", status: "ready" },
     });
 
-    const brandTitle = getTenantConfig().name || "న్యూస్";
+    const tenantSlugForCfg = reqTenant.slug || (edition.tenantId ? (await prisma.tenant.findUnique({ where: { id: edition.tenantId }, select: { slug: true } }))?.slug : undefined);
+    const siteCfg = await getSiteConfig(tenantSlugForCfg);
+    const brandTitle = siteCfg.site_title || reqTenant.nameLocal || reqTenant.name || "న్యూస్";
     const headline = `${brandTitle} - ${edition.date.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" })} ఎడిషన్ విడుదలైంది`;
-    const siteUrl = process.env.SITE_URL || getTenantConfig().siteUrl;
-    const editionUrl = `${siteUrl}/epaper?date=${edition.date.toISOString().slice(0, 10)}`;
+    const editionUrl = tenantCanonicalUrl(reqTenant, `/epaper?date=${edition.date.toISOString().slice(0, 10)}`);
 
     const dispatched: Record<string, boolean> = { web: true, whatsapp: false, push: false, tweet: false };
     const skippedReason: Record<string, string> = {};

@@ -11,6 +11,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -47,6 +48,7 @@ const TYPES: readonly TypeMeta[] = [
 
 export default function NewContentPage() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [creating, setCreating] = useState<string | null>(null);
   const [error, setError] = useState("");
   const inflight = useRef(false);
@@ -61,7 +63,7 @@ export default function NewContentPage() {
     // This stops abandoned "Untitled" placeholder drafts from piling up.
     // KYC is enforced server-side on that first save (and the entry link is
     // already KYC-gated), so no eager check is needed here.
-    router.push(`/admin/content/_create?type=${chosenType}`);
+    router.push(adminHref(`/admin/content/_create?type=${chosenType}`));
   };
 
   return (
@@ -70,7 +72,7 @@ export default function NewContentPage() {
         <div style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 32px 64px" }}>
           {/* Back link */}
           <Link
-            href="/admin/content"
+            href={adminHref("/admin/content")}
             style={{
               display: "inline-flex",
               alignItems: "center",

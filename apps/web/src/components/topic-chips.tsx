@@ -6,10 +6,13 @@
 import Link from "next/link";
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-const getTopTopics = cache(async () => {
+const getTopTopics = cache(async (tenantId: string | null) => {
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
   return prisma.tag.findMany({
-    where: { status: "APPROVED", kind: { not: "OTHER" }, articleCount: { gte: 10 } },
+    where: { ...tenantWhere, status: "APPROVED", kind: { not: "OTHER" }, articleCount: { gte: 10 } },
     orderBy: { articleCount: "desc" },
     take: 18,
     select: { slug: true, name: true },
@@ -17,7 +20,9 @@ const getTopTopics = cache(async () => {
 });
 
 export async function TopicChips() {
-  const topics = await getTopTopics();
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const topics = await getTopTopics(reqTenant.tenantId);
   if (topics.length === 0) return null;
 
   return (
@@ -33,7 +38,7 @@ export async function TopicChips() {
           {topics.map((t) => (
             <Link
               key={t.slug}
-              href={`/tag/${t.slug}`}
+              href={ph(`/tag/${t.slug}`)}
               style={{
                 display: "inline-flex", alignItems: "center", gap: 6,
                 padding: "5px 12px", background: "#fff",
@@ -49,10 +54,10 @@ export async function TopicChips() {
       {/* Daily-habit hooks - the horoscope/gold/weather pages already exist;
           this is their rail surface (anatomy #9's daily hooks). */}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12, paddingTop: 10, borderTop: "1px dashed #e5e5e5" }}>
-        <Link href="/horoscope" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>రాశి ఫలాలు</Link>
-        <Link href="/gold-rate" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>బంగారం ధరలు</Link>
-        <Link href="/weather" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>వాతావరణం</Link>
-        <Link href="/mandi-prices" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>మండి ధరలు</Link>
+        <Link href={ph("/horoscope")} style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>రాశి ఫలాలు</Link>
+        <Link href={ph("/gold-rate")} style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>బంగారం ధరలు</Link>
+        <Link href={ph("/weather")} style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>వాతావరణం</Link>
+        <Link href={ph("/mandi-prices")} style={{ fontSize: 12.5, fontWeight: 700, color: "var(--color-brand)", textDecoration: "none" }}>మండి ధరలు</Link>
         </div>
       </div>
     </div>

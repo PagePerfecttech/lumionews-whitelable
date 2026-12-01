@@ -4,15 +4,22 @@
 // version inside the editor before publishing.
 
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { VersionsClient } from "./versions-client";
 
 export const dynamic = "force-dynamic";
 
 export default async function VersionsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const tpl = await prisma.template.findUnique({ where: { id } });
+  const [prefix, session, { id }] = await Promise.all([getServerTenantPrefix(), auth(), params]);
+  if (!session?.user) redirect(tenantAdminHref("/admin/login", prefix));
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+  const tpl = await prisma.template.findFirst({
+    where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+  });
   if (!tpl) return notFound();
 
   const versions = await prisma.templateVersion.findMany({
@@ -37,7 +44,7 @@ export default async function VersionsPage({ params }: { params: Promise<{ id: s
       <main style={{ marginLeft: 240, flex: 1, padding: "24px 28px" }}>
         <div style={{ marginBottom: 14 }}>
           <Link
-            href={`/page-builder/templates/${tpl.id}`}
+            href={tenantAdminHref(`/admin/page-builder/templates/${tpl.id}`, prefix)}
             style={{ color: "#6b7280", textDecoration: "none", fontSize: 13 }}
           >
             ← Back to editor

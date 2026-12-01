@@ -51,19 +51,20 @@ function idSuffix(id: string): string {
  * No id suffix - Content.slug is DB-unique, so the slug alone is the key.
  * If `slug` is missing (e.g. BREAKING_NEWS), returns `#`.
  */
-export function articleHref(a: ArticleLink): string {
+export function articleHref(a: ArticleLink, tenantPrefix?: string): string {
+  const p = tenantPrefix ? tenantPrefix.replace(/\/+$/, "") : "";
   if (!a.slug) return "#";
   const c = a.constituency;
   if (c?.slug && c.district?.slug) {
     // Eponymous district-HQ constituency (slug === district slug, e.g. Kurnool):
     // collapse to one segment so the URL isn't /telugu-news/kurnool/kurnool/...
-    if (c.slug === c.district.slug) return `/telugu-news/${c.district.slug}/${a.slug}`;
-    return `/telugu-news/${c.district.slug}/${c.slug}/${a.slug}`;
+    if (c.slug === c.district.slug) return `${p}/telugu-news/${c.district.slug}/${a.slug}`;
+    return `${p}/telugu-news/${c.district.slug}/${c.slug}/${a.slug}`;
   }
   if (a.category?.slug) {
-    return `/telugu-news/${a.category.slug}/${a.slug}`;
+    return `${p}/telugu-news/${a.category.slug}/${a.slug}`;
   }
-  return `/telugu-news/${a.slug}`;
+  return `${p}/telugu-news/${a.slug}`;
 }
 
 /**

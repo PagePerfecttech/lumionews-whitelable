@@ -6,9 +6,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 export function PhoneForm({ initialPhone }: { initialPhone: string }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [phone, setPhone] = useState(initialPhone);
   const [busy, setBusy] = useState(false);
 
@@ -35,7 +37,7 @@ export function PhoneForm({ initialPhone }: { initialPhone: string }) {
         return;
       }
       toast.success("Phone updated.");
-      router.push("/profile");
+      router.push(adminHref("/admin/profile"));
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Network error");
@@ -67,7 +69,7 @@ export function PhoneForm({ initialPhone }: { initialPhone: string }) {
         )}
       </div>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button onClick={save} disabled={busy || invalid || !dirty}>

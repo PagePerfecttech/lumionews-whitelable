@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 // Zodiac glyphs kept (content, not chrome - readers recognize them)
 const rashiList = [
@@ -26,6 +27,7 @@ const IconStar = () => (
 );
 
 export function HoroscopeWidget() {
+  const { publicHref } = useTenantPaths();
   const [myRashi, setMyRashi] = useState<string | null>(null);
   const [prediction, setPrediction] = useState("");
 
@@ -44,7 +46,7 @@ export function HoroscopeWidget() {
 
   return (
     <div className="panel" style={{ marginTop: "var(--sp-2)" }}>
-      <Link href="/horoscope" className="section-head" style={{ textDecoration: "none" }}>
+      <Link href={publicHref("/horoscope")} className="section-head" style={{ textDecoration: "none" }}>
         <span className="section-head__icon"><IconStar /></span>
         <span className="section-head__label">రాశి ఫలాలు</span>
         <span className="section-head__tail">12 rashis →</span>
@@ -61,14 +63,14 @@ export function HoroscopeWidget() {
             <p style={{ fontSize: "var(--t-sm)", color: "var(--n-600)", lineHeight: 1.6, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical" as const, overflow: "hidden", margin: 0 }}>
               {prediction}
             </p>
-            <Link href="/horoscope" className="link-hover" style={{ fontSize: "var(--t-xs)", color: "var(--brand)", fontWeight: "var(--w-emp)" as any, textDecoration: "none", marginTop: "var(--sp-2)", display: "inline-block" }}>
+            <Link href={publicHref("/horoscope")} className="link-hover" style={{ fontSize: "var(--t-xs)", color: "var(--brand)", fontWeight: "var(--w-emp)" as any, textDecoration: "none", marginTop: "var(--sp-2)", display: "inline-block" }}>
               పూర్తి ఫలాలు →
             </Link>
           </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "var(--sp-1)" }}>
             {rashiList.map((r) => (
-              <Link key={r.id} href="/horoscope" style={{
+              <Link key={r.id} href={publicHref("/horoscope")} style={{
                 textDecoration: "none", display: "flex", flexDirection: "column",
                 alignItems: "center", padding: "var(--sp-2) 2px", borderRadius: "var(--r-sm)",
                 background: "var(--n-50)", fontSize: "var(--t-xs)", fontWeight: "var(--w-emp)" as any, color: "var(--n-600)",

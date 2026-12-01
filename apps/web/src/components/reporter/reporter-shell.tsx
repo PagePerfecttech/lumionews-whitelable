@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Home, FileText, Wallet, User, Plus } from "lucide-react";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { getTenantConfig } from "@rayalaseema/config";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 type KycStatus = "PENDING" | "SUBMITTED" | "VERIFIED" | "REJECTED";
 
@@ -29,8 +29,18 @@ export function ReporterShell({
   children: ReactNode;
   kycStatus?: KycStatus;
 }) {
-  const pathname = usePathname();
+  const { adminHref, internalPathname } = useTenantPaths();
   const router = useRouter();
+  const [siteCfg, setSiteCfg] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    fetch("/api/config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d && typeof d === "object") setSiteCfg(d);
+      })
+      .catch(() => {});
+  }, []);
 
   const onFabClick = (e: React.MouseEvent) => {
     if (kycStatus === "VERIFIED") return; // let the Link navigate
@@ -46,7 +56,7 @@ export function ReporterShell({
         description: "Please re-upload the documents flagged by the admin.",
         action: {
           label: "Re-upload",
-          onClick: () => router.push("/reporter/profile#kyc"),
+          onClick: () => router.push(adminHref("/admin/reporter/profile#kyc")),
         },
       });
       return;
@@ -56,19 +66,21 @@ export function ReporterShell({
       description: "We need your identity verified before you can start writing articles.",
       action: {
         label: "Upload now",
-        onClick: () => router.push("/reporter/profile#kyc"),
+        onClick: () => router.push(adminHref("/admin/reporter/profile#kyc")),
       },
     });
   };
 
   const tabs = [
-    { href: "/reporter", label: "Home", icon: Home },
-    { href: "/reporter/articles", label: "Articles", icon: FileText },
-    { href: "/reporter/earnings", label: "Earnings", icon: Wallet },
-    { href: "/reporter/profile", label: "Profile", icon: User },
+    { href: adminHref("/admin/reporter"), match: "/admin/reporter", label: "Home", icon: Home },
+    { href: adminHref("/admin/reporter/articles"), match: "/admin/reporter/articles", label: "Articles", icon: FileText },
+    { href: adminHref("/admin/reporter/earnings"), match: "/admin/reporter/earnings", label: "Earnings", icon: Wallet },
+    { href: adminHref("/admin/reporter/profile"), match: "/admin/reporter/profile", label: "Profile", icon: User },
   ];
 
-  const tenant = getTenantConfig();
+  const brandName = siteCfg.site_title || siteCfg.publisher_brand_name || "News Portal";
+  const brandColor = siteCfg.brand_color || "#B91414";
+  const whiteLogo = siteCfg.logo_white_url || "";
 
   return (
     <div style={{ minHeight: "100vh", background: "#f3f4f6", display: "flex", flexDirection: "column" }}>
@@ -77,7 +89,7 @@ export function ReporterShell({
           the native Expo header does. */}
       <header
         style={{
-          background: tenant.theme.primaryColor,
+          background: brandColor,
           padding: "18px 20px",
           borderBottomLeftRadius: 20,
           borderBottomRightRadius: 20,
@@ -89,14 +101,14 @@ export function ReporterShell({
           zIndex: 40,
         }}
       >
-        {tenant.assets.logoHorizontalWhite && tenant.assets.logoHorizontalWhite !== "/logo-horizontal-white.webp" ? (
-          <img src={tenant.assets.logoHorizontalWhite} alt={tenant.name} style={{ height: 32, display: "block" }} />
+        {whiteLogo ? (
+          <img src={whiteLogo} alt={brandName} style={{ height: 32, display: "block" }} />
         ) : (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#fff", fontWeight: 700, fontSize: 16 }}>
             <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 28, height: 28, borderRadius: 6, background: "rgba(255,255,255,0.2)", fontSize: 12, fontWeight: 800 }}>
-              {(tenant.shortName || tenant.name || "NP").slice(0, 3)}
+              {brandName.slice(0, 3).toUpperCase()}
             </span>
-            <span>{tenant.name}</span>
+            <span>{brandName}</span>
           </span>
         )}
       </header>
@@ -130,9 +142,9 @@ export function ReporterShell({
           Earnings, Profile, and the editor itself. For un-verified reporters
           the FAB stays visible but the click is intercepted and a contextual
           toast explains the KYC state. */}
-      {(pathname === "/reporter" || pathname === "/reporter/articles") && (
+      {(internalPathname === "/admin/reporter" || internalPathname === "/admin/reporter/articles") && (
         <Link
-          href="/reporter/articles/new"
+          href={adminHref("/admin/reporter/articles/new")}
           aria-label="New article"
           className="reporter-fab"
           onClick={onFabClick}
@@ -144,11 +156,11 @@ export function ReporterShell({
       {/* Bottom tab bar - fixed to the viewport, matching the native tab bar */}
       <nav className="reporter-tabs">
         {tabs.map((t) => {
-          // Home is active only on exact /reporter; deeper tabs match either
+          // Home is active only on exact /admin/reporter; deeper tabs match either
           // the tab path or any nested path under it.
-          const active = t.href === "/reporter"
-            ? pathname === "/reporter"
-            : pathname === t.href || pathname.startsWith(t.href + "/");
+          const active = t.match === "/admin/reporter"
+            ? internalPathname === "/admin/reporter"
+            : internalPathname === t.match || internalPathname.startsWith(t.match + "/");
           const Icon = t.icon;
           return (
             <Link

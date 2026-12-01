@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { buildEpubForEdition } from "@/lib/epaper/epub-builder";
-import { uploadBuffer } from "@/lib/blob";
+import { uploadBuffer, resolveTenantStorageOverrides } from "@/lib/blob";
 
 // POST /api/epaper/edition/[id]/epub
 //
@@ -15,8 +16,16 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ id: s
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true, tenantId: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+
     const { buffer, filename } = await buildEpubForEdition(id);
-    const url = await uploadBuffer(buffer, "epub", "application/epub+zip");
+    const tenantOverrides = await resolveTenantStorageOverrides(edition.tenantId);
+    const url = await uploadBuffer(buffer, "epub", "application/epub+zip", tenantOverrides);
     return NextResponse.json({ ok: true, url, filename, sizeBytes: buffer.byteLength });
   } catch (e) { return apiError(e); }
 }

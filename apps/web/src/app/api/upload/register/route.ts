@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 import { checkRateLimit } from "@/lib/rate-limit";
 import sharp from "sharp";
 
@@ -137,14 +138,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!blobConfigured()) {
+    const reqTenant = await resolveRequestTenant();
+    const tenantOverrides = await resolveTenantStorageOverrides(reqTenant.tenantId || reqTenant.slug || null);
+    if (!blobConfigured() && !tenantOverrides) {
       return NextResponse.json(
         { error: "AZURE_STORAGE_CONNECTION_STRING not configured" },
         { status: 503 },
       );
     }
 
-    const url = await uploadBuffer(buffer, EXT_BY_TYPE[file.type], file.type);
+    const url = await uploadBuffer(buffer, EXT_BY_TYPE[file.type], file.type, tenantOverrides);
     return NextResponse.json({ url, size: file.size });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message || "Upload failed" }, { status: 500 });

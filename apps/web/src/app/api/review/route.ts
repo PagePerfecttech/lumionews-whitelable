@@ -343,7 +343,7 @@ export async function POST(req: NextRequest) {
           // Re-run auto-assignment so the article goes to a fresh
           // least-loaded sub-editor (the original may now be overloaded or
           // out of the category). Stage 2.
-          const nextReviewer = await pickLeastLoadedReviewer(prisma, article.categoryId, { tx });
+          const nextReviewer = await pickLeastLoadedReviewer(prisma, article.categoryId, { tx, tenantId: tenantId ?? null });
           await tx.content.update({
             where: { id: articleId },
             data: { status: "SUBMITTED", assignedReviewerId: nextReviewer },

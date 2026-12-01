@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
@@ -10,27 +9,36 @@ import { CricketScoreClient } from "@/components/cricket-score-client";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
 import { Trophy, Flame, ChevronRight, Newspaper } from "lucide-react";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const tenant = getTenantConfig();
-  const config = (await getSiteConfig().catch(() => ({}))) as Record<string, string>;
-  const siteName = config.site_title || config.site_title_local || tenant.name;
+  const reqTenant = await resolveRequestTenant();
+  const config = (await getSiteConfig(reqTenant.slug || undefined).catch(() => ({}))) as Record<string, string>;
+  const siteName = reqTenant.nameLocal || reqTenant.name || config.site_title || "NewsLinks";
+  const canonical = tenantCanonicalUrl(reqTenant, "/cricket");
 
   return {
     title: `లైవ్ క్రికెట్ స్కోర్లు | Live Cricket Scores - ${siteName}`,
     description: `రియల్ టైమ్ లైవ్ క్రికెట్ స్కోర్లు, బాల్-బై-బాల్ అప్‌డేట్స్, రాబోయే మ్యాచ్ షెడ్యూల్స్ మరియు క్రికెట్ వార్తలు - ${siteName}.`,
+    alternates: { canonical },
     openGraph: {
       title: `Live Cricket Scores & Fixtures | ${siteName}`,
       description: `Live cricket scores, match updates, scorecards and breaking sports news.`,
+      url: canonical,
     },
   };
 }
 
 export default async function CricketPage() {
-  const tenant = getTenantConfig();
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const tenantSlug = reqTenant.slug || undefined;
+
   const [rawConfig, cricketConfig, cricketData] = await Promise.all([
-    getSiteConfig().catch(() => ({})),
-    getCricketConfig().catch(() => ({
+    getSiteConfig(tenantSlug).catch(() => ({})),
+    getCricketConfig(reqTenant.tenantId || tenantSlug).catch(() => ({
       enabled: false,
       apiKey: "",
       provider: "cricapi" as const,
@@ -38,7 +46,7 @@ export default async function CricketPage() {
       showWidget: true,
       refreshSeconds: 45,
     })),
-    fetchCricketScores().catch(() => ({
+    fetchCricketScores(false, reqTenant.tenantId || tenantSlug).catch(() => ({
       enabled: false,
       provider: "cricapi",
       matches: [],
@@ -47,11 +55,11 @@ export default async function CricketPage() {
   ]);
 
   const config = rawConfig as Record<string, string>;
-  const siteName = config.site_title || config.site_title_local || tenant.name;
+  const siteName = reqTenant.nameLocal || reqTenant.name || config.site_title || "News";
 
   // Fetch recent sports articles
   const sportsCategory = await prisma.category.findFirst({
-    where: { slug: { in: ["sports", "cricket", "kreedalu"] } },
+    where: { slug: { in: ["sports", "cricket", "kreedalu"] }, ...tenantWhere },
     select: { id: true },
   }).catch(() => null);
 
@@ -59,6 +67,8 @@ export default async function CricketPage() {
     where: {
       type: "ARTICLE",
       status: "PUBLISHED",
+      deletedAt: null,
+      ...tenantWhere,
       OR: [
         ...(sportsCategory ? [{ categoryId: sportsCategory.id }] : []),
         { title: { contains: "cricket", mode: "insensitive" as const } },

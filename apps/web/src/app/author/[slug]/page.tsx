@@ -9,7 +9,7 @@ import { cleanHeadline } from "@/lib/slug";
 import { buildPersonSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
 import { getSiteConfig } from "@/lib/db-queries";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 
 // Phase A2 (#193) - route now keys on User.publicProfileSlug, not User.id.
@@ -32,9 +32,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const tenantWhere = getTenantContentWhere(reqTenant);
   const author = await fetchAuthor(slug, tenantWhere);
   if (!author) return { title: "Author not found" };
-  const siteConfig = await getSiteConfig();
+  const siteConfig = await getSiteConfig(reqTenant.slug || undefined);
   const brandName = siteConfig.site_title || reqTenant.name || "News Portal";
-  const canonical = `${reqTenant.siteUrl}${tenantPublicHref(`/author/${author.publicProfileSlug}`, reqTenant.pathPrefix)}`;
+  const canonical = tenantCanonicalUrl(reqTenant, `/author/${author.publicProfileSlug}`);
   return {
     title: `${author.name} | ${brandName}`,
     description: author.bio || `${author.name}, ${author.role} at ${brandName}. Read all articles by ${author.name}.`,

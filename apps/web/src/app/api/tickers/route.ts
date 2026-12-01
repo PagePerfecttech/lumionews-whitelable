@@ -1,40 +1,57 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getApGoldRates } from "@/lib/lalithaa-rates";
 import { fetchCricketScores, getCricketConfig } from "@/lib/cricket-service";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
-// Force this handler to be re-discovered by Turbopack after stale routing
-// state; touch this comment if /api/tickers ever 404s in dev.
-// Cache 5 min
-let cache: any = null;
-let cacheTime = 0;
+// Cache per tenant for 5 min
+const tenantCaches = new Map<string, { data: any; time: number }>();
 const TTL = 5 * 60 * 1000;
 
-export async function GET() {
-  if (cache && Date.now() - cacheTime < TTL) {
-    return NextResponse.json(cache);
+export async function GET(req: NextRequest) {
+  const reqTenant = await resolveRequestTenant();
+  const cacheKey = reqTenant.tenantId || reqTenant.slug || "platform";
+  const cached = tenantCaches.get(cacheKey);
+
+  if (cached && Date.now() - cached.time < TTL) {
+    return NextResponse.json(cached.data);
   }
 
-  const [mandi, bullion, forex, cricket] = await Promise.all([
-    getMandiPrices(),
-    getBullionPrices(),
-    getForexRates(),
-    getCricketScores(),
+  const tenantSlug = reqTenant.slug || undefined;
+  const [mandiAllowed, goldAllowed] = await Promise.all([
+    isFeatureAllowed("enableMandiRates", tenantSlug),
+    isFeatureAllowed("enablePreciousMetals", tenantSlug),
   ]);
 
-  cache = { mandi, bullion, forex, cricket, updatedAt: new Date().toISOString() };
-  cacheTime = Date.now();
+  const [mandi, bullion, forex, cricket] = await Promise.all([
+    mandiAllowed ? getMandiPrices(reqTenant.tenantId) : Promise.resolve([]),
+    goldAllowed ? getBullionPrices(reqTenant.tenantId) : Promise.resolve([]),
+    getForexRates(),
+    getCricketScores(reqTenant.tenantId || reqTenant.slug || null),
+  ]);
 
-  return NextResponse.json(cache, {
+  const data = {
+    mandi,
+    bullion,
+    forex,
+    cricket,
+    tenant: reqTenant.slug,
+    updatedAt: new Date().toISOString(),
+  };
+  tenantCaches.set(cacheKey, { data, time: Date.now() });
+
+  return NextResponse.json(data, {
     headers: { "Cache-Control": "public, s-maxage=300" },
   });
 }
 
 // ====== MANDI: from our DB ======
-async function getMandiPrices() {
+async function getMandiPrices(tenantId?: string | null) {
   try {
+    const tenantFilter = tenantId ? { OR: [{ tenantId }, { tenantId: null }] } : { tenantId: null };
     return await prisma.mandiPrice.findMany({
-      where: { active: true },
+      where: { active: true, ...tenantFilter },
       orderBy: { date: "desc" },
       take: 10,
     });
@@ -54,7 +71,7 @@ async function getMandiPrices() {
 //      shape. Capped at 500 req/month but we only hit it when path 1 fails.
 //   3. Forex-derived approximation (USD/INR × international spot estimate).
 //   4. Hardcoded defaults so the ticker bar never shows zero.
-async function getBullionPrices() {
+async function getBullionPrices(tenantId?: string | null) {
   const OZ_TO_GRAM = 31.1035;
 
   // Method 0 (primary): PreciousMetalRate DB rows - editor-entered LOCAL
@@ -67,8 +84,9 @@ async function getBullionPrices() {
   // entries from days ago don't pollute the strip.
   try {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const tenantFilter = tenantId ? { OR: [{ tenantId }, { tenantId: null }] } : { tenantId: null };
     const rows = await prisma.preciousMetalRate.findMany({
-      where: { active: true, date: { gte: since } },
+      where: { active: true, date: { gte: since }, ...tenantFilter },
       orderBy: [{ city: "asc" }, { metal: "asc" }, { purity: "asc" }, { date: "desc" }],
     });
     if (rows.length > 0) {
@@ -145,7 +163,7 @@ async function getBullionPrices() {
         ];
       }
     }
-  } catch {}
+  } catch { }
 
   // Method 2: GoldAPI.io (fallback). Requires GOLDAPI_KEY env var; the
   // previously-shipped "goldapi-demo" placeholder is no longer accepted.
@@ -174,7 +192,7 @@ async function getBullionPrices() {
         { name: "వెండి", nameEn: "Silver", price: Math.round(silver.price_gram), unit: "గ్రాము", change: silver.ch ? parseFloat(silver.ch_pct?.toFixed(2)) : 0 },
       ];
     }
-  } catch {}
+  } catch { }
 
   // Method 2: Fallback - calculate from forex rates
   try {
@@ -221,13 +239,13 @@ async function getForexRates() {
 }
 
 // ====== CRICKET: live scores powered by cricket-service ======
-async function getCricketScores() {
+async function getCricketScores(tenantIdOrSlug?: string | null) {
   try {
-    const config = await getCricketConfig();
+    const config = await getCricketConfig(tenantIdOrSlug);
     if (!config.enabled || !config.showInTicker) {
       return null;
     }
-    const result = await fetchCricketScores();
+    const result = await fetchCricketScores(false, tenantIdOrSlug);
     return result.matches.length > 0 ? result.matches.slice(0, 3) : null;
   } catch {
     return null;

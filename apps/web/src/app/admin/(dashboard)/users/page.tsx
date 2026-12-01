@@ -43,6 +43,7 @@ import { toast } from "sonner";
 import { isProtectedUser } from "@/lib/protected-users";
 import { roleLetter } from "@/lib/user-code-format";
 import Link from "next/link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import {
   useCallback,
   useEffect,
@@ -229,6 +230,7 @@ function fmtDate(iso: string) {
 // ------------------------------ Page ------------------------------
 
 export default function UsersPage() {
+  const { adminHref } = useTenantPaths();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -485,14 +487,14 @@ export default function UsersPage() {
           const reporterId = row.original.reporterProfileId;
           if (!reporterId) return <span className="text-muted-foreground">-</span>;
           return count > 0 ? (
-            <Link href={`/profile-requests?reporterId=${reporterId}`}>
+            <Link href={adminHref(`/admin/profile-requests?reporterId=${reporterId}`)}>
               <Button size="sm" variant="default" className="h-7 gap-1.5 px-2.5">
                 <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px] tabular-nums">{count}</Badge>
                 Review
               </Button>
             </Link>
           ) : (
-            <Link href={`/profile-requests?reporterId=${reporterId}&status=ALL`}>
+            <Link href={adminHref(`/admin/profile-requests?reporterId=${reporterId}&status=ALL`)}>
               <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs">View</Button>
             </Link>
           );
@@ -1135,6 +1137,7 @@ function RowActions({
   onResetPassword: (row: UserRow) => void;
   onPressCard: (row: UserRow) => void;
 }) {
+  const { adminHref } = useTenantPaths();
   const isReporter = row.role === "REPORTER";
   // Seed accounts skip the KYC workflow entirely - they're built-in
   // logins, not real reporters. Hide the "Verify KYC" action and the
@@ -1178,7 +1181,7 @@ function RowActions({
             )}
             {hasUpdates && reporterPid && (
               <DropdownMenuItem asChild>
-                <Link href={`/profile-requests?reporterId=${reporterPid}`}>
+                <Link href={adminHref(`/admin/profile-requests?reporterId=${reporterPid}`)}>
                   Review {row.pendingUpdates} profile update{row.pendingUpdates === 1 ? "" : "s"}
                 </Link>
               </DropdownMenuItem>

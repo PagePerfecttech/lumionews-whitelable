@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
-import { sanitizeCustomDomain, verifyDomainDns } from "@/lib/domain-verify";
+import { sanitizeCustomDomain, verifyDomainDns, provisionCloudflareCustomHostname } from "@/lib/domain-verify";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +49,9 @@ export async function POST(req: NextRequest) {
     }
 
     const dnsResult = await verifyDomainDns(targetDomain);
+    const cfResult = dnsResult.verified
+      ? await provisionCloudflareCustomHostname(targetDomain)
+      : null;
 
     await prisma.tenant.update({
       where: { id: tenant.id },
@@ -61,6 +64,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       ...dnsResult,
+      cloudflare: cfResult,
     });
   } catch (err: any) {
     return NextResponse.json(

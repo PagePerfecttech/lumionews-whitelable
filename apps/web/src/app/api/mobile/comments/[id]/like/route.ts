@@ -1,19 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, Prisma } from "@rayalaseema/db";
-import { blockedResponse, getAppUser, unauthorizedResponse } from "@/lib/mobile-auth";
+import { blockedResponse, getAppUser, unauthorizedResponse, assertMobileApiAllowed } from "@/lib/mobile-auth";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
-// POST /api/mobile/comments/:id/like - toggle -> { liked, likeCount }
-//
-// The existence check, the like row and the denormalized counter all move
-// inside one interactive transaction: doing the read outside it let two
-// concurrent taps both decide "not liked yet" and race into a primary-key
-// violation on app_comment_likes.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const notAllowed = await assertMobileApiAllowed();
+  if (notAllowed) return notAllowed;
   const me = await getAppUser(req);
   if (!me) return unauthorizedResponse();
   if (me.blocked) return blockedResponse();
 
+  const reqTenant = await resolveRequestTenant();
   const { id } = await params;
+  const owned = await prisma.appComment.findFirst({
+    where: { id, content: getTenantContentWhere(reqTenant) },
+    select: { id: true },
+  });
+  if (!owned) return NextResponse.json({ error: "comment not found" }, { status: 404 });
   const key = { commentId_userId: { commentId: id, userId: me.id } };
 
   let result: { liked: boolean; likeCount: number } | null;

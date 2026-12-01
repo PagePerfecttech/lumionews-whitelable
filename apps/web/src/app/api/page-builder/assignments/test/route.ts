@@ -15,8 +15,13 @@ export async function GET(req: NextRequest) {
     const url = req.nextUrl.searchParams.get("url") || "";
     if (!url) return NextResponse.json({ error: "url query param required" }, { status: 400 });
 
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const rows = await prisma.templateAssignment.findMany({
-      where: { active: true, template: { isPublished: true } },
+      where: {
+        active: true,
+        ...(tenantId ? { tenantId } : { tenantId: null }),
+        template: { isPublished: true },
+      },
       include: { template: { select: { id: true, name: true, slug: true, isPublished: true } } },
     });
     const winner = resolveAssignment(

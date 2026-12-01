@@ -5,7 +5,6 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 function escXml(s: string): string {
@@ -18,32 +17,29 @@ function cdata(s: string): string {
 
 export async function GET() {
   const reqTenant = await resolveRequestTenant();
-  const [config, tenant] = await Promise.all([
-    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
-    Promise.resolve(getTenantConfig()),
-  ]);
-  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || tenant.siteUrl || "https://newslinks.in");
-  const brand = config.site_title || tenant.name || "News";
-  const desc = config.site_description || tenant.description || "Latest Telugu News";
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || "https://newslinks.in");
+  const brand = reqTenant.name || config.site_title || "News";
+  const desc = config.site_description || "Latest Telugu News";
 
   const articles = reqTenant.isPlatformHost
     ? []
     : await prisma.content.findMany({
-        where: {
-          type: "ARTICLE",
-          status: "PUBLISHED",
-          deletedAt: null,
-          indexTier: { not: "BRIEF" },
-          ...getTenantContentWhere(reqTenant),
-        },
-    select: {
-      id: true, slug: true, title: true, summary: true, publishedAt: true,
-      category: { select: { slug: true } },
-      constituency: { select: { slug: true, district: { select: { slug: true } } } },
-    },
-    orderBy: { publishedAt: "desc" },
-    take: 50,
-  });
+      where: {
+        type: "ARTICLE",
+        status: "PUBLISHED",
+        deletedAt: null,
+        indexTier: { not: "BRIEF" },
+        ...getTenantContentWhere(reqTenant),
+      },
+      select: {
+        id: true, slug: true, title: true, summary: true, publishedAt: true,
+        category: { select: { slug: true } },
+        constituency: { select: { slug: true, district: { select: { slug: true } } } },
+      },
+      orderBy: { publishedAt: "desc" },
+      take: 50,
+    });
 
   const now = new Date().toUTCString();
   const items = articles.map((a) => {
@@ -76,6 +72,7 @@ ${items}
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
       "Cache-Control": "public, max-age=300, s-maxage=300",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
   });
 }

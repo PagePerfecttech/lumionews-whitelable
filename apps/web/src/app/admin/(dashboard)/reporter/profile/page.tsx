@@ -12,6 +12,8 @@ import { UserCodeChip } from "@/components/user-code-chip";
 import { getUserPressCard } from "@/lib/press-card/service";
 import { PRESS_CARD_STATUS_LABEL } from "@/lib/press-card/labels";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 
 // Reporter Profile - mirrors the Expo ProfileScreen.
 // Avatar hero • role + KYC pills • optional KYC rejection box •
@@ -30,15 +32,16 @@ const KYC_PILL: Record<string, { label: string; bg: string; text: string }> = {
 };
 
 export default async function ReporterProfilePage() {
-  const tenant = getTenantConfig();
-  const siteConfig = await getSiteConfig();
-  const brandName = siteConfig.site_title || tenant.name || "News Portal";
+  const reqTenant = await resolveRequestTenant();
+  const ah = (p: string) => tenantAdminHref(p, reqTenant.pathPrefix);
+  const siteConfig = await getSiteConfig(reqTenant.slug || undefined);
+  const brandName = siteConfig.site_title || reqTenant.name || "News Portal";
   const session = await auth();
-  if (!session?.user) redirect("/login");
+  if (!session?.user) redirect(ah("/admin/login"));
   const userId = (session.user as any).id as string | undefined;
   const role = (session.user as any).role as string | undefined;
-  if (role && role !== "REPORTER") redirect("/");
-  if (!userId) redirect("/login");
+  if (role && role !== "REPORTER") redirect(ah("/admin"));
+  if (!userId) redirect(ah("/admin/login"));
 
   const data = await prisma.user.findUnique({
     where: { id: userId },
@@ -68,7 +71,7 @@ export default async function ReporterProfilePage() {
       },
     },
   });
-  if (!data) redirect("/login");
+  if (!data) redirect(ah("/admin/login"));
 
   const p = data.reporterProfile;
 
@@ -206,7 +209,7 @@ export default async function ReporterProfilePage() {
             a subtitle summary and a chevron, but don't link anywhere. */}
         <MenuGroup>
           <MenuRow
-            href="/reporter/profile/personal"
+            href={ah("/admin/reporter/profile/personal")}
             iconBg="#3b82f614"
             iconColor="#3b82f6"
             iconPath="M16 14c-1.5 0-3.5 1-4 2-.5 1 1 2 4 2s4.5-1 4-2c-.5-1-2.5-2-4-2zM12 12a4 4 0 100-8 4 4 0 000 8z"
@@ -218,7 +221,7 @@ export default async function ReporterProfilePage() {
           />
           <Divider />
           <MenuRow
-            href="/reporter/profile/address"
+            href={ah("/admin/reporter/profile/address")}
             iconBg="#16a34a14"
             iconColor="#16a34a"
             iconPath="M12 21s-7-7.5-7-12a7 7 0 1114 0c0 4.5-7 12-7 12zm0-10a2 2 0 100-4 2 2 0 000 4z"
@@ -227,7 +230,7 @@ export default async function ReporterProfilePage() {
           />
           <Divider />
           <MenuRow
-            href="/reporter/profile/kyc"
+            href={ah("/admin/reporter/profile/kyc")}
             id="kyc"
             iconBg="#FF2C2C14"
             iconColor="#FF2C2C"
@@ -240,7 +243,7 @@ export default async function ReporterProfilePage() {
 
         <MenuGroup>
           <MenuRow
-            href="/reporter/profile/bank"
+            href={ah("/admin/reporter/profile/bank")}
             iconBg="#a855f714"
             iconColor="#a855f7"
             iconPath="M2 7h20v10H2zm0 4h20M6 15h2"
@@ -252,7 +255,7 @@ export default async function ReporterProfilePage() {
 
         <MenuGroup>
           <MenuRow
-            href="/reporter/earnings"
+            href={ah("/admin/reporter/earnings")}
             iconBg="#0ea5e914"
             iconColor="#0ea5e9"
             iconPath="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"
@@ -261,7 +264,7 @@ export default async function ReporterProfilePage() {
           />
           <Divider />
           <MenuRow
-            href="/reporter/profile/press-card"
+            href={ah("/admin/reporter/profile/press-card")}
             iconBg="#D5000014"
             iconColor="#D50000"
             iconPath="M3 5h18v14H3zM7 9h4v6H7zm7 0h4M14 12h4M14 15h3"
@@ -300,7 +303,7 @@ export default async function ReporterProfilePage() {
 
         <MenuGroup>
           <MenuRow
-            href="/reporter/profile/phone"
+            href={ah("/admin/reporter/profile/phone")}
             iconBg="#FF2C2C14"
             iconColor="#FF2C2C"
             iconPath="M12 11a4 4 0 100-8 4 4 0 000 8zM6 21v-2a4 4 0 014-4h4a4 4 0 014 4v2"

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImageUpload } from "@/components/image-upload";
@@ -40,6 +41,7 @@ export function KycForm({
   kycRejectionNote: string | null;
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [values, setValues] = useState<Values>(initial);
   const [busy, setBusy] = useState(false);
 
@@ -89,7 +91,7 @@ export function KycForm({
         return;
       }
       toast.success("KYC documents updated.");
-      router.push("/profile");
+      router.push(adminHref("/admin/profile"));
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Network error");
@@ -249,7 +251,7 @@ export function KycForm({
       </div>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button onClick={save} disabled={busy || !dirty || aadhaarInvalid || panInvalid}>

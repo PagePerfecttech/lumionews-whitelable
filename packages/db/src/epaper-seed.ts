@@ -350,40 +350,53 @@ export function buildDefaultEpaperTemplates(): TemplateSpec[] {
   return all;
 }
 
-export async function seedEpaperTemplates(client?: any) {
+export async function seedEpaperTemplates(client?: any, tenantId: string | null = null) {
   const db = client || defaultPrisma;
   const all = buildDefaultEpaperTemplates();
 
   // Deactivate any legacy utility templates
   await db.epaperTemplate.updateMany({
-    where: { slug: { in: ["section-mandi", "section-panchangam", "section-weather"] } },
+    where: {
+      slug: { in: ["section-mandi", "section-panchangam", "section-weather"] },
+      ...(tenantId ? { tenantId } : { tenantId: null }),
+    },
     data: { active: false },
   }).catch(() => {});
 
   let count = 0;
   for (const t of all) {
-    await db.epaperTemplate.upsert({
-      where: { slug: t.slug },
-      update: {
-        name: t.name,
-        type: t.type,
-        defaultLabel: t.defaultLabel,
-        fillRules: (t.fillRules ?? null) as any,
-        layout: t.layout as any,
-        sortOrder: t.sortOrder,
-        active: true,
-      },
-      create: {
-        slug: t.slug,
-        name: t.name,
-        type: t.type,
-        defaultLabel: t.defaultLabel,
-        fillRules: (t.fillRules ?? null) as any,
-        layout: t.layout as any,
-        sortOrder: t.sortOrder,
-        active: true,
-      },
+    const existing = await db.epaperTemplate.findFirst({
+      where: { slug: t.slug, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
     });
+    if (existing) {
+      await db.epaperTemplate.update({
+        where: { id: existing.id },
+        data: {
+          name: t.name,
+          type: t.type,
+          defaultLabel: t.defaultLabel,
+          fillRules: (t.fillRules ?? null) as any,
+          layout: t.layout as any,
+          sortOrder: t.sortOrder,
+          active: true,
+        },
+      });
+    } else {
+      await db.epaperTemplate.create({
+        data: {
+          slug: t.slug,
+          name: t.name,
+          type: t.type,
+          defaultLabel: t.defaultLabel,
+          fillRules: (t.fillRules ?? null) as any,
+          layout: t.layout as any,
+          sortOrder: t.sortOrder,
+          active: true,
+          tenantId,
+        },
+      });
+    }
     count++;
   }
 

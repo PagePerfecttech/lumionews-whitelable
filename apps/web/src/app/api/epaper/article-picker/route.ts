@@ -25,6 +25,18 @@ export async function GET(req: NextRequest) {
     const sort = (sp.get("sort") || "newest") as "newest" | "views" | "breaking" | "featured";
     const limit = Math.max(10, Math.min(500, parseInt(sp.get("limit") || "100", 10) || 100));
 
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    const tenantSlug = sp.get("tenant") || req.headers.get("x-tenant-slug");
+    let tenantWhere: any = {};
+    if (userRole === "SUPER_ADMIN" && tenantSlug) {
+      tenantWhere = { tenant: { slug: tenantSlug } };
+    } else if (userRole === "SUPER_ADMIN" && !tenantSlug) {
+      tenantWhere = {};
+    } else {
+      tenantWhere = userTenantId ? { tenantId: userTenantId } : { tenantId: null };
+    }
+
     const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
     // Spec #1 #133: reads Content where type=ARTICLE. `breaking` no longer a
     // boolean on the row (BREAKING_NEWS is its own type now), so we filter
@@ -34,6 +46,7 @@ export async function GET(req: NextRequest) {
       status: "PUBLISHED",
       deletedAt: null,  // ← Added soft-delete filter
       publishedAt: { gte: since },
+      ...tenantWhere,
     };
     if (categorySlug) (where as any).category = { slug: categorySlug };
     if (districtSlug) (where as any).constituency = { district: { slug: districtSlug } };
@@ -72,7 +85,7 @@ export async function GET(req: NextRequest) {
     let totalInWindow = -1;
     if (sp.get("skipTotal") !== "1") {
       totalInWindow = await prisma.content.count({
-        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, publishedAt: { gte: since } },
+        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, publishedAt: { gte: since }, ...tenantWhere },
       });
     }
 

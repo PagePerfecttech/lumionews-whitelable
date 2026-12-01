@@ -6,6 +6,7 @@
 // moment its data arrives, with skeletons before. No stepper.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import type { Chosen } from "@/lib/video-iq/chosen";
@@ -77,6 +78,7 @@ function Skeleton({ lines = 3, label }: { lines?: number; label: string }) {
 
 export function RunWorkspace({ runId }: { runId: string }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const { data: session } = useSession();
   const role = String((session?.user as any)?.role ?? "");
   const run = useRun(runId);
@@ -185,7 +187,7 @@ export function RunWorkspace({ runId }: { runId: string }) {
     try { await run.override(note, originalFootage); setNote(""); push("success", originalFootage ? "Override recorded: marked as our own footage" : "Override recorded"); } catch (e) { push("error", (e as Error).message); }
   }
   async function createArticle() {
-    try { const r = await run.createArticle(); push("success", r?.existing ? "Opening the existing article" : "Article created as DRAFT"); router.push(`/content/${r.contentId}`); } catch (e) { push("error", (e as Error).message); }
+    try { const r = await run.createArticle(); push("success", r?.existing ? "Opening the existing article" : "Article created as DRAFT"); router.push(adminHref(`/admin/content/${r.contentId}`)); } catch (e) { push("error", (e as Error).message); }
   }
   async function articleLink() {
     try { const r = await run.articleLink(); push("success", r?.already ? "Link already on YouTube" : `Website link added: ${r.url}`); } catch (e) { push("error", (e as Error).message); }
@@ -202,12 +204,12 @@ export function RunWorkspace({ runId }: { runId: string }) {
         ? { source: "blob", blobUrl: row.blobUrl, deskTitle: row.deskTitle, deskNotes: row.deskNotes ?? undefined, breaking: row.breaking, district: row.district ?? undefined, visibility: row.visibility, publishAt: row.publishAt ?? undefined }
         : { source: "youtube", videoUrl: row.videoId, deskTitle: row.deskTitle, breaking: row.breaking, district: row.district ?? undefined };
       const r = await run.rerun(body);
-      router.push(`/youtube/${r.id}`);
+      router.push(adminHref(`/admin/youtube/${r.id}`));
     } catch (e) { push("error", (e as Error).message); }
   }
 
   if (!run.loaded) return <div style={muted}>Loading…</div>;
-  if (!row) return <div style={muted}>Run not found. <Link href="/youtube">Back to YouTube</Link></div>;
+  if (!row) return <div style={muted}>Run not found. <Link href={adminHref("/admin/youtube")}>Back to YouTube</Link></div>;
 
   const transcript = row.transcript;
   const thumbsOrFrames = (row.thumbnails?.length ? row.thumbnails : null) ?? null;
@@ -217,7 +219,7 @@ export function RunWorkspace({ runId }: { runId: string }) {
       <ToastViewport toasts={toasts} onDismiss={dismiss} />
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginBottom: 14 }}>
-        <Link href="/youtube" style={{ ...chip, textDecoration: "none", color: "#111827" }}>← YouTube</Link>
+        <Link href={adminHref("/admin/youtube")} style={{ ...chip, textDecoration: "none", color: "#111827" }}>← YouTube</Link>
         <ScoreRing value={live?.overall} size={64} />
         <div style={{ flex: 1, minWidth: 260 }}>
           <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3 }}>{row.chosen?.title ?? row.deskTitle ?? "Untitled run"}</div>
@@ -342,7 +344,7 @@ export function RunWorkspace({ runId }: { runId: string }) {
               <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid #e5e7eb", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <strong style={{ fontSize: 13 }}>Website</strong>
                 {row.contentId
-                  ? <Link href={`/content/${row.contentId}`} style={btn()}>Open website article</Link>
+                  ? <Link href={adminHref(`/admin/content/${row.contentId}`)} style={btn()}>Open website article</Link>
                   : <button type="button" data-testid="viq-create-article" style={btn(true, run.busy)} disabled={run.busy} onClick={createArticle}>Create website article</button>}
                 {row.contentId && <button type="button" style={btn(false, run.busy)} disabled={run.busy} onClick={articleLink} title="Adds the published article's link to the YouTube description">Add website link to YouTube</button>}
                 <span style={muted}>DRAFT article with the YouTube link, thumbnail and transcript; publish it from Content, then add the link.</span>

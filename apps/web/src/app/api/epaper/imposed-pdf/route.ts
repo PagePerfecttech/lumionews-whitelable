@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { imposePdf, impositionInfo, type FoldType } from "@/lib/epaper/imposition";
-import { uploadBuffer } from "@/lib/blob";
+import { uploadBuffer, resolveTenantStorageOverrides } from "@/lib/blob";
 
 // POST /api/epaper/imposed-pdf - body { editionId, foldType: "2up" | "4up" }
 //
@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const editionId = body?.editionId as string;
     const foldType = (body?.foldType || "2up") as FoldType;
@@ -22,7 +23,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "foldType must be '2up' or '4up'" }, { status: 400 });
     }
 
-    const edition = await prisma.epaperEdition.findUnique({ where: { id: editionId } });
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
     if (!edition.pdfUrl) {
       return NextResponse.json({ error: "Render the edition first (no pdfUrl yet)" }, { status: 400 });
@@ -34,7 +37,8 @@ export async function POST(req: NextRequest) {
 
     const imposed = await imposePdf(srcBytes, foldType);
     const info = impositionInfo(edition.pageCount || 1, foldType);
-    const url = await uploadBuffer(Buffer.from(imposed), "pdf", "application/pdf");
+    const tenantOverrides = await resolveTenantStorageOverrides(edition.tenantId);
+    const url = await uploadBuffer(Buffer.from(imposed), "pdf", "application/pdf", tenantOverrides);
 
     return NextResponse.json({ ok: true, url, foldType, info });
   } catch (e) { return apiError(e); }

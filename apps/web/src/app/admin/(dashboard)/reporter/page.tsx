@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@rayalaseema/db";
 import { ReporterShell } from "@/components/reporter/reporter-shell";
 import { KycBanner } from "@/components/reporter/kyc-banner";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { FileText, CheckCircle2, Wallet, ChevronRight } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -16,13 +18,15 @@ import type { LucideIcon } from "lucide-react";
 // Server-rendered so the data is fresh on every visit - no client-side
 // loading flicker, no extra round-trip.
 export default async function ReporterHome() {
+  const prefix = await getServerTenantPrefix();
+  const ah = (p: string) => tenantAdminHref(p, prefix);
   const session = await auth();
-  if (!session?.user) redirect("/login");
+  if (!session?.user) redirect(ah("/admin/login"));
   const userId = (session.user as any).id as string | undefined;
   const role = (session.user as any).role as string | undefined;
   // Defensive: editorial staff shouldn't be on this page; bounce them.
-  if (role && role !== "REPORTER") redirect("/");
-  if (!userId) redirect("/login");
+  if (role && role !== "REPORTER") redirect(ah("/admin"));
+  if (!userId) redirect(ah("/admin/login"));
 
   // Spec #1 A1C (#189) - read Content where type=ARTICLE + ContentPayment.
   // kycStatus is fetched alongside so the shell can branch the FAB tap
@@ -73,9 +77,9 @@ export default async function ReporterHome() {
 
       {/* KPI grid - 3 cards in one row, matching the Expo Dashboard. */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, paddingTop: 10, paddingBottom: 6 }}>
-        <Kpi Icon={FileText}     tint="#3b82f6" value={total}    label="Total"    href="/reporter/articles" />
-        <Kpi Icon={CheckCircle2} tint="#16a34a" value={approved} label="Approved" href="/reporter/articles?status=APPROVED" />
-        <Kpi Icon={Wallet}       tint="#FF2C2C" value={`₹${earnings.toLocaleString("en-IN")}`} label="Earnings" href="/reporter/earnings" />
+        <Kpi Icon={FileText}     tint="#3b82f6" value={total}    label="Total"    href={ah("/admin/reporter/articles")} />
+        <Kpi Icon={CheckCircle2} tint="#16a34a" value={approved} label="Approved" href={ah("/admin/reporter/articles?status=APPROVED")} />
+        <Kpi Icon={Wallet}       tint="#FF2C2C" value={`₹${earnings.toLocaleString("en-IN")}`} label="Earnings" href={ah("/admin/reporter/earnings")} />
       </div>
 
       <h2 style={{ fontSize: 16, fontWeight: 800, color: "#111", paddingTop: 10, paddingBottom: 10 }}>

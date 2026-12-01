@@ -35,18 +35,18 @@ export interface CricketTestResult {
   latencyMs: number;
 }
 
-// In-memory score cache
-let scoreCache: {
+// Per-tenant in-memory score cache
+const scoreCacheMap = new Map<string, {
   matches: CricketMatch[];
   timestamp: number;
-} | null = null;
+}>();
 
 const DEFAULT_TTL_MS = 45 * 1000; // 45 seconds
 
 /**
- * Resolves cricket configuration from database siteConfig or environment variables
+ * Resolves cricket configuration from database siteConfig (tenant-scoped) or environment variables
  */
-export async function getCricketConfig(): Promise<CricketConfig> {
+export async function getCricketConfig(tenantIdOrSlug?: string | null): Promise<CricketConfig> {
   const siteConfig: Record<string, string> = {};
   try {
     if (
@@ -54,8 +54,19 @@ export async function getCricketConfig(): Promise<CricketConfig> {
       process.env.DATABASE_URL &&
       !process.env.DATABASE_URL.includes("build:build@localhost:5432/build")
     ) {
+      let resolvedTenantId: string | null = null;
+      if (tenantIdOrSlug) {
+        const t = await prisma.tenant.findFirst({
+          where: { OR: [{ id: tenantIdOrSlug }, { slug: tenantIdOrSlug }] },
+          select: { id: true },
+        }).catch(() => null);
+        resolvedTenantId = t?.id ?? null;
+      }
       const rows = await prisma.siteConfig.findMany({
-        where: { key: { startsWith: "cricket_" } },
+        where: {
+          key: { startsWith: "cricket_" },
+          ...(resolvedTenantId ? { tenantId: resolvedTenantId } : { tenantId: null }),
+        },
       });
       for (const r of rows) {
         siteConfig[r.key] = r.value;
@@ -106,13 +117,13 @@ export async function getCricketConfig(): Promise<CricketConfig> {
 /**
  * Primary fetcher: retrieves current matches based on configured API key and provider
  */
-export async function fetchCricketScores(forceFresh = false): Promise<{
+export async function fetchCricketScores(forceFresh = false, tenantIdOrSlug?: string | null): Promise<{
   enabled: boolean;
   provider: string;
   matches: CricketMatch[];
   cached: boolean;
 }> {
-  const config = await getCricketConfig();
+  const config = await getCricketConfig(tenantIdOrSlug);
 
   if (!config.enabled) {
     return {
@@ -123,12 +134,14 @@ export async function fetchCricketScores(forceFresh = false): Promise<{
     };
   }
 
+  const cacheKey = tenantIdOrSlug || "platform";
+  const cachedEntry = scoreCacheMap.get(cacheKey);
   const cacheTtl = config.refreshSeconds * 1000;
-  if (!forceFresh && scoreCache && Date.now() - scoreCache.timestamp < cacheTtl) {
+  if (!forceFresh && cachedEntry && Date.now() - cachedEntry.timestamp < cacheTtl) {
     return {
       enabled: true,
       provider: config.provider,
-      matches: scoreCache.matches,
+      matches: cachedEntry.matches,
       cached: true,
     };
   }
@@ -152,10 +165,10 @@ export async function fetchCricketScores(forceFresh = false): Promise<{
     matches = getFallbackMatches();
   }
 
-  scoreCache = {
+  scoreCacheMap.set(cacheKey, {
     matches,
     timestamp: Date.now(),
-  };
+  });
 
   return {
     enabled: true,
@@ -375,10 +388,11 @@ function getFallbackMatches(): CricketMatch[] {
  */
 export async function testCricketApiKey(
   apiKey?: string,
-  provider?: string
+  provider?: string,
+  tenantIdOrSlug?: string | null,
 ): Promise<CricketTestResult> {
   const start = Date.now();
-  const config = await getCricketConfig();
+  const config = await getCricketConfig(tenantIdOrSlug);
   const targetKey = apiKey?.trim() || config.apiKey;
   const targetProvider = provider?.trim() || config.provider || "cricapi";
 

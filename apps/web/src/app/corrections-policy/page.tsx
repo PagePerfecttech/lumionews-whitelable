@@ -12,28 +12,30 @@ import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const tenant = getTenantConfig();
-  const brand = config.site_title || config.publisher_brand_name || tenant.name;
-  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const brand = reqTenant.name || config.site_title || "NewsLinks";
+  const brandLocal = reqTenant.nameLocal || config.site_title_local || brand;
+  const canonical = `${reqTenant.siteUrl}/corrections-policy`;
   return {
     title: `Corrections Policy | ${brandLocal}`,
     description: `How ${brand} handles factual errors - corrections process, timelines, and how to request a correction.`,
-    alternates: { canonical: "/corrections-policy" },
+    alternates: { canonical },
   };
 }
 
 export default async function CorrectionsPolicyPage() {
-  const config = await getSiteConfig();
-  const tenant = getTenantConfig();
-  const brand = config.site_title || config.publisher_brand_name || tenant.name;
-  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
-  const editorialEmail = config.editorial_email || config.contact_email || tenant.organization.contactEmail || `editor@${tenant.domain}`;
-  const siteUrl = tenant.siteUrl || "https://example.com";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const brand = reqTenant.name || config.site_title || "NewsLinks";
+  const brandLocal = reqTenant.nameLocal || config.site_title_local || brand;
+  const editorialEmail = config.editorial_email || config.contact_email || `editor@${reqTenant.slug || "newslinks"}.in`;
+  const siteUrl = reqTenant.siteUrl;
+  const prefix = reqTenant.pathPrefix;
 
   const ld = buildBreadcrumbListSchema({
     items: [{ name: "Home", url: siteUrl }, { name: "Corrections Policy" }],
@@ -110,8 +112,8 @@ export default async function CorrectionsPolicyPage() {
           </p>
 
           <p style={{ marginTop: 24 }}>
-            See also our <Link href="/ethics-policy" style={{ color: "var(--color-brand, #DC2626)" }}>ethics policy</Link>{" "}
-            and <Link href="/editorial-standards" style={{ color: "var(--color-brand, #DC2626)" }}>editorial standards</Link>.
+            See also our <Link href={`${prefix}/ethics-policy`} style={{ color: "var(--color-brand, #DC2626)" }}>ethics policy</Link>{" "}
+            and <Link href={`${prefix}/editorial-standards`} style={{ color: "var(--color-brand, #DC2626)" }}>editorial standards</Link>.
           </p>
         </div>
         )}

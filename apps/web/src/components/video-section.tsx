@@ -36,8 +36,8 @@ function fmtViews(n: number): string {
  * Homepage cinematic video band - dark "cinema" block, intentional contrast vs white news.
  * Hero plays inline (YouTube iframe swap on click); rail items also play inline.
  */
-export function VideoSection({ videos }: { videos: VideoItem[] }) {
-  const { publicHref } = useTenantPaths();
+export function VideoSection({ videos, tenantPrefix }: { videos: VideoItem[]; tenantPrefix?: string }) {
+  const { publicHref } = useTenantPaths(tenantPrefix);
   const [playingId, setPlayingId] = useState<string | null>(null);
 
   if (!videos.length) return null;
@@ -98,7 +98,7 @@ export function VideoSection({ videos }: { videos: VideoItem[] }) {
           )}
           <div className="vs-hero-meta">
             {hero.category && <span className="vs-cat">{hero.category}</span>}
-            <Link href={`/videos/${hero.slug}`} className="vs-hero-title">{hero.title}</Link>
+            <Link href={publicHref(`/videos/${hero.slug}`)} className="vs-hero-title">{hero.title}</Link>
             <span className="vs-views">{fmtViews(hero.views)}</span>
           </div>
         </div>
@@ -139,7 +139,7 @@ export function VideoSection({ videos }: { videos: VideoItem[] }) {
                     {v.duration && <span className="vs-dur vs-dur-sm">{v.duration}</span>}
                   </button>
                 )}
-                <Link href={`/videos/${v.slug}`} className="vs-rail-title">{v.title}</Link>
+                <Link href={publicHref(`/videos/${v.slug}`)} className="vs-rail-title">{v.title}</Link>
               </div>
             );
           })}

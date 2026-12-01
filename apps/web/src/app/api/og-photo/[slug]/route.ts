@@ -19,7 +19,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
   const reqTenant = await resolveRequestTenant();
   const tWhere = getTenantContentWhere(reqTenant);
   const article = await prisma.content.findFirst({
-    where: { slug, deletedAt: null, ...tWhere },
+    where: { slug, status: "PUBLISHED", deletedAt: null, ...tWhere },
     select: { featuredImage: true },
   });
 
@@ -49,6 +49,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
         // featured image propagates within a week, which is fine for
         // link-preview freshness.
         "Cache-Control": "public, max-age=604800, s-maxage=604800, immutable",
+        Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       },
     });
   } catch {

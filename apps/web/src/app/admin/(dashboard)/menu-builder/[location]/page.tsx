@@ -4,6 +4,8 @@
 // Spec #3 B1 #177 + C1-C3 #178-#180. Server component picks the right
 // location enum value, then hands off to the client tree editor.
 import { redirect, notFound } from "next/navigation";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { prisma, MenuLocation } from "@rayalaseema/db";
 import { auth } from "@/lib/auth";
 import { MenuTreeEditor } from "@/components/menu-tree-editor";
@@ -27,11 +29,12 @@ function parseLocation(slug: string): MenuLocation | null {
 }
 
 export default async function MenuBuilderPage({ params }: { params: Promise<{ location: string }> }) {
+  const prefix = await getServerTenantPrefix();
   const session = await auth();
-  if (!session?.user) redirect("/admin/login");
+  if (!session?.user) redirect(tenantAdminHref("/admin/login", prefix));
   const role = (session.user as any).role;
   // ADMIN + EDITOR - same gate as Page Builder.
-  if (!["ADMIN", "EDITOR"].includes(role)) redirect("/admin");
+  if (!["ADMIN", "EDITOR"].includes(role)) redirect(tenantAdminHref("/admin", prefix));
 
   const { location: slug } = await params;
   const location = parseLocation(slug);
@@ -86,7 +89,7 @@ export default async function MenuBuilderPage({ params }: { params: Promise<{ lo
       <div className="p-8 max-w-lg mx-auto mt-12 bg-white rounded-xl border border-red-200 shadow-sm text-center">
         <h2 className="text-lg font-bold text-gray-900 mb-2">Menu Builder Temporarily Unavailable</h2>
         <p className="text-sm text-gray-600 mb-4">{err?.message || "Failed to initialize menu."}</p>
-        <a href="/admin/menu-builder/header" className="inline-block px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700">
+        <a href={tenantAdminHref("/admin/menu-builder/header", prefix)} className="inline-block px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-semibold hover:bg-red-700">
           Retry Loading Menu
         </a>
       </div>

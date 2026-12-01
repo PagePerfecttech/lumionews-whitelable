@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { useSession } from "next-auth/react";
 import { CheckCircle2, ChevronLeft, ChevronRight, Loader2, Lock } from "lucide-react";
 import { ImageUpload } from "@/components/image-upload";
@@ -153,6 +154,7 @@ const EXPERIENCE_OPTIONS = [
 
 export default function KycOnboardingPage() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const { data: session } = useSession();
   const [form, setForm] = useState<ProfileDraft>(EMPTY);
   const [loading, setLoading] = useState(true);
@@ -335,7 +337,7 @@ export default function KycOnboardingPage() {
       }
       toast.success("Submitted for review - usually verified within 24 hours.");
       setForm((f) => ({ ...f, kycStatus: "SUBMITTED", kycRejectionNote: null }));
-      router.push("/");
+      router.push(adminHref("/admin"));
     } catch (e: any) {
       toast.error(e?.message || "Submit failed");
     }

@@ -23,16 +23,23 @@ export { isJunkTagSlug };
 
 const DEFAULT_TOPIC_INDEX_THRESHOLD = 10;
 
-export async function isTagIndexable(tag: {
-  slug: string;
-  status: TagStatus;
-  kind: TagKind;
-  articleCount: number;
-}): Promise<boolean> {
+export async function isTagIndexable(
+  tag: {
+    slug: string;
+    status: TagStatus;
+    kind: TagKind;
+    articleCount: number;
+  },
+  tenantId?: string | null,
+): Promise<boolean> {
   if (tag.status !== "APPROVED") return false;
   if (tag.kind === "OTHER") return false;
   if (isJunkTagSlug(tag.slug)) return false;
-  const row = await prisma.siteConfig.findUnique({ where: { key: "topic_index_threshold" } });
+  const keys = tenantId ? [`${tenantId}:topic_index_threshold`, "topic_index_threshold"] : ["topic_index_threshold"];
+  const rows = await prisma.siteConfig.findMany({ where: { key: { in: keys } } });
+  const row =
+    (tenantId ? rows.find((r) => r.key === `${tenantId}:topic_index_threshold`) : undefined) ||
+    rows.find((r) => r.key === "topic_index_threshold");
   const threshold = row ? parseInt(row.value, 10) : NaN;
   const effectiveThreshold = Number.isFinite(threshold) ? threshold : DEFAULT_TOPIC_INDEX_THRESHOLD;
   return tag.articleCount >= effectiveThreshold;

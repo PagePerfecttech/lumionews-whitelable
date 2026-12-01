@@ -8,8 +8,8 @@ import { EpaperViewer } from "@/components/epaper-viewer";
 import { EpaperSearchInline } from "@/components/epaper-search-inline";
 import { EpaperDatePicker } from "@/components/epaper-date-picker";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
 import { isFeatureAllowed } from "@/lib/saas-license";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -18,13 +18,14 @@ export const dynamic = "force-dynamic";
 // to the site-wide OG image (resolved via metadataBase) when nothing is
 // published yet.
 export async function generateMetadata(): Promise<Metadata> {
-  const tenantSlug = (await headers()).get("x-tenant-slug") || undefined;
-  const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const tenantSlug = reqTenant.slug || undefined;
   const [latest, config] = await Promise.all([
     prisma.epaperEdition.findFirst({
       where: {
         active: true,
-        ...tenantFilter,
+        ...tenantWhere,
         OR: [
           { status: "ready" },
           { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -37,11 +38,20 @@ export async function generateMetadata(): Promise<Metadata> {
     getSiteConfig(tenantSlug).catch(() => ({} as Record<string, string>)),
   ]);
   const front = latest?.pages[0]?.imageUrl;
-  const brandTitle = config.site_title || getTenantConfig().name || "News";
+  const brandTitle = reqTenant.nameLocal || reqTenant.name || config.site_title || "News";
+  const canonical = `${reqTenant.siteUrl}/epaper`;
   return {
-    title: "ఈ-పేపర్",
+    title: `ఈ-పేపర్ | ${brandTitle}`,
     description: `${brandTitle} ఈ-పేపర్ - ప్రధాన + జిల్లా ఎడిషన్లు.`,
-    ...(front ? { openGraph: { images: [front] }, twitter: { card: "summary_large_image", images: [front] } } : {}),
+    alternates: { canonical },
+    openGraph: {
+      title: `ఈ-పేపర్ | ${brandTitle}`,
+      url: canonical,
+      type: "website",
+      locale: "te_IN",
+      ...(front ? { images: [front] } : {}),
+    },
+    ...(front ? { twitter: { card: "summary_large_image", images: [front] } } : {}),
   };
 }
 
@@ -66,10 +76,11 @@ export default async function EpaperPage({
   searchParams: Promise<{ date?: string; edition?: string }>;
 }) {
   const { date, edition } = await searchParams.catch(() => ({} as { date?: string; edition?: string }));
-  const headerList = await headers();
-  const tenantSlug = headerList.get("x-tenant-slug") || undefined;
-  const tenantFilter = tenantSlug ? { tenant: { slug: tenantSlug } } : {};
-  const config = await getSiteConfig(tenantSlug).catch(() => ({}));
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const tenantSlug = reqTenant.slug || undefined;
+  const config = await getSiteConfig(tenantSlug).catch(() => ({} as Record<string, string>));
+  const brandTitle = reqTenant.nameLocal || reqTenant.name || (config as Record<string, string>).site_title || "NewsLinks";
   const editionKey = edition || "main";
 
   // SaaS Plan Feature Gate: Check if digital ePaper is enabled for this publication tier
@@ -88,7 +99,7 @@ export default async function EpaperPage({
               ఈ దినపత్రిక సబ్‌స్క్రిప్షన్ ప్లాన్‌లో ఈ-పేపర్ ఎడిషన్ ప్రస్తుతం చేర్చబడలేదు. తాజా వార్తలు మరియు బ్రేకింగ్ అప్‌డేట్స్ కోసం మా వెబ్‌సైట్ హోమ్‌పేజీని సందర్శించండి.
             </p>
             <Button asChild size="lg" style={{ background: "var(--brand, #B91414)", color: "#fff", fontWeight: 700 }}>
-              <a href="/">తాజా వార్తల హోమ్‌పేజీకి వెళ్లండి &rarr;</a>
+              <a href={reqTenant.pathPrefix || "/"}>తాజా వార్తల హోమ్‌పేజీకి వెళ్లండి &rarr;</a>
             </Button>
           </div>
         </main>
@@ -98,6 +109,7 @@ export default async function EpaperPage({
 
   // On the epaper.* subdomain the /epaper subtree is served at the root, so
   // emit root-relative links instead of "/epaper..." to keep URLs clean.
+  const headerList = await headers();
   const host = (headerList.get("host") || "").toLowerCase();
   const onSub = host.startsWith("epaper.");
 
@@ -107,7 +119,7 @@ export default async function EpaperPage({
     editions = await prisma.epaperEdition.findMany({
       where: {
         active: true,
-        ...tenantFilter,
+        ...tenantWhere,
         OR: [
           { status: "ready" },
           { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -135,7 +147,7 @@ export default async function EpaperPage({
         where: {
           date: new Date(`${selDate}T00:00:00.000Z`),
           edition: editionKey,
-          ...tenantFilter,
+          ...tenantWhere,
           OR: [
             { status: "ready" },
             { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -153,7 +165,7 @@ export default async function EpaperPage({
           where: {
             date: { gte: start, lt: end },
             edition: editionKey,
-            ...tenantFilter,
+            ...tenantWhere,
             OR: [
               { status: "ready" },
               { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -168,7 +180,7 @@ export default async function EpaperPage({
             where: {
               date: { gte: start, lt: end },
               edition: "main",
-              ...tenantFilter,
+              ...tenantWhere,
               OR: [
                 { status: "ready" },
                 { workflowState: "PUBLISHED", pages: { some: { imageUrl: { not: "" } } } },
@@ -250,6 +262,7 @@ export default async function EpaperPage({
             // viewer (pages, PDF link, back to page 1) instead of reusing the
             // previous edition's client state.
             key={selected.id}
+            brandName={brandTitle}
             pages={selected.pages.map((p: any) => ({
               pageNumber: p.pageNumber,
               label: p.label,
@@ -305,7 +318,7 @@ export default async function EpaperPage({
             )}
             {dates[0] && dates[0] !== selDate && (
               <Button asChild size="lg" style={{ marginTop: 26, background: "var(--brand, #B91414)", color: "#fff", fontWeight: 700, fontFamily: "var(--font-telugu-body), sans-serif" }}>
-                <a href={onSub ? `/?date=${dates[0]}&edition=${editionKey}` : `/epaper?date=${dates[0]}&edition=${editionKey}`}>
+                <a href={onSub ? `/?date=${dates[0]}&edition=${editionKey}` : `${reqTenant.pathPrefix}/epaper?date=${dates[0]}&edition=${editionKey}`}>
                   తాజా ఎడిషన్ చదవండి ({teluguDate(new Date(dates[0]))})
                 </a>
               </Button>

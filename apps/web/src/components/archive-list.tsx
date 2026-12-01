@@ -8,6 +8,8 @@
 import Link from "next/link";
 import { articleHref } from "@/lib/article-href";
 import { monthLabel, type ArchiveArticle } from "@/lib/archive";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 function fmtDate(a: ArchiveArticle): string {
   const d = a.publishedAt ?? a.createdAt;
@@ -19,7 +21,7 @@ function fmtDate(a: ArchiveArticle): string {
   }).format(d);
 }
 
-export function ArchiveList({
+export async function ArchiveList({
   month,
   page,
   pages,
@@ -32,15 +34,17 @@ export function ArchiveList({
   total: number;
   articles: ArchiveArticle[];
 }) {
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   const base = `/archive/${month}`;
-  const hrefFor = (n: number) => (n === 1 ? base : `${base}/page/${n}`);
+  const hrefFor = (n: number) => ph(n === 1 ? base : `${base}/page/${n}`);
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8">
       <nav className="mb-4 text-sm text-gray-600">
-        <Link href="/" className="hover:underline">హోమ్</Link>
+        <Link href={ph("/")} className="hover:underline">హోమ్</Link>
         {" › "}
-        <Link href="/archive" className="hover:underline">ఆర్కైవ్</Link>
+        <Link href={ph("/archive")} className="hover:underline">ఆర్కైవ్</Link>
         {" › "}
         <span>{monthLabel(month)}</span>
       </nav>
@@ -55,7 +59,7 @@ export function ArchiveList({
       <ul className="space-y-2">
         {articles.map((a) => (
           <li key={a.id} className="border-b border-gray-100 pb-2">
-            <Link href={articleHref(a)} className="font-telugu hover:underline">
+            <Link href={ph(articleHref(a))} className="font-telugu hover:underline">
               {a.title}
             </Link>
             <span className="ml-2 text-xs text-gray-500">

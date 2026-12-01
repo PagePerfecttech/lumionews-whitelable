@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
     const validLimit = Math.min(Math.max(1, limit), 100); // 1-100 ads per page
     const offset = (Math.max(1, page) - 1) * validLimit;
 
-    const where = session.user.tenantId ? { tenantId: session.user.tenantId } : {};
+    const where = session.user.tenantId ? { tenantId: session.user.tenantId } : { tenantId: null };
 
     const [ads, total] = await Promise.all([
       prisma.ad.findMany({

@@ -3,6 +3,7 @@
 import { useState, useRef, useMemo, useEffect } from "react";
 import { z } from "zod";
 import Link from "next/link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import ReactCrop, { type Crop, type PixelCrop, centerCrop, makeAspectCrop } from "react-image-crop";
 import "react-image-crop/dist/ReactCrop.css";
 import { Plus, Pencil, Trash2, ImageIcon, Eye, X, UploadCloud } from "lucide-react";
@@ -247,6 +248,7 @@ async function cropImageToBlob(
 // ============ Component ============
 
 export function AdsManager({ initialAds }: { initialAds: AdRow[] }) {
+  const { adminHref } = useTenantPaths();
   const [ads, setAds] = useState<AdRow[]>(initialAds);
 
   // One creative placed in several slots is stored as one Ad row per slot.
@@ -310,7 +312,7 @@ export function AdsManager({ initialAds }: { initialAds: AdRow[] }) {
           </p>
         </div>
         <Button asChild>
-          <Link href="/ads/create">
+          <Link href={adminHref("/admin/ads/create")}>
             <Plus /> Create Ad
           </Link>
         </Button>
@@ -478,7 +480,7 @@ export function AdsManager({ initialAds }: { initialAds: AdRow[] }) {
                         aria-label={`Edit ${primary.name}`}
                         title="Edit"
                       >
-                        <Link href={`/ads/${primary.id}/edit`}>
+                        <Link href={adminHref(`/admin/ads/${primary.id}/edit`)}>
                           <Pencil />
                         </Link>
                       </Button>

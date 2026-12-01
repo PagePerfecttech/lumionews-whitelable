@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, ExternalLink, Loader2, Sparkles, TrendingUp } from "lucide-react";
+import { CheckCircle2, Download, ExternalLink, Loader2, Sparkles, Trash2, TrendingUp } from "lucide-react";
 
 interface MarketplaceCampaign {
   id: string;
@@ -26,6 +26,7 @@ export function MarketplaceAdsClient({ onImported }: { onImported?: () => void }
   const [currency, setCurrency] = useState("INR");
   const [loading, setLoading] = useState(true);
   const [importingId, setImportingId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const load = async () => {
@@ -73,6 +74,32 @@ export function MarketplaceAdsClient({ onImported }: { onImported?: () => void }
       setMsg({ type: "err", text: err?.message || "Failed to import campaign" });
     } finally {
       setImportingId(null);
+    }
+  };
+
+  const handleRemove = async (campaign: MarketplaceCampaign) => {
+    setRemovingId(campaign.id);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/ads/marketplace", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaignId: campaign.id,
+          localAdId: campaign.localAdId || undefined,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) {
+        throw new Error(d.error || "Remove failed");
+      }
+      setMsg({ type: "ok", text: `Removed "${campaign.name}" from your portal.` });
+      await load();
+      onImported?.();
+    } catch (err: any) {
+      setMsg({ type: "err", text: err?.message || "Failed to remove campaign" });
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -175,6 +202,21 @@ export function MarketplaceAdsClient({ onImported }: { onImported?: () => void }
                     )}
                     {c.imported ? "Imported to Site" : "Import to My Site"}
                   </button>
+                  {c.imported && (
+                    <button
+                      type="button"
+                      disabled={removingId === c.id}
+                      onClick={() => handleRemove(c)}
+                      className="p-2 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                      title="Remove from My Site"
+                    >
+                      {removingId === c.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
                   {c.linkUrl && (
                     <a
                       href={c.linkUrl}

@@ -34,8 +34,11 @@ export async function POST(req: NextRequest) {
       deskTitle ||= String(v.snippet?.title ?? "");
     }
 
+    const tenantId = auth.user.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+
     const dup = await prisma.videoOptimization.findFirst({
-      where: { status: { in: [...ACTIVE_STATUSES] }, ...(videoId ? { videoId } : { blobUrl: input.blobUrl }) },
+      where: { ...tenantWhere, status: { in: [...ACTIVE_STATUSES] }, ...(videoId ? { videoId } : { blobUrl: input.blobUrl }) },
       select: { id: true, status: true },
     });
     if (dup) return NextResponse.json({ error: `a run for this video is already in progress (${dup.status.toLowerCase()})`, id: dup.id }, { status: 409 });
@@ -52,6 +55,7 @@ export async function POST(req: NextRequest) {
         visibility: input.visibility,
         publishAt: input.visibility === "scheduled" && input.publishAt ? new Date(input.publishAt) : null,
         createdById: auth.user.id,
+        tenantId,
       },
     });
     await logAudit({ action: "youtube.run.create", resource: "video_optimization", resourceId: row.id, meta: { source: row.source, videoId, visibility: input.visibility }, actor: auth.user, req });
@@ -75,15 +79,16 @@ export async function GET(req: NextRequest) {
   const auth = await requireAuth();
   if (isAuthError(auth)) return auth;
   try {
+    const tenantWhere = auth.user.tenantId ? { tenantId: auth.user.tenantId } : { tenantId: null };
     const q = req.nextUrl.searchParams;
     const videoId = q.get("videoId");
     if (videoId) {
-      const row = await prisma.videoOptimization.findFirst({ where: { videoId }, orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } });
+      const row = await prisma.videoOptimization.findFirst({ where: { ...tenantWhere, videoId }, orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } });
       return row ? NextResponse.json(runSummary(row)) : new NextResponse(null, { status: 204 });
     }
     const status = q.get("status") ?? "all";
     const rows = await prisma.videoOptimization.findMany({
-      where: STATUS_FILTER[status] ? { status: { in: STATUS_FILTER[status] as any } } : {},
+      where: { ...tenantWhere, ...(STATUS_FILTER[status] ? { status: { in: STATUS_FILTER[status] as any } } : {}) },
       orderBy: { createdAt: "desc" },
       take: 100,
       include: { createdBy: { select: { name: true } } },

@@ -1,8 +1,9 @@
 import "@/styles/route-not-found.css";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { getTenantConfig } from "@rayalaseema/config";
 import { prisma } from "@rayalaseema/db";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { getSiteConfig } from "@/lib/db-queries";
 
 export const metadata: Metadata = {
   title: "404 - పేజీ కనిపించలేదు",
@@ -25,21 +26,14 @@ const QUICK_LINKS = [
 ];
 
 export default async function NotFound() {
-  const tenant = getTenantConfig();
-  let brandLogo = tenant.assets?.logoHorizontalRed || tenant.assets?.logoLightUrl || "/logo.png";
-  let brandName = tenant.name || "News";
-  let brandNameLocal = tenant.nameLocal || "వార్తలు";
+  const reqTenant = await resolveRequestTenant();
+  const prefix = reqTenant.pathPrefix;
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
 
-  try {
-    const settings = await prisma.siteConfig.findMany({
-      where: { key: { in: ["logo_url", "site_title", "site_title_local"] } },
-    });
-    const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));
-    if (map.logo_url) brandLogo = map.logo_url;
-    if (map.site_title) brandName = map.site_title;
-    if (map.site_title_local) brandNameLocal = map.site_title_local;
-  } catch { }
-  const tagline = tenant.taglineLocal || "తాజా వార్తలు ఎప్పటికప్పుడు";
+  let brandLogo = reqTenant.logoUrl || config.logo_url || "/logo.png";
+  let brandName = reqTenant.name || config.site_title || "News";
+  let brandNameLocal = reqTenant.nameLocal || config.site_title_local || "వార్తలు";
+  const tagline = config.site_tagline_local || "తాజా వార్తలు ఎప్పటికప్పుడు";
 
   return (
     <main
@@ -56,7 +50,7 @@ export default async function NotFound() {
       }}
     >
       {/* Brand Header - links home */}
-      <Link href="/" aria-label={`${brandName} Home`} className="rsn-logo" style={{ display: "inline-block", marginBottom: 28, textDecoration: "none" }}>
+      <Link href={prefix || "/"} aria-label={`${brandName} Home`} className="rsn-logo" style={{ display: "inline-block", marginBottom: 28, textDecoration: "none" }}>
         {brandLogo ? (
           <img
             src={brandLogo}
@@ -80,7 +74,7 @@ export default async function NotFound() {
                 letterSpacing: 0.5,
               }}
             >
-              {tenant.shortName || brandName.slice(0, 2).toUpperCase() || "LN"}
+              {brandName.slice(0, 2).toUpperCase() || "NL"}
             </div>
             <div style={{ display: "flex", flexDirection: "column", textAlign: "left" }}>
               <span style={{ fontSize: 24, fontWeight: 800, color: "#111827", lineHeight: 1.1 }}>
@@ -166,11 +160,11 @@ export default async function NotFound() {
 
       {/* Actions */}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center", marginTop: 26 }}>
-        <Link href="/" className="rsn-btn rsn-btn-primary">
+        <Link href={prefix || "/"} className="rsn-btn rsn-btn-primary">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg>
           హోమ్‌కి తిరిగి వెళ్ళండి
         </Link>
-        <Link href="/search" className="rsn-btn rsn-btn-secondary">
+        <Link href={`${prefix}/search`} className="rsn-btn rsn-btn-secondary">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" /></svg>
           వార్తలు వెతకండి
         </Link>
@@ -185,7 +179,7 @@ export default async function NotFound() {
           {QUICK_LINKS.map((l) => (
             <Link
               key={l.href}
-              href={l.href}
+              href={`${prefix}${l.href}`}
               className="rsn-chip"
               style={{
                 fontFamily: "var(--font-telugu-body)",

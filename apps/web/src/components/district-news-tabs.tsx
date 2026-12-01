@@ -4,9 +4,10 @@
 
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
-import { getTenantConfig } from "@rayalaseema/config";
 import { articleHref } from "@/lib/article-href";
 import { DistrictNewsTabsClient, type TabItem } from "./district-news-tabs-client";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 const SELECT = {
   id: true, slug: true, title: true, featuredImage: true, publishedAt: true,
@@ -14,15 +15,17 @@ const SELECT = {
   constituency: { select: { slug: true, district: { select: { slug: true } } } },
 } as const;
 
-const getTabData = cache(async (districtSlug: string) => {
+const getTabData = cache(async (districtSlug: string, tenantId: string | null) => {
   const district = await prisma.district.findUnique({
     where: { slug: districtSlug },
     select: { name: true, constituencies: { where: { acNumber: { not: null } }, select: { id: true } } },
   });
   if (!district) return null;
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
   const [mine, all] = await Promise.all([
     prisma.content.findMany({
       where: {
+        ...tenantWhere,
         type: "ARTICLE", status: "PUBLISHED", deletedAt: null,
         constituencyId: { in: district.constituencies.map((c) => c.id) },
       },
@@ -31,7 +34,7 @@ const getTabData = cache(async (districtSlug: string) => {
       select: SELECT,
     }),
     prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, constituencyId: { not: null } },
+      where: { ...tenantWhere, type: "ARTICLE", status: "PUBLISHED", deletedAt: null, constituencyId: { not: null } },
       orderBy: { publishedAt: "desc" },
       take: 5,
       select: SELECT,
@@ -40,10 +43,10 @@ const getTabData = cache(async (districtSlug: string) => {
   return { name: district.name, mine, all };
 });
 
-function toItems(rows: Awaited<ReturnType<typeof prisma.content.findMany>> | any[]): TabItem[] {
+function toItems(rows: Awaited<ReturnType<typeof prisma.content.findMany>> | any[], pathPrefix: string): TabItem[] {
   return rows.map((a: any) => ({
     id: a.id,
-    href: articleHref(a),
+    href: tenantPublicHref(articleHref(a), pathPrefix),
     title: a.title,
     image: a.featuredImage,
     meta: `${a.category?.name ?? ""}${a.publishedAt ? ` · ${new Date(a.publishedAt).toLocaleDateString("te-IN")}` : ""}`,
@@ -51,14 +54,15 @@ function toItems(rows: Awaited<ReturnType<typeof prisma.content.findMany>> | any
 }
 
 export async function DistrictNewsTabs({ districtSlug }: { districtSlug: string }) {
-  const data = await getTabData(districtSlug);
+  const reqTenant = await resolveRequestTenant();
+  const data = await getTabData(districtSlug, reqTenant.tenantId);
   if (!data || (data.mine.length === 0 && data.all.length === 0)) return null;
   return (
     <DistrictNewsTabsClient
       tabA={data.name}
-      tabB={getTenantConfig().nameLocal || "ప్రాంతం"}
-      itemsA={toItems(data.mine)}
-      itemsB={toItems(data.all)}
+      tabB={reqTenant.nameLocal || reqTenant.name || "ప్రాంతం"}
+      itemsA={toItems(data.mine, reqTenant.pathPrefix)}
+      itemsB={toItems(data.all, reqTenant.pathPrefix)}
     />
   );
 }

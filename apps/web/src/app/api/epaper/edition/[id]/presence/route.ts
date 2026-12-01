@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { heartbeat, getPresence, subscribe } from "@/lib/epaper/presence";
 
@@ -9,6 +10,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
     const body = await req.json().catch(() => ({}));
     heartbeat(id, session.user.id, session.user.name || session.user.email || "Editor", body?.pageId || null);
     return NextResponse.json({ peers: getPresence(id) });
@@ -21,6 +28,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   const { id } = await params;
+  const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+  const edition = await prisma.epaperEdition.findFirst({
+    where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    select: { id: true },
+  });
+  if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
 
   const stream = new ReadableStream({
     start(controller) {

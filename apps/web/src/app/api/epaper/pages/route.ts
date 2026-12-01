@@ -19,13 +19,17 @@ export async function POST(req: NextRequest) {
     if (!editionId) {
       return NextResponse.json({ error: "editionId required" }, { status: 400 });
     }
-    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
-    const editionCheck = await prisma.epaperEdition.findFirst({
-      where: { id: editionId, ...(tenantId ? { tenantId } : {}) },
+    const userRole = (session.user as any)?.role;
+    const userTenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const editionCheck = await prisma.epaperEdition.findUnique({
+      where: { id: editionId },
       select: { id: true, tenantId: true },
     });
     if (!editionCheck) {
       return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    }
+    if (userRole !== "SUPER_ADMIN" && editionCheck.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
     }
     let template: { slug: string; layout: unknown; defaultLabel?: string | null; name: string } | null = null;
     if (blank) {
@@ -90,6 +94,17 @@ export async function PATCH(req: NextRequest) {
     const { editionId, order } = body as { editionId: string; order: string[] };
     if (!editionId || !Array.isArray(order) || order.length === 0) {
       return NextResponse.json({ error: "editionId + order required" }, { status: 400 });
+    }
+
+    const editionCheck = await prisma.epaperEdition.findUnique({
+      where: { id: editionId },
+      select: { id: true, tenantId: true },
+    });
+    if (!editionCheck) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    if (userRole !== "SUPER_ADMIN" && editionCheck.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
     }
 
     await createSnapshot(editionId, "manual", { note: "Auto: before page reorder", snappedById: session.user.id });

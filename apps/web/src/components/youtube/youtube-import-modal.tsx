@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import {
   Dialog,
   DialogContent,
@@ -56,6 +57,7 @@ export function YoutubeImportModal({
   onSuccess,
 }: YoutubeImportModalProps) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [inspecting, setInspecting] = useState(false);
@@ -281,7 +283,7 @@ export function YoutubeImportModal({
                   className="bg-red-600 hover:bg-red-700 text-white gap-1.5"
                   onClick={() => {
                     onOpenChange(false);
-                    router.push(importResult.editUrl!);
+                    router.push(adminHref(importResult.editUrl!));
                   }}
                 >
                   Edit in CMS <ExternalLink className="size-4" />
@@ -291,7 +293,7 @@ export function YoutubeImportModal({
                   className="bg-red-600 hover:bg-red-700 text-white gap-1.5"
                   onClick={() => {
                     onOpenChange(false);
-                    router.push("/admin/content");
+                    router.push(adminHref("/admin/content"));
                   }}
                 >
                   View Content List <ArrowRight className="size-4" />

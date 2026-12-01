@@ -3,7 +3,7 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 import { prisma } from "@rayalaseema/db";
 
@@ -30,9 +30,9 @@ function extractYoutubeEmbedUrl(raw?: string | null, channelId?: string | null):
 
 export async function generateMetadata(): Promise<Metadata> {
   const reqTenant = await resolveRequestTenant();
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
   const brand = config.site_title || reqTenant.name || "News Portal";
-  const canonical = `${reqTenant.siteUrl}${tenantPublicHref("/live-tv", reqTenant.pathPrefix)}`;
+  const canonical = tenantCanonicalUrl(reqTenant, "/live-tv");
   return {
     title: `లైవ్ టీవీ | Live TV - ${brand}`,
     description: `${brand} Live TV stream, breaking news bulletins, and latest video coverage.`,
@@ -45,7 +45,7 @@ export default async function LiveTvPage() {
   const tenantWhere = getTenantContentWhere(reqTenant);
   const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   const [config, videos] = await Promise.all([
-    getSiteConfig(),
+    getSiteConfig(reqTenant.slug || undefined),
     prisma.content.findMany({
       where: { type: "VIDEO", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },

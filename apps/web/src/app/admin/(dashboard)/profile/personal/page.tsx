@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@rayalaseema/db";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { EditShell } from "../_components/edit-shell";
 import { PersonalForm } from "./personal-form";
 
@@ -11,11 +13,13 @@ import { PersonalForm } from "./personal-form";
 // the data lives in two tables and saves go to two endpoints.
 
 export default async function PersonalInfoEditPage() {
+  const prefix = await getServerTenantPrefix();
+  const ah = (p: string) => tenantAdminHref(p, prefix);
   const session = await auth();
   const userId = (session?.user as any)?.id as string | undefined;
   const role = (session?.user as any)?.role as string | undefined;
-  if (!userId) redirect("/login");
-  if (role === "REPORTER") redirect("/reporter/profile");
+  if (!userId) redirect(ah("/admin/login"));
+  if (role === "REPORTER") redirect(ah("/admin/reporter/profile"));
 
   const data = await prisma.user.findUnique({
     where: { id: userId },
@@ -34,7 +38,7 @@ export default async function PersonalInfoEditPage() {
       },
     },
   });
-  if (!data) redirect("/login");
+  if (!data) redirect(ah("/admin/login"));
 
   const p = data.reporterProfile;
 

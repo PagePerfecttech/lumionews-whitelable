@@ -48,6 +48,7 @@ ${sitemaps.map((s) => `  <sitemap><loc>${s.loc}</loc><lastmod>${s.lastmod}</last
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=300, s-maxage=300",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       "X-Sitemap-Shards": String(months.length),
     },
   });

@@ -10,7 +10,10 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const page = await prisma.epaperPage.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const page = await prisma.epaperPage.findFirst({
+      where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
+    });
     if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
 
     await createSnapshot(page.editionId, "manual", { note: `Auto: before delete page ${page.pageNumber}`, snappedById: session.user.id });
@@ -48,7 +51,10 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ id: s
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const src = await prisma.epaperPage.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const src = await prisma.epaperPage.findFirst({
+      where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
+    });
     if (!src) return NextResponse.json({ error: "Page not found" }, { status: 404 });
 
     await createSnapshot(src.editionId, "manual", { note: `Auto: before duplicate page ${src.pageNumber}`, snappedById: session.user.id });
@@ -99,7 +105,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   try {
     const { id } = await params;
     const body = await req.json();
-    const page = await prisma.epaperPage.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const page = await prisma.epaperPage.findFirst({
+      where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
+    });
     if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
 
     if (typeof body.label === "string" && body.label.trim()) {

@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 interface MasterListItem {
   id: string; slug: string; name: string; version: number; updatedAt: string;
 }
 
 export default function MastersListPage() {
+  const { adminHref } = useTenantPaths();
   const [masters, setMasters] = useState<MasterListItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -43,7 +45,7 @@ export default function MastersListPage() {
                   <td style={{ padding: 8 }}>v{m.version}</td>
                   <td style={{ padding: 8, color: "#6b7280", fontSize: 11 }}>{new Date(m.updatedAt).toISOString().slice(0, 16).replace("T", " ")}</td>
                   <td style={{ padding: 8 }}>
-                    <Link href={`/epaper-templates/masters/${m.slug}`} style={{ padding: "4px 10px", background: "#4f46e5", color: "#fff", borderRadius: 4, fontWeight: 700, fontSize: 11, textDecoration: "none" }}>Edit</Link>
+                    <Link href={adminHref(`/admin/epaper-templates/masters/${m.slug}`)} style={{ padding: "4px 10px", background: "#4f46e5", color: "#fff", borderRadius: 4, fontWeight: 700, fontSize: 11, textDecoration: "none" }}>Edit</Link>
                   </td>
                 </tr>
               ))}

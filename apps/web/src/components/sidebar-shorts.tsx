@@ -1,26 +1,21 @@
 import Link from "next/link";
 import Image from "next/image";
 import { getVideos } from "@/lib/video-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 import "@/styles/sidebar-shorts.css";
 
-/**
- * "Latest shorts" card for the article sidebar.
- *
- * Server component, and deliberately no player: it is a list of links into
- * /videos/<slug>. Article pages already carry the site's worst mobile LCP, so
- * nothing here may pull YouTube's player - only three thumbnails.
- *
- * Renders nothing when no shorts are published, so the sidebar never shows an
- * empty card.
- */
 export async function SidebarShorts({ take = 3 }: { take?: number }) {
-  const shorts = await getVideos({ kind: "short", take });
+  const [reqTenant, shorts] = await Promise.all([
+    resolveRequestTenant(),
+    getVideos({ kind: "short", take }),
+  ]);
   if (shorts.length === 0) return null;
 
   return (
     <aside className="sbs">
       <h3 className="sbs-head">
-        <Link href="/videos/shorts">షార్ట్స్</Link>
+        <Link href={tenantPublicHref("/videos/shorts", reqTenant.pathPrefix)}>షార్ట్స్</Link>
       </h3>
       <ul className="sbs-list">
         {shorts.map((v) => (

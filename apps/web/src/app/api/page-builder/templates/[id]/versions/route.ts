@@ -13,6 +13,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.template.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const limit = Math.min(200, Number(req.nextUrl.searchParams.get("limit")) || 50);
     const versions = await prisma.templateVersion.findMany({
       where: { templateId: id },

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getExternalOrigin } from "@/lib/request-origin";
 import { encode } from "next-auth/jwt";
 import { prisma } from "@rayalaseema/db";
 import { verifyMasterSsoToken } from "@/lib/saas-license";
@@ -13,7 +14,8 @@ export const dynamic = "force-dynamic";
  * and redirects straight to the client's CMS dashboard.
  */
 export async function GET(req: NextRequest) {
-  const { searchParams, origin } = req.nextUrl;
+  const { searchParams } = req.nextUrl;
+  const origin = getExternalOrigin(req);
   const token = searchParams.get("token");
   const targetRedirect = searchParams.get("redirect") || "/admin";
 

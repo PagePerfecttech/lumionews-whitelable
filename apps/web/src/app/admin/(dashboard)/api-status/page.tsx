@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { ApiStatusDashboard } from "@/components/admin/api-status-dashboard";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 
 export const dynamic = "force-dynamic";
 
@@ -11,14 +13,15 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminApiStatusPage() {
+  const prefix = await getServerTenantPrefix();
   const session = await auth();
   if (!session?.user) {
-    redirect("/admin/login");
+    redirect(tenantAdminHref("/admin/login", prefix));
   }
 
   const role = (session.user as any)?.role as string | undefined;
   if (role && role !== "ADMIN" && role !== "EDITOR") {
-    redirect("/admin");
+    redirect(tenantAdminHref("/admin", prefix));
   }
 
   return (

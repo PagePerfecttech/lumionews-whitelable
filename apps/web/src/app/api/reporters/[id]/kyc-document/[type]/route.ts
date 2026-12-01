@@ -42,9 +42,10 @@ export async function GET(
       );
     }
 
-    // Verify the reporter exists and is not deleted
-    const reporter = await prisma.user.findUnique({
-      where: { id: reporterId },
+    // Verify the reporter exists within the caller's tenant and is not deleted
+    const tenantId = session.user.tenantId ?? null;
+    const reporter = await prisma.user.findFirst({
+      where: { id: reporterId, ...(tenantId ? { tenantId } : { tenantId: null }) },
       select: { id: true, email: true, name: true, active: true, role: true },
     });
 

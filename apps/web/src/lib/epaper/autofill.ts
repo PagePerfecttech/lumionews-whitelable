@@ -50,6 +50,7 @@ export interface AutofillInput {
   // minWords/breaking) while keeping the category/district identity. Run after
   // continuations claim their slots so no block is left empty.
   topUpOnly?: boolean;
+  tenantId?: string | null;
 }
 
 // Front-page slots get a heavy bonus on the top breaking+featured story so the
@@ -128,6 +129,7 @@ const RELATED_CATEGORY_MAP: Record<string, string[]> = {
 };
 
 async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]> {
+  const tenantFilter = input.tenantId ? { tenantId: input.tenantId } : { tenantId: null };
   // Date-anchored window when provided (a specific edition date) - the pool is
   // restricted to articles PUBLISHED within [since, until). Without a window it
   // falls back to the rolling "last 7 days from now" behaviour.
@@ -137,7 +139,9 @@ async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]>
   if (input.window?.until) publishedAt.lt = input.window.until;
   const where: Record<string, unknown> = {
     status: "PUBLISHED",
+    deletedAt: null,
     publishedAt,
+    ...tenantFilter,
   };
   // Honor template-level rules where possible at the DB level for perf.
   if (input.templateRules?.categorySlug) {
@@ -178,7 +182,7 @@ async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]>
     const fallbackWhere = { ...where };
     delete (fallbackWhere as any).publishedAt;
     rows = await prisma.content.findMany({
-      where: { ...(fallbackWhere as any), type: "ARTICLE" },
+      where: { ...(fallbackWhere as any), type: "ARTICLE", ...tenantFilter },
       select: {
         id: true,
         title: true,
@@ -200,7 +204,7 @@ async function loadCandidatePool(input: AutofillInput): Promise<ScoredArticle[]>
   // load recent published articles across any category so pages are never left empty.
   if (rows.length === 0) {
     rows = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED" },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantFilter },
       select: {
         id: true,
         title: true,

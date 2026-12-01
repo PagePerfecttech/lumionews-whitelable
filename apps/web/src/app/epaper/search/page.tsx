@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { articleHref } from "@/lib/article-href";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 interface Hit {
   kind: "article" | "ocr";
@@ -20,6 +21,7 @@ interface Hit {
 
 function SearchInner() {
   const router = useRouter();
+  const { publicHref } = useTenantPaths();
   const sp = useSearchParams();
   const initialQ = sp.get("q") || "";
   const [q, setQ] = useState(initialQ);
@@ -38,7 +40,7 @@ function SearchInner() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    router.push(`/epaper/search?q=${encodeURIComponent(q)}`);
+    router.push(publicHref(`/epaper/search?q=${encodeURIComponent(q)}`));
   };
 
   return (
@@ -78,7 +80,7 @@ function SearchInner() {
         {hits.map((h, i) => (
           <li key={i} style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 8, padding: 14 }}>
             <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
-              <Link href={`/epaper?date=${h.editionDate}&edition=${h.edition}`}
+              <Link href={publicHref(`/epaper?date=${h.editionDate}&edition=${h.edition}`)}
                 style={{ fontSize: 11, fontWeight: 700, color: "var(--brand)", textDecoration: "none", textTransform: "uppercase", letterSpacing: 0.5 }}>
                 {h.editionDate} · {h.edition === "main" ? "ప్రధాన" : h.edition} · Page {h.pageNumber}
               </Link>
@@ -88,7 +90,7 @@ function SearchInner() {
             </div>
             <h3 style={{ fontFamily: "var(--font-telugu-heading), serif", fontSize: 17, fontWeight: 800, color: "#111", marginBottom: 4 }}>
               {h.articleSlug ? (
-                <Link href={`/article/${h.articleSlug}`} style={{ color: "inherit", textDecoration: "none" }}>{h.title}</Link>
+                <Link href={publicHref(`/article/${h.articleSlug}`)} style={{ color: "inherit", textDecoration: "none" }}>{h.title}</Link>
               ) : h.title}
             </h3>
             {h.snippet && (

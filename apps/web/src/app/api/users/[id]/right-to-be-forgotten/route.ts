@@ -28,8 +28,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const user = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true } });
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+    const user = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, tenantId: true } });
+    if (!user || (session.user.id !== id && user.tenantId !== (session.user.tenantId ?? null))) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
 
     // Deterministic anonymous handle so audit-log entries from the same user
     // still tie together post-erasure, without exposing PII.

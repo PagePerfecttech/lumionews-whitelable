@@ -194,7 +194,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // Auto-rehost any non-blob featuredImage URL the editor pasted.
     // Same guard the create endpoint runs (see ensureBlobHosted).
     if (typeof data.featuredImage === "string") {
-      data.featuredImage = await ensureBlobHosted(data.featuredImage);
+      data.featuredImage = await ensureBlobHosted(data.featuredImage, session.user.tenantId ?? null);
     }
 
     // KYC gate - ANY edit/save by a non-ADMIN with unverified KYC is
@@ -243,6 +243,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         deskId: effectiveDeskId,
         categoryId: effectiveCategoryId,
         constituencyId: effectiveConstituencyId,
+        tenantId: session.user.tenantId ?? null,
       });
     }
 
@@ -392,7 +393,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // gap for status changes coming through this route.
     if (data.status === "SUBMITTED" && current.status !== "SUBMITTED" && current.status !== "IN_REVIEW") {
       const effectiveCategoryId = data.categoryId ?? current.categoryId ?? null;
-      data.assignedReviewerId = await pickLeastLoadedReviewer(prisma, effectiveCategoryId);
+      data.assignedReviewerId = await pickLeastLoadedReviewer(prisma, effectiveCategoryId, {
+        tenantId: current.tenantId ?? null,
+      });
     }
 
     // Atomic write: content.update + cross-listed categories + tags all
@@ -452,23 +455,24 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           // Before: ~25 queries (1 delete + 3 ops per tag × 8 tags)
           // After: ~4 queries (1 delete + 1 fetch-existing + 1 batch-create + 1 batch-upsert)
           
-          // Phase 1: Fetch all existing tags by name in ONE query
-          const existing = await tx.tag.findMany({
-            where: { name: { in: tagNames } },
+          // Phase 1: Fetch all existing tags by name in ONE query (scoped by tenantId)
+          const contentTenantId = current.tenantId ?? null;
+          const existingTags = await tx.tag.findMany({
+            where: { tenantId: contentTenantId, name: { in: tagNames } },
             select: { id: true, name: true }
           });
-          const byName = new Map(existing.map(t => [t.name, t.id]));
+          const byName = new Map(existingTags.map(t => [t.name, t.id]));
 
           // Phase 2: Create missing tags in a batch
           const toCreate = tagNames.filter(name => !byName.has(name));
           if (toCreate.length > 0) {
-            const created = await tx.tag.createMany({
-              data: toCreate.map(name => ({ name, slug: slugify(name) })),
+            await tx.tag.createMany({
+              data: toCreate.map(name => ({ name, slug: slugify(name), tenantId: contentTenantId })),
               skipDuplicates: true
             });
             // Re-fetch created tags to map by name (createMany doesn't return IDs)
             const refetch = await tx.tag.findMany({
-              where: { name: { in: toCreate } },
+              where: { tenantId: contentTenantId, name: { in: toCreate } },
               select: { id: true, name: true }
             });
             refetch.forEach(t => byName.set(t.name, t.id));
@@ -517,12 +521,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (action === "content.publish" && content.type === "ARTICLE" && content.slug) {
       void pingArticlePublish(content.id, content.slug);
       if (body.sendPushNotification || content.breaking) {
-        const siteUrl = process.env.NEXTAUTH_URL || "https://lumionews.in";
+        const siteUrl = process.env.NEXTAUTH_URL || "https://newslinks.in";
         void sendOneSignalPush({
           title: content.title,
           summary: content.summary,
           url: `${siteUrl}/telugu-news/${content.slug}`,
           imageUrl: content.featuredImage,
+          tenantId: content.tenantId,
         });
       }
     }

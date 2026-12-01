@@ -23,8 +23,10 @@ import {
   Info,
   Calendar,
   Layers,
+  Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,10 +86,13 @@ interface CategoryOption {
 }
 
 export default function RssImportPage() {
+  const { adminHref } = useTenantPaths();
   const [presets, setPresets] = useState<FeedPreset[]>([]);
   const [selectedPresetId, setSelectedPresetId] = useState<string>("tv9-telugu");
   const [customUrl, setCustomUrl] = useState<string>("https://tv9telugu.com/feed");
   const [feedTitle, setFeedTitle] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "new" | "imported">("all");
   const [feedDescription, setFeedDescription] = useState<string>("");
 
   const [items, setItems] = useState<RssItem[]>([]);
@@ -239,9 +244,23 @@ export default function RssImportPage() {
   };
 
   // Selection helpers
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      if (statusFilter === "new" && item.alreadyImported) return false;
+      if (statusFilter === "imported" && !item.alreadyImported) return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        (item.summary || "").toLowerCase().includes(q) ||
+        (item.categoryName || "").toLowerCase().includes(q)
+      );
+    });
+  }, [items, searchQuery, statusFilter]);
+
   const selectableItems = useMemo(
-    () => items.filter((item) => !item.alreadyImported),
-    [items]
+    () => filteredItems.filter((item) => !item.alreadyImported),
+    [filteredItems]
   );
 
   const toggleSelectItem = (id: string) => {
@@ -354,7 +373,9 @@ export default function RssImportPage() {
   const newAvailableCount = items.length - alreadyImportedCount;
 
   return (
-    <div className="flex-1 space-y-6 p-4 md:p-8 max-w-7xl mx-auto">
+    <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
+      <main className="admin-main">
+        <div className="space-y-6 max-w-7xl mx-auto">
       {/* Top Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-border/40 pb-5">
         <div>
@@ -381,7 +402,7 @@ export default function RssImportPage() {
             Refresh Feed
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link href="/admin/content" className="gap-2">
+            <Link href={adminHref("/admin/content")} className="gap-2">
               <Layers className="h-4 w-4" />
               Content Catalogue
             </Link>
@@ -587,13 +608,46 @@ export default function RssImportPage() {
         </div>
       </div>
 
-      {/* Feed Information Banner */}
-      {feedTitle && (
-        <div className="flex items-center justify-between text-xs px-1 text-muted-foreground">
-          <div className="truncate max-w-xl">
-            <strong className="text-foreground">{feedTitle}:</strong> {feedDescription || customUrl}
+      {/* Feed Information & Quick Filter Bar */}
+      {items.length > 0 && (
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-xl border border-border/60 bg-card px-4 py-3 shadow-xs">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(
+              [
+                { id: "all", label: `All (${items.length})` },
+                { id: "new", label: `Ready (${newAvailableCount})` },
+                { id: "imported", label: `In CMS (${alreadyImportedCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                  statusFilter === tab.id
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+            {feedTitle && (
+              <span className="text-xs text-muted-foreground truncate max-w-sm ml-2">
+                <strong className="text-foreground">{feedTitle}</strong>
+              </span>
+            )}
           </div>
-          <div>Total: {items.length} stories</div>
+          <div className="relative w-full md:w-72">
+            <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter stories by headline or topic..."
+              className="w-full h-8 pl-8 pr-3 rounded-md border border-input bg-background text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+            />
+          </div>
         </div>
       )}
 
@@ -639,9 +693,9 @@ export default function RssImportPage() {
       )}
 
       {/* Stories Grid */}
-      {!loading && !error && items.length > 0 && (
+      {!loading && !error && filteredItems.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {items.map((item) => {
+          {filteredItems.map((item) => {
             const isSelected = selectedItemIds.has(item.id);
             const isImportingThis = singleImportingId === item.id;
             const hasMedia = !!item.imageUrl || (item.mediaFiles && item.mediaFiles.length > 0);
@@ -780,7 +834,7 @@ export default function RssImportPage() {
                     <div>
                       {item.alreadyImported ? (
                         <Button asChild variant="outline" size="sm" className="h-8 text-xs gap-1.5">
-                          <Link href={`/admin/content/${item.importedContentId || ""}`}>
+                          <Link href={adminHref(`/admin/content/${item.importedContentId || ""}`)}>
                             Edit in CMS <ArrowUpRight className="h-3 w-3" />
                           </Link>
                         </Button>
@@ -945,7 +999,7 @@ export default function RssImportPage() {
                     </Button>
                   ) : (
                     <Button asChild>
-                      <Link href={`/admin/content/${previewItem.importedContentId || ""}`}>
+                      <Link href={adminHref(`/admin/content/${previewItem.importedContentId || ""}`)}>
                         Open in CMS
                       </Link>
                     </Button>
@@ -956,6 +1010,8 @@ export default function RssImportPage() {
           )}
         </DialogContent>
       </Dialog>
+        </div>
+      </main>
     </div>
   );
 }

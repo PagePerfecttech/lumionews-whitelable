@@ -1,18 +1,17 @@
 import { NextResponse } from "next/server";
 import { getSiteConfig } from "@/lib/db-queries";
-import { resolveRequestTenant } from "@/lib/request-tenant";
-import { tenantPublicHref } from "@/lib/tenant-links";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const reqTenant = await resolveRequestTenant();
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
 
   const name = config.site_title || reqTenant.name || "News Portal";
   const localName = config.site_title_local || reqTenant.nameLocal || "";
   const siteUrl = reqTenant.siteUrl.replace(/\/+$/, "");
-  const ph = (p: string) => `${siteUrl}${tenantPublicHref(p, reqTenant.pathPrefix)}`;
+  const ph = (p: string) => tenantCanonicalUrl(reqTenant, p);
   const description =
     config.site_description ||
     config.meta_description ||
@@ -46,6 +45,7 @@ export async function GET() {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=300",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
   });
 }

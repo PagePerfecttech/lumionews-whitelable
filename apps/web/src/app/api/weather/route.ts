@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@rayalaseema/db";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-const districts = [
+const DEFAULT_DISTRICTS = [
   { name: "కర్నూలు", nameEn: "Kurnool", lat: 15.83, lon: 78.04, slug: "kurnool" },
   { name: "నంద్యాల", nameEn: "Nandyal", lat: 15.48, lon: 78.48, slug: "nandyal" },
   { name: "అనంతపురం", nameEn: "Anantapur", lat: 14.68, lon: 77.60, slug: "ananthapuramu" },
@@ -11,17 +13,29 @@ const districts = [
   { name: "చిత్తూరు", nameEn: "Chittoor", lat: 13.22, lon: 79.10, slug: "chittoor" },
 ];
 
-// Cache weather for 10 minutes
-let cachedData: any = null;
-let cacheTime = 0;
+// Cache weather per tenant for 10 minutes
+const tenantWeatherCache = new Map<string, { data: any; time: number }>();
 const CACHE_TTL = 10 * 60 * 1000;
 
 export async function GET() {
-  if (cachedData && Date.now() - cacheTime < CACHE_TTL) {
-    return NextResponse.json(cachedData);
+  const reqTenant = await resolveRequestTenant();
+  const cacheKey = reqTenant.tenantId || reqTenant.slug || "platform";
+  const cached = tenantWeatherCache.get(cacheKey);
+  if (cached && Date.now() - cached.time < CACHE_TTL) {
+    return NextResponse.json(cached.data);
   }
 
   try {
+    const dbDistricts = await prisma.district.findMany({
+      where: { active: true, lat: { not: null }, lng: { not: null } },
+      orderBy: { sortOrder: "asc" },
+      select: { name: true, nameEn: true, slug: true, lat: true, lng: true },
+      take: 12,
+    }).catch(() => []);
+
+    const districts = dbDistricts.length > 0
+      ? dbDistricts.map((d) => ({ name: d.name, nameEn: d.nameEn, slug: d.slug, lat: d.lat!, lon: d.lng! }))
+      : DEFAULT_DISTRICTS;
     const results = await Promise.all(
       districts.map(async (d) => {
         const res = await fetch(
@@ -49,15 +63,15 @@ export async function GET() {
       })
     );
 
-    cachedData = { districts: results, updatedAt: new Date().toISOString() };
-    cacheTime = Date.now();
+    const payload = { districts: results, updatedAt: new Date().toISOString() };
+    tenantWeatherCache.set(cacheKey, { data: payload, time: Date.now() });
 
-    return NextResponse.json(cachedData, {
+    return NextResponse.json(payload, {
       headers: { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=300" },
     });
   } catch (err: any) {
     // Return stale cache if available
-    if (cachedData) return NextResponse.json(cachedData);
+    if (cached) return NextResponse.json(cached.data);
     return NextResponse.json({ error: "Weather unavailable" }, { status: 500 });
   }
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +20,7 @@ export function SocialForm({
   initialFacebook: string;
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [twitter, setTwitter] = useState(initialTwitter);
   const [linkedin, setLinkedin] = useState(initialLinkedin);
   const [facebook, setFacebook] = useState(initialFacebook);
@@ -54,7 +56,7 @@ export function SocialForm({
         return;
       }
       toast.success("Social profiles updated.");
-      router.push("/profile");
+      router.push(adminHref("/admin/profile"));
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Network error");
@@ -118,7 +120,7 @@ export function SocialForm({
         )}
       </div>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button

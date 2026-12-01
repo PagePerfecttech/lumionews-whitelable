@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { ArrowLeft } from "lucide-react";
 import { AdEditor, type AdRow } from "@/components/ads-manager";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ export function EditAdClient({
   tileAds?: { id: string; url: string; link: string | null }[];
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
 
@@ -36,7 +38,7 @@ export function EditAdClient({
       });
       if (!ok) return;
     }
-    router.push("/admin/ads");
+    router.push(adminHref("/admin/ads"));
   }
 
   return (
@@ -61,7 +63,7 @@ export function EditAdClient({
         tileAds={tileAds}
         onCancel={leave}
         onSaved={() => {
-          router.push("/admin/ads");
+          router.push(adminHref("/admin/ads"));
           router.refresh();
         }}
         onError={setError}

@@ -5,16 +5,20 @@
 import { notFound, permanentRedirect } from "next/navigation";
 import { getArticleBySlug } from "@/lib/db-queries";
 import { articleHref } from "@/lib/article-href";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
+
+export const dynamic = "force-dynamic";
 
 type Params = Promise<{ slug: string }>;
 
 export default async function ArticleRouteRedirect({ params }: { params: Params }) {
-  const { slug } = await params;
+  const [{ slug }, reqTenant] = await Promise.all([params, resolveRequestTenant()]);
   if (!slug) return notFound();
 
   const article = await getArticleBySlug(slug);
   if (!article || !article.slug) return notFound();
 
-  permanentRedirect(articleHref(article as never));
+  permanentRedirect(tenantPublicHref(articleHref(article as never), reqTenant.pathPrefix));
 }
 

@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { SaasPageShell } from "@/components/saas/saas-shell";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 import type { Metadata } from "next";
 
 async function isSaasPlatformRequest(): Promise<boolean> {
@@ -28,19 +29,21 @@ export async function generateMetadata(): Promise<Metadata> {
       alternates: { canonical: "/privacy" },
     };
   }
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
   return {
     title: `Privacy Policy | ${brand}`,
     description: `How ${brand} collects, uses and protects reader data - cookies, analytics, advertising partners and your rights under Indian data-protection law.`,
-    alternates: { canonical: "/privacy" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/privacy") },
   };
 }
 
 export default async function PrivacyPage() {
   const isPlatform = await isSaasPlatformRequest();
-  const config = isPlatform ? {} : await getSiteConfig();
-  const brand = isPlatform ? "NewsLinks.in" : (config.site_title || config.publisher_brand_name || "News Portal");
+  const reqTenant = isPlatform ? null : await resolveRequestTenant();
+  const config = isPlatform ? {} : await getSiteConfig(reqTenant?.slug || undefined);
+  const brand = isPlatform ? "NewsLinks.in" : (config.site_title || config.publisher_brand_name || reqTenant?.name || "News Portal");
   const legal = isPlatform ? "LumioNews / NewsLinks.in" : (config.publisher_legal_name || brand);
   const contactEmail = isPlatform ? "support@newslinks.in" : (config.contact_email || config.editorial_email || "privacy@example.com");
 

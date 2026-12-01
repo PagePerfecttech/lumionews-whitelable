@@ -1,15 +1,20 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@rayalaseema/db";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { EditShell } from "../_components/edit-shell";
 import { CategoriesForm } from "./categories-form";
 
 export default async function CategoriesEditPage() {
+  const prefix = await getServerTenantPrefix();
+  const ah = (p: string) => tenantAdminHref(p, prefix);
   const session = await auth();
   const userId = (session?.user as any)?.id as string | undefined;
   const role = (session?.user as any)?.role as string | undefined;
-  if (!userId) redirect("/login");
-  if (role === "REPORTER") redirect("/reporter/profile");
+  const tenantId: string | null = (session?.user as any)?.tenantId ?? null;
+  if (!userId) redirect(ah("/admin/login"));
+  if (role === "REPORTER") redirect(ah("/admin/reporter/profile"));
 
   const [user, allCategories] = await Promise.all([
     prisma.user.findUnique({
@@ -19,12 +24,12 @@ export default async function CategoriesEditPage() {
       },
     }),
     prisma.category.findMany({
-      where: { active: true },
+      where: { active: true, ...(tenantId ? { tenantId } : { tenantId: null }) },
       select: { id: true, name: true, nameEn: true, color: true },
       orderBy: { sortOrder: "asc" },
     }),
   ]);
-  if (!user) redirect("/login");
+  if (!user) redirect(ah("/admin/login"));
 
   const selectedIds = user.assignedCategories.map((a) => a.categoryId);
 

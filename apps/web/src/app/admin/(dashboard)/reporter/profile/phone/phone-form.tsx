@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { Button } from "@/components/ui/button";
 import { Field } from "../_components/field";
 import { submitProfileChanges } from "../_components/submit-changes";
@@ -15,6 +16,7 @@ export function PhoneForm({
   pendingPhone: string | null;
 }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [phone, setPhone] = useState(initialPhone);
   const [busy, setBusy] = useState(false);
 
@@ -37,7 +39,7 @@ export function PhoneForm({
     ]);
     setBusy(false);
     if (result.ok) {
-      router.push("/reporter/profile");
+      router.push(adminHref("/admin/reporter/profile"));
       router.refresh();
     }
   };
@@ -61,7 +63,7 @@ export function PhoneForm({
       )}
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/reporter/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/reporter/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button onClick={save} disabled={busy || !dirty || invalid}>

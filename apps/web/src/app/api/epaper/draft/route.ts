@@ -42,8 +42,10 @@ export async function POST(req: NextRequest) {
   editionDate.setHours(0, 0, 0, 0);
 
   try {
+    const tenantId: string | null = (session?.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
     const articles = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       take: 600,
       select: { id: true, title: true, summary: true, constituencyId: true, category: { select: { slug: true } } },
@@ -104,14 +106,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No published articles" }, { status: 400 });
     }
 
-    const tenantId: string | null = (session?.user as any)?.tenantId ?? null;
     const dateLabel = editionDate.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" });
     const title = `${districtName ? `${districtName} ఎడిషన్ · ` : ""}${dateLabel}`;
 
     const existing = await prisma.epaperEdition.findFirst({
       where: { date: editionDate, edition: editionKey, ...(tenantId ? { tenantId } : { tenantId: null }) },
     });
-    const { volumeNumber, issueNumber } = await computeVolumeIssue(editionDate);
+    const { volumeNumber, issueNumber } = await computeVolumeIssue(editionDate, tenantId);
     const edition = existing
       ? await prisma.epaperEdition.update({
           where: { id: existing.id },

@@ -3,6 +3,7 @@ import { prisma } from "@rayalaseema/db";
 import { blockedResponse, getAppUser, unauthorizedResponse, assertMobileApiAllowed } from "@/lib/mobile-auth";
 import { validateCommentBody } from "@/lib/mobile-validate";
 import { rateLimit } from "@/lib/rate-limit";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 // Comments for the reader app. 1-level threading: a reply's parent must
 // itself be top-level. Hidden comments and comments by blocked users never
@@ -49,7 +50,9 @@ export async function GET(req: NextRequest) {
   // Auth is optional here - it only decides whether `likedByMe` is populated.
   const me = await getAppUser(req);
 
-  const where = { contentId, parentId: null, ...VISIBLE };
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+  const where = { contentId, parentId: null, ...VISIBLE, content: tenantWhere };
   const [tops, total] = await Promise.all([
     prisma.appComment.findMany({
       where,
@@ -161,9 +164,11 @@ export async function POST(req: NextRequest) {
   const validated = validateCommentBody(input.body);
   if (!validated.ok) return NextResponse.json({ error: validated.error }, { status: 400 });
 
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
   const content = await prisma.content.findFirst({
-    where: { id: contentId, status: "PUBLISHED", deletedAt: null },
-    select: { id: true },
+    where: { id: contentId, status: "PUBLISHED", deletedAt: null, ...tenantWhere },
+    select: { id: true, tenantId: true },
   });
   if (!content) return NextResponse.json({ error: "content not found" }, { status: 404 });
 
@@ -187,7 +192,7 @@ export async function POST(req: NextRequest) {
   }
 
   const created = await prisma.appComment.create({
-    data: { contentId, userId: me.id, parentId, body: validated.body },
+    data: { contentId, userId: me.id, parentId, body: validated.body, tenantId: content.tenantId ?? reqTenant.tenantId },
     select: {
       id: true,
       body: true,

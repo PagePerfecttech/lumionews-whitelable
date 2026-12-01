@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getExternalOrigin } from "@/lib/request-origin";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
 import {
@@ -165,7 +166,7 @@ export async function POST(req: NextRequest) {
 
     const charge = computePlanCharge(targetPlanId, billingCycle);
     const cycleTag = billingCycle === "annual" ? "yr" : "mo";
-    const origin = req.nextUrl.origin || process.env.SITE_URL?.trim() || "https://newslinks.in";
+    const origin = getExternalOrigin(req);
     const invoiceNumber = `NL-INV-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`;
 
     if (preferredMode === "checkout") {

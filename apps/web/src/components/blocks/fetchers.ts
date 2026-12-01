@@ -10,6 +10,7 @@ import { prisma, AdPosition } from "@rayalaseema/db";
 import type { PageContext } from "./types";
 import { categoryHref, normalizeCategoryHref } from "@/lib/category-href";
 import { articleHref } from "@/lib/article-href";
+import { ensureAllTeluguDistricts } from "@/lib/ensure-locations";
 import { cardDateline, truncateSummary } from "@/lib/byline";
 import type {
   aboveFoldConfig,
@@ -144,7 +145,7 @@ export async function fetchAds(position: string) {
           name: netAd.name,
         });
       }
-    } catch {}
+    } catch { }
   }
 
   return mapped;
@@ -255,76 +256,85 @@ export async function fetchAboveFold(
     .slice(0, 5)
     .map(toAFArticle);
 
-  const districts = await prisma.district.findMany({
+  let districts = await prisma.district.findMany({
     where: { active: true },
     orderBy: { sortOrder: "asc" },
     take: config.districtCount,
     select: { name: true, slug: true },
   });
+  if (districts.length === 0) {
+    await ensureAllTeluguDistricts().catch(() => {});
+    districts = await prisma.district.findMany({
+      where: { active: true },
+      orderBy: { sortOrder: "asc" },
+      take: config.districtCount,
+      select: { name: true, slug: true },
+    });
+  }
 
-  const districtArticles = await Promise.all(
-    districts.map(async (d) => {
-      const arts = await prisma.content.findMany({
-        where: {
-          type: "ARTICLE",
-          status: "PUBLISHED",
-          deletedAt: null,
-          ...tenantWhere,
-          constituency: { district: { slug: d.slug } },
-        },
-        // Newest first; no freshness cutoff HERE. Most districts only get a
-        // couple of constituency-tagged stories a day, so a hard 24h window
-        // left cells at 1-3 items (owner 2026-08-10: wants 5 sub-headlines).
-        // Fresh stories naturally sort to the top, and cards hide relative
-        // timings past 24h, so older backfill doesn't read as stale.
-        orderBy: { publishedAt: "desc" },
-        // Lead card + 5 sub-headlines per district (owner 2026-08-10).
-        take: 6,
-        select: {
-          id: true,
-          title: true,
-          slug: true,
-          // Used by the district-grid lead card. Without these the UI was
-          // falling through to /logo-icon.png placeholders even when the
-          // article had a real featured image saved on Content.
-          featuredImage: true,
-          // articleHref() needs constituency.district.slug for the
-          // /[district]/[constituency]/<slug>-<id8> canonical URL.
-          constituency: { select: { slug: true, name: true, district: { select: { slug: true, name: true } } } },
-          desk: { select: { name: true } },
-        },
-      });
-      return {
-        name: d.name,
-        slug: d.slug,
-        articles: arts.map((a) => ({
-          id: a.id,
-          title: a.title,
-          slug: a.slug || "",
-          featuredImage: a.featuredImage,
-          constituency: a.constituency,
-        })),
-      };
-    }),
-  );
+const districtArticles = await Promise.all(
+  districts.map(async (d) => {
+    const arts = await prisma.content.findMany({
+      where: {
+        type: "ARTICLE",
+        status: "PUBLISHED",
+        deletedAt: null,
+        ...tenantWhere,
+        constituency: { district: { slug: d.slug } },
+      },
+      // Newest first; no freshness cutoff HERE. Most districts only get a
+      // couple of constituency-tagged stories a day, so a hard 24h window
+      // left cells at 1-3 items (owner 2026-08-10: wants 5 sub-headlines).
+      // Fresh stories naturally sort to the top, and cards hide relative
+      // timings past 24h, so older backfill doesn't read as stale.
+      orderBy: { publishedAt: "desc" },
+      // Lead card + 5 sub-headlines per district (owner 2026-08-10).
+      take: 6,
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        // Used by the district-grid lead card. Without these the UI was
+        // falling through to /logo-icon.png placeholders even when the
+        // article had a real featured image saved on Content.
+        featuredImage: true,
+        // articleHref() needs constituency.district.slug for the
+        // /[district]/[constituency]/<slug>-<id8> canonical URL.
+        constituency: { select: { slug: true, name: true, district: { select: { slug: true, name: true } } } },
+        desk: { select: { name: true } },
+      },
+    });
+    return {
+      name: d.name,
+      slug: d.slug,
+      articles: arts.map((a) => ({
+        id: a.id,
+        title: a.title,
+        slug: a.slug || "",
+        featuredImage: a.featuredImage,
+        constituency: a.constituency,
+      })),
+    };
+  }),
+);
 
-  const breakingRows = await prisma.content.findMany({
-    where: { type: "BREAKING_NEWS", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
-    orderBy: { publishedAt: "desc" },
-    take: 6,
-    select: { id: true, title: true },
-  });
+const breakingRows = await prisma.content.findMany({
+  where: { type: "BREAKING_NEWS", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
+  orderBy: { publishedAt: "desc" },
+  take: 6,
+  select: { id: true, title: true },
+});
 
-  return {
-    featured,
-    districts: districtArticles
-      .filter((d) => d.articles.length > 0)
-      .sort((a, b) => b.articles.length - a.articles.length),
-    breaking: breakingRows.map((b) => ({ id: b.id, text: b.title })),
-    latest,
-    mostRead,
-    siteNameLocal: reqTenant.nameLocal || reqTenant.name,
-  };
+return {
+  featured,
+  districts: districtArticles
+    .filter((d) => d.articles.length > 0)
+    .sort((a, b) => b.articles.length - a.articles.length),
+  breaking: breakingRows.map((b) => ({ id: b.id, text: b.title })),
+  latest,
+  mostRead,
+  siteNameLocal: reqTenant.nameLocal || reqTenant.name,
+};
 }
 
 // --- SectionBand ---
@@ -457,7 +467,7 @@ export async function fetchSectionBand(
   let cartoon: { title: string; caption: string; image: string; date: string } | null = null;
   if (config.showCartoon) {
     const c = await prisma.content.findFirst({
-      where: { type: "CARTOON", status: "PUBLISHED" },
+      where: { type: "CARTOON", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       select: { title: true, featuredImage: true, payload: true, publishedAt: true },
     });
@@ -475,7 +485,7 @@ export async function fetchSectionBand(
   if (!defaultPanel.lead) {
     // If no articles exist for this specific slug, fall back to top published articles so section doesn't collapse
     const fallbackArts = await prisma.content.findMany({
-      where: { type: "ARTICLE", status: "PUBLISHED" },
+      where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, ...tenantWhere },
       orderBy: { publishedAt: "desc" },
       take: 20,
       select: {

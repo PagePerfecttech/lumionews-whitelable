@@ -17,7 +17,7 @@ import { constituencyHref } from "@/lib/constituency-href";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { HUB_PAGE_SIZE, constituencyWhere, getHubPageCount } from "@/lib/hub-pagination";
 import { metaTitle, metaDescription } from "@/lib/meta-text";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 
 export async function buildConstituencyMetadata(districtSlug: string, constituencySlug: string): Promise<Metadata> {
@@ -28,7 +28,7 @@ export async function buildConstituencyMetadata(districtSlug: string, constituen
     include: { district: true },
   });
   if (!constituency) return { title: "Constituency not found" };
-  const url = `${reqTenant.siteUrl}${tenantPublicHref(constituencyHref(constituency.district.slug, constituency.slug), reqTenant.pathPrefix)}`;
+  const url = tenantCanonicalUrl(reqTenant, constituencyHref(constituency.district.slug, constituency.slug));
   // metaTitle/metaDescription keep long constituency names (Thamballapalle,
   // Anantapur Urban) inside the SERP window; short names keep the suffix.
   const title = metaTitle(`${constituency.nameEn} Constituency News - ${constituency.name} వార్తలు`);
@@ -88,7 +88,7 @@ export async function ConstituencyView({ districtSlug, constituencySlug }: { dis
   const breadcrumbLd = buildBreadcrumbListSchema({
     items: [
       { name: "Home", url: reqTenant.siteUrl },
-      { name: constituency.district.name, url: `${reqTenant.siteUrl}${ph(`/${constituency.district.slug}`)}` },
+      { name: constituency.district.name, url: tenantCanonicalUrl(reqTenant, `/${constituency.district.slug}`) },
       { name: constituency.name },
     ],
   });
@@ -151,7 +151,7 @@ export async function ConstituencyView({ districtSlug, constituencySlug }: { dis
         {/* Link to page 2 so the constituency's older coverage is reachable
             by readers and crawlers rather than capped at the newest 20. */}
         <OlderStoriesLink
-          basePath={`/${constituency.district.slug}/${constituency.slug}`}
+          basePath={ph(`/${constituency.district.slug}/${constituency.slug}`)}
           pages={pages}
         />
       </main>

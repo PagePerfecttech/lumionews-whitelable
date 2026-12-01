@@ -77,14 +77,16 @@ export function CinemaBand({
   more,
   reviews,
   tabs = [],
+  tenantPrefix,
 }: {
   lead: CinemaArticle;
   grid: CinemaArticle[];
   more?: CinemaMoreItem[];
   reviews: CinemaReview[];
   tabs?: CinemaTab[];
+  tenantPrefix?: string;
 }) {
-  const { publicHref } = useTenantPaths();
+  const { publicHref } = useTenantPaths(tenantPrefix);
   // null = default సినిమా view. A number selects a sub-genre tab panel.
   const [active, setActive] = useState<number | null>(null);
   const activePanel = active != null ? tabs[active]?.panel : null;

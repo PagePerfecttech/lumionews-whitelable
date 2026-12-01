@@ -24,7 +24,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ slug: stri
     try {
       const u = /^https?:\/\//i.test(resolvedUrl.trim()) ? resolvedUrl.trim() : `https://${resolvedUrl.trim()}`;
       domain = new URL(u).hostname;
-    } catch {}
+    } catch { }
   }
   const title = article?.title || brandName;
   const category = article?.category?.name || "వార్తలు";
@@ -73,6 +73,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ slug: stri
       width: 1200, height: 630,
       headers: {
         "Cache-Control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000",
+        Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       },
     },
   );

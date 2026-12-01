@@ -1,10 +1,20 @@
 import { CrudTable } from "@/components/crud-table";
 import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 // Generic image library - cartoons, classifieds, masthead variants, photos.
 // `image` blocks in EpaperPage layouts can reference these via assetId.
 export default async function EpaperImagesPage() {
-  const data = await prisma.epaperImageAsset.findMany({ orderBy: { createdAt: "desc" } });
+  const [session, reqTenant] = await Promise.all([auth(), resolveRequestTenant()]);
+  const userRole = (session?.user as any)?.role;
+  const userTenantId = (session?.user as any)?.tenantId || reqTenant.tenantId;
+  const tenantWhere = userRole === "SUPER_ADMIN" ? {} : (userTenantId ? { tenantId: userTenantId } : { tenantId: null });
+
+  const data = await prisma.epaperImageAsset.findMany({
+    where: tenantWhere,
+    orderBy: { createdAt: "desc" },
+  });
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>

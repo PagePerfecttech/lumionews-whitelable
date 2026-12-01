@@ -70,15 +70,9 @@ export function currentMonth(now = new Date()): string {
  */
 export async function listArticleMonths(): Promise<SitemapMonth[]> {
   try {
-    let tenantId: string | null = null;
-    try {
-      const { headers } = await import("next/headers");
-      const slug = (await headers()).get("x-tenant-slug");
-      if (slug) {
-        const t = await prisma.tenant.findUnique({ where: { slug }, select: { id: true } });
-        tenantId = t?.id ?? null;
-      }
-    } catch {}
+    const { resolveRequestTenant } = await import("./request-tenant");
+    const reqTenant = await resolveRequestTenant();
+    const tenantId = reqTenant.tenantId;
 
     const rows = tenantId
       ? await prisma.$queryRaw<MonthRow[]>`

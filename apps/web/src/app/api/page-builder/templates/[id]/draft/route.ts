@@ -15,6 +15,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.template.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const body = await req.json();
     if (!body || typeof body !== "object" || body.draftLayout === undefined) {
       return NextResponse.json({ error: "draftLayout required" }, { status: 400 });

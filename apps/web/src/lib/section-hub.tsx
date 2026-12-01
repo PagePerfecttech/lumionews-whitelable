@@ -16,6 +16,8 @@ import { SidebarShorts } from "@/components/sidebar-shorts";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 // slug is nullable to match the Prisma row shape both callers select; articleHref
 // already tolerates a null slug (falls back to the id-based permalink).
@@ -67,7 +69,7 @@ export interface SectionHubProps {
   constituencies?: { slug: string; name: string }[];
 }
 
-export function SectionHub({
+export async function SectionHub({
   config,
   slug,
   title,
@@ -82,6 +84,8 @@ export function SectionHub({
   districtSlug,
   constituencies,
 }: SectionHubProps) {
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
   const lead = articles[0];
   const below = articles.slice(1);
   const isEmpty = articles.length === 0;
@@ -116,7 +120,7 @@ export function SectionHub({
             {constituencies.map((c) => (
               <Link
                 key={c.slug}
-                href={`/${districtSlug || slug}/${c.slug}`}
+                href={ph(`/${districtSlug || slug}/${c.slug}`)}
                 style={{
                   padding: "4px 12px",
                   borderRadius: 16,
@@ -172,8 +176,8 @@ export function SectionHub({
               హృదయపూర్వకంగా రాసిన నాణ్యమైన వార్తలతో మీ కోసం త్వరలో తిరిగి వస్తాం.
             </p>
             <div className="hub-empty-actions">
-              <Link href="/" className="hub-empty-btn hub-empty-btn--primary">హోమ్‌కు వెళ్లండి</Link>
-              <Link href="/latest-news-list" className="hub-empty-btn">తాజా వార్తలు చూడండి</Link>
+              <Link href={ph("/")} className="hub-empty-btn hub-empty-btn--primary">హోమ్‌కు వెళ్లండి</Link>
+              <Link href={ph("/latest-news-list")} className="hub-empty-btn">తాజా వార్తలు చూడండి</Link>
             </div>
           </div>
         ) : (
@@ -181,7 +185,7 @@ export function SectionHub({
           {/* MAIN */}
           <div style={{ flex: "1 1 auto", minWidth: 0 }}>
             {lead && (
-              <Link href={articleHref(lead)} className="hub-lead">
+              <Link href={ph(articleHref(lead))} className="hub-lead">
                 {lead.featuredImage && (
                   <div className="hub-lead-img">
                     <img src={lead.featuredImage} alt={cleanHeadline(lead.title)} />
@@ -200,7 +204,7 @@ export function SectionHub({
             {below.length > 0 && (
               <div className="hub-grid">
                 {below.map((a) => (
-                  <Link key={a.id} href={articleHref(a)} className="hub-grid-item">
+                  <Link key={a.id} href={ph(articleHref(a))} className="hub-grid-item">
                     <div className="hub-grid-text">
                       {a.category?.name && <span className="hub-kicker">{a.category.name}</span>}
                       <h3 className="hub-grid-title">{cleanHeadline(a.title)}</h3>
@@ -237,7 +241,7 @@ export function SectionHub({
                   Trending
                 </h3>
                 {trending.slice(0, 5).map((t, i) => (
-                  <Link key={t.id} href={articleHref(t as any)} className="hub-rail-item">
+                  <Link key={t.id} href={ph(articleHref(t as any))} className="hub-rail-item">
                     <span className="hub-rail-num" style={{ color: i < 3 ? "var(--color-brand)" : "#ddd" }}>
                       {String(i + 1).padStart(2, "0")}
                     </span>

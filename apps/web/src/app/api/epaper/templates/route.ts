@@ -4,17 +4,32 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
 const ALLOWED_TYPES = ["FRONT", "DISTRICT", "SECTION", "BACK"] as const;
 
-export async function GET(_: NextRequest) {
+export async function GET(req: NextRequest) {
   const session = await requireAuth();
   if (isAuthError(session)) return session;
   try {
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    const tenantSlug = req.nextUrl.searchParams.get("tenant") || req.headers.get("x-tenant-slug");
+
+    let tenantWhere: any = {};
+    if (userRole === "SUPER_ADMIN" && tenantSlug) {
+      tenantWhere = { tenant: { slug: tenantSlug } };
+    } else if (userRole === "SUPER_ADMIN" && !tenantSlug) {
+      tenantWhere = {};
+    } else {
+      tenantWhere = userTenantId ? { OR: [{ tenantId: userTenantId }, { tenantId: null }] } : { tenantId: null };
+    }
+
     let templates = await prisma.epaperTemplate.findMany({
+      where: tenantWhere,
       orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
     });
     if (templates.length === 0) {
       try {
         await seedEpaperTemplates(prisma);
         templates = await prisma.epaperTemplate.findMany({
+          where: tenantWhere,
           orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
         });
       } catch (seedErr) {
@@ -49,9 +64,11 @@ export async function POST(req: NextRequest) {
     if (!ALLOWED_TYPES.includes(type)) {
       return NextResponse.json({ error: "Invalid type" }, { status: 400 });
     }
+    const userTenantId = (session.user as any)?.tenantId ?? null;
     const t = await prisma.epaperTemplate.create({
       data: {
         slug, name, type,
+        tenantId: userTenantId,
         defaultLabel: defaultLabel || null,
         fillRules: fillRules || null,
         layout,

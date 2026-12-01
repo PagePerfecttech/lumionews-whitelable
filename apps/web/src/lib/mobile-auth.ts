@@ -96,7 +96,7 @@ export async function verifyGoogleIdToken(idToken: string): Promise<TokenInfoRes
   return validateGoogleTokenInfo(payload, clientIds, Math.floor(Date.now() / 1000));
 }
 
-export async function upsertAppUser(profile: GoogleProfile) {
+export async function upsertAppUser(profile: GoogleProfile, tenantId: string | null = null) {
   return prisma.appUser.upsert({
     where: { googleSub: profile.googleSub },
     create: {
@@ -104,6 +104,7 @@ export async function upsertAppUser(profile: GoogleProfile) {
       email: profile.email,
       name: profile.name,
       avatarUrl: profile.avatarUrl,
+      tenantId,
     },
     // Refresh the mutable Google fields on every sign-in. `blocked` is
     // moderator-owned and deliberately never reset here.
@@ -111,6 +112,7 @@ export async function upsertAppUser(profile: GoogleProfile) {
       email: profile.email,
       name: profile.name,
       avatarUrl: profile.avatarUrl,
+      ...(tenantId ? { tenantId } : {}),
     },
   });
 }

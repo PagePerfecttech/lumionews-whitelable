@@ -27,6 +27,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Target,
+  Trash2,
   User,
   X,
   Zap,
@@ -1138,6 +1139,7 @@ export function SuperAdminConsole({
                         <th className="py-3 px-4">Slot</th>
                         <th className="py-3 px-4">Impr / Clicks</th>
                         <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1147,14 +1149,61 @@ export function SuperAdminConsole({
                           <td className="py-3 px-4 font-mono text-slate-600">{ad.position}</td>
                           <td className="py-3 px-4 font-mono">{ad.impressions} / {ad.clicks}</td>
                           <td className="py-3 px-4">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${ad.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch("/api/saas/ads", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ action: "toggle_active", adId: ad.id, active: !ad.active }),
+                                });
+                                const d = await res.json().catch(() => null);
+                                if (d?.success && d.config) {
+                                  setAdsConfig(d.config);
+                                  pushToast(ad.active ? "Campaign paused" : "Campaign activated", "success");
+                                } else {
+                                  pushToast(d?.error || "Failed to update campaign status", "error");
+                                }
+                              }}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${ad.active ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}
+                              title={ad.active ? "Click to pause" : "Click to activate"}
+                            >
                               {ad.active ? "Active" : "Paused"}
-                            </span>
+                            </button>
+                          </td>
+                          <td className="py-3 px-4 text-right">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!confirm(`Delete "${ad.name}" from Central Marketplace?`)) return;
+                                const res = await fetch("/api/saas/ads", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ action: "delete_ad", adId: ad.id }),
+                                });
+                                const d = await res.json().catch(() => null);
+                                if (d?.success && d.config) {
+                                  setAdsConfig(d.config);
+                                  pushToast(`Deleted "${ad.name}" from Central Marketplace`, "success");
+                                } else {
+                                  pushToast(d?.error || "Failed to delete campaign", "error");
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 text-[11px] font-semibold"
+                              title="Delete from Central Marketplace"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
                           </td>
                         </tr>
                       ))}
                       {(adsConfig?.ads || []).length === 0 && (
-                        <tr><td colSpan={4} className="py-10 text-center text-slate-400">No network ads configured.</td></tr>
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-slate-400">
+                            No Central Marketplace campaigns created yet.
+                          </td>
+                        </tr>
                       )}
                     </tbody>
                   </table>

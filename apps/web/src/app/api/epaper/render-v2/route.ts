@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { renderEdition } from "@/lib/epaper/render-edition";
 
@@ -18,6 +19,13 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const editionId = body?.editionId as string;
     if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
 
     const result = await renderEdition(editionId, session.user.id);
     return NextResponse.json(result);

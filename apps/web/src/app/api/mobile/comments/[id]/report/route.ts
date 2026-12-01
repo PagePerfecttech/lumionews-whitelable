@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
-import { blockedResponse, getAppUser, unauthorizedResponse } from "@/lib/mobile-auth";
+import { blockedResponse, getAppUser, unauthorizedResponse, assertMobileApiAllowed } from "@/lib/mobile-auth";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 const MAX_REASON = 500;
 
-// POST /api/mobile/comments/:id/report  { reason? }
-// Upsert so a repeat report from the same user updates the reason instead of
-// inflating the moderation queue's report count.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const notAllowed = await assertMobileApiAllowed();
+  if (notAllowed) return notAllowed;
   const me = await getAppUser(req);
   if (!me) return unauthorizedResponse();
   if (me.blocked) return blockedResponse();
 
+  const reqTenant = await resolveRequestTenant();
   const { id } = await params;
 
   let payload: unknown = null;
@@ -24,8 +25,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const reason =
     typeof raw === "string" && raw.trim() ? raw.trim().slice(0, MAX_REASON) : null;
 
-  const comment = await prisma.appComment.findUnique({
-    where: { id },
+  const comment = await prisma.appComment.findFirst({
+    where: { id, content: getTenantContentWhere(reqTenant) },
     select: { id: true },
   });
   if (!comment) return NextResponse.json({ error: "comment not found" }, { status: 404 });

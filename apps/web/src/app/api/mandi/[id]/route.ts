@@ -14,6 +14,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.mandiPrice.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Mandi price not found" }, { status: 404 });
     const body = await req.json();
     const data: { active?: boolean; price?: number; change?: number } = {};
 
@@ -53,6 +59,12 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.mandiPrice.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Mandi price not found" }, { status: 404 });
     await prisma.mandiPrice.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
           amount,
           gstAmount: amount - Math.round(amount / 1.18),
           currency: "INR",
-          status: "PAID",
+          status: "TRIAL",
           planName: plan === "bundle" ? "Mobile Bundle Plan" : plan === "basic" ? "Basic Portal Plan" : "Pro Publisher Plan",
           billingPeriod: "Initial 14-Day Onboarding Trial",
           paymentMethod: "PROMO_TRIAL",
@@ -214,7 +214,6 @@ export async function POST(req: NextRequest) {
       emailSent: emailResult.sent,
       credentials: {
         email: cleanEmail,
-        tempPassword,
         loginCode: userCode,
       },
       invoiceId: invoice.invoiceNumber,

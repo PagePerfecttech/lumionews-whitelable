@@ -9,14 +9,18 @@ import { prisma } from "@rayalaseema/db";
 import { ReporterShell } from "@/components/reporter/reporter-shell";
 import { KycBanner } from "@/components/reporter/kyc-banner";
 import { ReporterEarningsClient } from "@/components/reporter/earnings-client";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 
 export default async function ReporterEarningsPage() {
+  const prefix = await getServerTenantPrefix();
+  const ah = (p: string) => tenantAdminHref(p, prefix);
   const session = await auth();
-  if (!session?.user) redirect("/login");
+  if (!session?.user) redirect(ah("/admin/login"));
   const userId = (session.user as any).id as string | undefined;
   const role = (session.user as any).role as string | undefined;
-  if (role && role !== "REPORTER") redirect("/");
-  if (!userId) redirect("/login");
+  if (role && role !== "REPORTER") redirect(ah("/admin"));
+  if (!userId) redirect(ah("/admin/login"));
 
   const profile = await prisma.reporterProfile.findUnique({
     where: { userId },

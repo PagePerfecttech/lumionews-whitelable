@@ -8,8 +8,24 @@ export async function GET(req: NextRequest) {
   if (isAuthError(session)) return session;
   try {
     const activeOnly = req.nextUrl.searchParams.get("active") === "1";
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    const tenantSlug = req.nextUrl.searchParams.get("tenant") || req.headers.get("x-tenant-slug");
+
+    let tenantWhere: any = {};
+    if (userRole === "SUPER_ADMIN" && tenantSlug) {
+      tenantWhere = { tenant: { slug: tenantSlug } };
+    } else if (userRole === "SUPER_ADMIN" && !tenantSlug) {
+      tenantWhere = {};
+    } else {
+      tenantWhere = userTenantId ? { tenantId: userTenantId } : { tenantId: null };
+    }
+
     const rows = await prisma.epaperAdAsset.findMany({
-      where: activeOnly ? { active: true } : undefined,
+      where: {
+        ...(activeOnly ? { active: true } : {}),
+        ...tenantWhere,
+      },
       orderBy: { createdAt: "desc" },
       take: 200,
     });
@@ -25,9 +41,12 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { advertiser, imageUrl, linkUrl, validFrom, validTo, price, notes, active } = body;
     if (!advertiser || !imageUrl) return NextResponse.json({ error: "advertiser + imageUrl required" }, { status: 400 });
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+
     const row = await prisma.epaperAdAsset.create({
       data: {
         advertiser, imageUrl,
+        tenantId: userTenantId,
         linkUrl: linkUrl || null,
         validFrom: validFrom ? new Date(validFrom) : null,
         validTo: validTo ? new Date(validTo) : null,

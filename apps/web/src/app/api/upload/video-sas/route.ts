@@ -7,7 +7,7 @@
 // too small) - long video should use a YouTube/hosted URL instead.
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
-import { videoUploadSas, blobConfigured } from "@/lib/blob";
+import { videoUploadSas, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 
 const ALLOWED: Record<string, string> = { "video/mp4": "mp4", "video/webm": "webm" };
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -15,7 +15,10 @@ const MAX_BYTES = 100 * 1024 * 1024;
 export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
   if (isAuthError(session)) return session;
-  if (!blobConfigured()) {
+  const userTenantId = (session.user as any)?.tenantId as string | undefined;
+  const tenantSlug = req.headers.get("x-tenant-slug");
+  const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
+  if (!blobConfigured() && !tenantOverrides) {
     return NextResponse.json({ error: "Video storage isn't set up yet. Please contact your administrator." }, { status: 503 });
   }
 
@@ -34,7 +37,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const sas = videoUploadSas(ext, contentType);
+  const sas = videoUploadSas(ext, contentType, tenantOverrides);
   if (!sas) {
     return NextResponse.json({ error: "Couldn't create the upload link. Please try again." }, { status: 500 });
   }

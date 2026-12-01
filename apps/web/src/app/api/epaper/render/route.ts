@@ -3,7 +3,7 @@ import { prisma } from "@rayalaseema/db";
 import { launchChromium } from "@/lib/browser-launcher";
 import { PDFDocument } from "pdf-lib";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
-import { uploadBuffer, blobConfigured } from "@/lib/blob";
+import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { renderBroadsheetPage, type EpaperArticle, type PageOptions } from "@/lib/epaper-template";
 
 export const maxDuration = 300;
@@ -15,8 +15,8 @@ interface LayoutPage {
 }
 
 function teluguDate(d: Date): string {
-  const months = ["జనవరి","ఫిబ్రవరి","మార్చి","ఏప్రిల్","మే","జూన్","జులై","ఆగస్టు","సెప్టెంబర్","అక్టోబర్","నవంబర్","డిసెంబర్"];
-  const days = ["ఆదివారం","సోమవారం","మంగళవారం","బుధవారం","గురువారం","శుక్రవారం","శనివారం"];
+  const months = ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జులై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"];
+  const days = ["ఆదివారం", "సోమవారం", "మంగళవారం", "బుధవారం", "గురువారం", "శుక్రవారం", "శనివారం"];
   return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${days[d.getUTCDay()]}`;
 }
 
@@ -91,6 +91,7 @@ export async function POST(req: NextRequest) {
       adsByPage.set(ad.pageNumber, e);
     }
 
+    const tenantOverrides = await resolveTenantStorageOverrides(edition.tenantId);
     await prisma.epaperEdition.update({ where: { id: edition.id }, data: { status: "generating" } });
     await prisma.epaperPage.deleteMany({ where: { editionId: edition.id } });
 
@@ -136,7 +137,7 @@ export async function POST(req: NextRequest) {
         );
 
         const png = await page.screenshot({ type: "png" });
-        const imageUrl = await uploadBuffer(Buffer.from(png), "png", "image/png");
+        const imageUrl = await uploadBuffer(Buffer.from(png), "png", "image/png", tenantOverrides);
         pageRows.push({ pageNumber: i + 1, label: lp.label, imageUrl, hotspots });
 
         const embedded = await pdf.embedPng(png);
@@ -148,7 +149,7 @@ export async function POST(req: NextRequest) {
     }
 
     const pdfBytes = await pdf.save();
-    const pdfUrl = await uploadBuffer(Buffer.from(pdfBytes), "pdf", "application/pdf");
+    const pdfUrl = await uploadBuffer(Buffer.from(pdfBytes), "pdf", "application/pdf", tenantOverrides);
 
     await prisma.epaperPage.createMany({
       data: pageRows.map((r) => ({
@@ -169,7 +170,7 @@ export async function POST(req: NextRequest) {
     if (editionIdForCatch) {
       await prisma.epaperEdition
         .update({ where: { id: editionIdForCatch }, data: { status: "failed" } })
-        .catch(() => {});
+        .catch(() => { });
     }
     return apiError(error);
   }

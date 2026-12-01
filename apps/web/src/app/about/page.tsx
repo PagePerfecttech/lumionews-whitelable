@@ -7,24 +7,29 @@ export const revalidate = 0;
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 import Link from "next/link";
 import type { Metadata } from "next";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   return {
     title: `మా గురించి - About Us | ${brandLocal}`,
     description: `About ${brand} (${brandLocal}) - hyper-local digital Telugu news coverage, editorial mission, standards and publisher details.`,
-    alternates: { canonical: "/about" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/about") },
   };
 }
 
 export default async function AboutPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   const legal = config.publisher_legal_name || brand;
   const coverageArea = config.coverage_area || brandLocal;
   const editorialEmail = config.editorial_email || config.contact_email || "";
@@ -60,28 +65,28 @@ export default async function AboutPage() {
 
             <h2>సంపాదకీయ ప్రమాణాలు</h2>
             <p>
-              ప్రతి కథనం మా <Link href="/editorial-standards">సంపాదకీయ ప్రమాణాలకు</Link> లోబడి ఉంటుంది.
-              పొరపాటు జరిగినప్పుడు <Link href="/corrections-policy">సవరణల విధానం</Link> ప్రకారం బహిరంగంగా
-              సరిదిద్దుతాం. మా <Link href="/ethics-policy">నైతిక నియమావళి</Link>,{" "}
-              <Link href="/diversity-policy">వైవిధ్య విధానం</Link>, <Link href="/feedback-policy">పాఠకుల అభిప్రాయాల విధానం</Link>{" "}
+              ప్రతి కథనం మా <Link href={ph("/editorial-standards")}>సంపాదకీయ ప్రమాణాలకు</Link> లోబడి ఉంటుంది.
+              పొరపాటు జరిగినప్పుడు <Link href={ph("/corrections-policy")}>సవరణల విధానం</Link> ప్రకారం బహిరంగంగా
+              సరిదిద్దుతాం. మా <Link href={ph("/ethics-policy")}>నైతిక నియమావళి</Link>,{" "}
+              <Link href={ph("/diversity-policy")}>వైవిధ్య విధానం</Link>, <Link href={ph("/feedback-policy")}>పాఠకుల అభిప్రాయాల విధానం</Link>{" "}
               అన్నీ బహిరంగంగా ప్రచురితమై ఉన్నాయి. సంపాదకీయ బాధ్యతలు నిర్వహించే బృందం వివరాలు{" "}
-              <Link href="/masthead">మాస్ట్‌హెడ్</Link> పేజీలో ఉన్నాయి.
+              <Link href={ph("/masthead")}>మాస్ట్‌హెడ్</Link> పేజీలో ఉన్నాయి.
             </p>
 
             <h2>Who we are</h2>
             <p>
               {brand} ({brandLocal}) is a digital news publication committed to independent, high-integrity
               journalism. The publication is operated by {legal}. Details of ownership and funding are published
-              on our <Link href="/ownership">ownership page</Link>, and the editorial team on the{" "}
-              <Link href="/masthead">masthead</Link>.
+              on our <Link href={ph("/ownership")}>ownership page</Link>, and the editorial team on the{" "}
+              <Link href={ph("/masthead")}>masthead</Link>.
             </p>
 
             <h2>Editorial independence</h2>
             <p>
               News coverage and editorial opinions are decided by the editorial team alone, under our
-              published <Link href="/editorial-standards">editorial standards</Link>. Advertising is
+              published <Link href={ph("/editorial-standards")}>editorial standards</Link>. Advertising is
               clearly labelled and has no influence on coverage. Errors are corrected openly under our{" "}
-              <Link href="/corrections-policy">corrections policy</Link>.
+              <Link href={ph("/corrections-policy")}>corrections policy</Link>.
             </p>
 
             {editorialEmail && (
@@ -89,7 +94,7 @@ export default async function AboutPage() {
                 <h2>సంప్రదింపు వివరాలు</h2>
                 <p>
                   వార్తా సమాచారం, సవరణలు, ఇతర సంప్రదింపుల కోసం{" "}
-                  <Link href="/contact">సంప్రదింపు పేజీ</Link> చూడవచ్చు. ఎడిటోరియల్ డెస్క్:{" "}
+                  <Link href={ph("/contact")}>సంప్రదింపు పేజీ</Link> చూడవచ్చు. ఎడిటోరియల్ డెస్క్:{" "}
                   <a href={`mailto:${editorialEmail}`}>{editorialEmail}</a>
                 </p>
               </>

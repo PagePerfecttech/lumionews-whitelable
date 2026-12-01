@@ -9,11 +9,6 @@ import { chat } from "@/lib/ai/client";
 //
 // Uses Azure OpenAI deployment (GPT-5.1) already configured for /api/ai/rewrite.
 
-const ENDPOINT = process.env.AZURE_OPENAI_ENDPOINT;
-const KEY = process.env.AZURE_OPENAI_KEY;
-const DEPLOYMENT = process.env.AZURE_OPENAI_DEPLOYMENT || "gpt51";
-const API_VERSION = process.env.AZURE_OPENAI_API_VERSION || "2024-10-21";
-
 async function callLLM(systemPrompt: string, userMsg: string): Promise<string> {
   const result = await chat({
     messages: [
@@ -30,6 +25,8 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
     const body = await req.json();
     const action = body?.action as string;
 
@@ -40,7 +37,7 @@ export async function POST(req: NextRequest) {
       // Spec #1 #133: read Content where type=ARTICLE. `breaking` is no
       // longer a per-row flag (BREAKING_NEWS is its own type) so dropped.
       const articles = await prisma.content.findMany({
-        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, publishedAt: { gte: since } },
+        where: { type: "ARTICLE", status: "PUBLISHED", deletedAt: null, publishedAt: { gte: since }, ...tenantWhere },
         select: {
           id: true, title: true, summary: true, featured: true, viewCount: true,
           category: { select: { name: true } },
@@ -71,7 +68,10 @@ export async function POST(req: NextRequest) {
     if (action === "shorten-headline") {
       const articleId = body?.articleId as string;
       const maxChars = Number(body?.maxChars || 60);
-      const article = await prisma.content.findUnique({ where: { id: articleId }, select: { title: true, type: true } });
+      const article = await prisma.content.findFirst({
+        where: { id: articleId, ...tenantWhere },
+        select: { title: true, type: true },
+      });
       if (article && article.type !== "ARTICLE") return NextResponse.json({ error: "Not an article" }, { status: 400 });
       if (!article) return NextResponse.json({ error: "Article not found" }, { status: 404 });
       const sys = `Rewrite the given Telugu newspaper headline to fit within ${maxChars} characters while preserving the news angle. Reply with exactly 3 alternative headlines, one per line, no numbering, no quotes, no explanation.`;

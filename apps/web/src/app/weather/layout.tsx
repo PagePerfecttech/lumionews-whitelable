@@ -4,14 +4,27 @@
 // homepage-title duplicate on the site (meta audit 2026-08-09).
 
 import type { Metadata } from "next";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 
-export const metadata: Metadata = {
-  // Root template appends the configured site title.
-  title: "Regional Weather Today - ప్రత్యక్ష వాతావరణం",
-  description:
-    "Live district weather updates, forecasts, agricultural advisories, and weather alerts.",
-  alternates: { canonical: "/weather" },
-};
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const reqTenant = await resolveRequestTenant();
+  const brand = reqTenant.nameLocal || reqTenant.name || "NewsLinks";
+  const canonical = tenantCanonicalUrl(reqTenant, "/weather");
+
+  return {
+    title: `Regional Weather Today - ప్రత్యక్ష వాతావరణం | ${brand}`,
+    description: `Live district weather updates, forecasts, agricultural advisories, and weather alerts from ${brand}.`,
+    alternates: { canonical },
+    openGraph: {
+      title: `Regional Weather Today - ప్రత్యక్ష వాతావరణం | ${brand}`,
+      url: canonical,
+      type: "website",
+      locale: "te_IN",
+    },
+  };
+}
 
 export default function WeatherLayout({ children }: { children: React.ReactNode }) {
   return children;

@@ -1,17 +1,27 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
+import { getServerTenantPrefix } from "@/lib/request-tenant";
+import { tenantAdminHref } from "@/lib/tenant-links";
 import { type AdRow } from "@/components/ads-manager";
 import { EditAdClient } from "./edit-ad-client";
 
 export default async function EditAdPage({ params }: { params: Promise<{ id: string }> }) {
+  const prefix = await getServerTenantPrefix();
+  const session = await auth();
+  if (!session?.user) redirect(tenantAdminHref("/admin/login", prefix));
+  const tenantId: string | null = (session.user as any).tenantId ?? null;
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+
   const { id } = await params;
-  const a = await prisma.ad.findUnique({ where: { id } });
+  const a = await prisma.ad.findFirst({ where: { id, ...tenantWhere } });
   if (!a) notFound();
 
   // Every row for this same campaign (matches the list grouping: ignores image
   // + position). Covers both a multi-slot creative and a row of tiles.
   const siblings = await prisma.ad.findMany({
     where: {
+      ...tenantWhere,
       name: a.name,
       htmlContent: a.htmlContent,
       linkUrl: a.linkUrl,
@@ -55,7 +65,7 @@ export default async function EditAdPage({ params }: { params: Promise<{ id: str
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
-      <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
+      <main className="admin-main">
         <EditAdClient ad={ad} positions={positions} existingByPosition={existingByPosition} tileAds={tileAds} />
       </main>
     </div>

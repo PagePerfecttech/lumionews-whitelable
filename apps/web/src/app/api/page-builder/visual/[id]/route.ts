@@ -6,6 +6,7 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
 const db = prisma as unknown as {
   visualPage: {
+    findFirst: (a: unknown) => Promise<{ id: string } | null>;
     update: (a: unknown) => Promise<{ updatedAt: Date }>;
     delete: (a: unknown) => Promise<unknown>;
   };
@@ -16,6 +17,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await db.visualPage.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const body = await req.json();
     const data: Record<string, unknown> = {};
     if (body?.projectData !== undefined) data.projectData = body.projectData;
@@ -42,6 +49,12 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await db.visualPage.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await db.visualPage.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (e) {

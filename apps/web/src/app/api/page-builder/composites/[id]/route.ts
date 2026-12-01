@@ -9,7 +9,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const c = await prisma.compositeBlock.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const c = await prisma.compositeBlock.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!c) return NextResponse.json({ error: "Not found" }, { status: 404 });
     return NextResponse.json(c);
   } catch (error) {
@@ -22,6 +25,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.compositeBlock.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const body = await req.json();
     const data: Prisma.CompositeBlockUpdateInput = {};
     if (typeof body.name === "string") data.name = body.name.trim();
@@ -53,6 +62,12 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.compositeBlock.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
     await prisma.compositeBlock.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (error) {

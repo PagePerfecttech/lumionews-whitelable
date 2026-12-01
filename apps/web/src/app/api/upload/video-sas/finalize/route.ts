@@ -37,12 +37,14 @@ export async function POST(req: NextRequest) {
       ? (role as MirrorRole)
       : "video";
 
+    const userTenantId = (session.user as any)?.tenantId ?? null;
     const result = await queueMirror({
       blobUrl,
       contentId: typeof contentId === "string" ? contentId : null,
       role: safeRole,
       mimeType: mimeType || "video/mp4",
       sizeBytes: typeof sizeBytes === "number" ? sizeBytes : 0,
+      tenantId: userTenantId,
     });
 
     return NextResponse.json({ ok: true, mirrorId: result?.id || null });

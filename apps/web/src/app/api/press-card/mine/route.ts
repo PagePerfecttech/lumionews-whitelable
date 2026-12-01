@@ -3,6 +3,7 @@ import { prisma } from "@rayalaseema/db";
 import { resolveHolderId } from "@/lib/press-card/holder";
 import { getUserPressCard, issuableReason } from "@/lib/press-card/service";
 import { createDownloadToken } from "@/lib/press-card/download-token";
+import { getExternalOrigin } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
     prisma.user.findUnique({ where: { id: userId }, select: { reporterProfile: { select: { kycStatus: true, photoUrl: true } } } }),
   ]);
   const reason = issuableReason(user?.reporterProfile ?? null, card);
-  const origin = process.env.NEXTAUTH_URL || req.nextUrl.origin;
+  const origin = process.env.NEXTAUTH_URL || getExternalOrigin(req);
   const downloadUrl = card && card.liveStatus === "ACTIVE" ? `${origin}/api/press-card/${card.id}/pdf?t=${createDownloadToken(card.id)}` : null;
   return NextResponse.json({ card, issuable: { ok: !reason, reason: reason ?? undefined }, downloadUrl });
 }

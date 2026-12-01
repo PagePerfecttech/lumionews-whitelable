@@ -16,13 +16,14 @@ export async function GET(req: NextRequest) {
     const search = (q.get("q") ?? "").trim().toLowerCase();
     const sort = q.get("sort") ?? "newest";
 
+    const tenantWhere = auth.user.tenantId ? { tenantId: auth.user.tenantId } : { tenantId: null };
     const videos = await prisma.channelVideo.findMany({
-      where: { isShort: tab === "shorts", ...(privacy !== "all" ? { privacy } : {}) },
+      where: { ...tenantWhere, isShort: tab === "shorts", ...(privacy !== "all" ? { privacy } : {}) },
       orderBy: { publishedAt: "desc" },
       take: 500,
     });
     const runs = await prisma.videoOptimization.findMany({
-      where: { videoId: { in: videos.map((v) => v.videoId) } },
+      where: { ...tenantWhere, videoId: { in: videos.map((v) => v.videoId) } },
       orderBy: { createdAt: "desc" },
       select: { id: true, videoId: true, status: true, scores: true, chosen: true, thumbnails: true },
     });

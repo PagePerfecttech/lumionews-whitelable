@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { ToastViewport, useToasts } from "@/components/toast";
 import { ScorePill } from "@/components/video-iq/score-pill";
 import { ui } from "@/components/video-iq/tabs";
@@ -20,6 +21,7 @@ const STATUS_TONE: Record<string, string> = { QUEUED: "#e5e7eb", EXTRACTING: "#d
 
 export function Catalog() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const { toasts, push, dismiss } = useToasts();
   const [tab, setTab] = useState<"videos" | "shorts" | "insights">("videos");
   const [privacy, setPrivacy] = useState("all");
@@ -47,7 +49,7 @@ export function Catalog() {
       const r = await fetch("/api/youtube/runs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ source: "youtube", videoUrl: videoId, deskTitle: "" }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.statusText);
-      router.push(`/youtube/${j.id}`);
+      router.push(adminHref(`/admin/youtube/${j.id}`));
     } catch (e) { push("error", (e as Error).message); setBusy(null); }
   }
   async function checkRank(videoId: string) {
@@ -67,9 +69,9 @@ export function Catalog() {
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
         <input style={{ ...input, maxWidth: 360 }} placeholder="Search videos…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span style={{ flex: 1 }} />
-        <Link href="/trending" style={btn()}>Trending desk</Link>
+        <Link href={adminHref("/admin/trending")} style={btn()}>Trending desk</Link>
         <button type="button" onClick={() => setImportModalOpen(true)} style={{ ...btn(false), background: "#fee2e2", color: "#dc2626", fontWeight: 700, cursor: "pointer" }}>+ Import Video / Shorts</button>
-        <Link href="/youtube/new" style={btn(true)} data-testid="yt-upload">⬆ Upload</Link>
+        <Link href={adminHref("/admin/youtube/new")} style={btn(true)} data-testid="yt-upload">⬆ Upload</Link>
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}>
         {(["videos", "shorts", "insights"] as const).map((t) => (
@@ -100,7 +102,7 @@ export function Catalog() {
               <div style={{ ...muted, marginBottom: 6 }}>In progress / waiting for publish</div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
                 {runs.map((r) => (
-                  <Link key={r.id} href={`/youtube/${r.id}`} style={{ textDecoration: "none", color: "inherit" }}>
+                  <Link key={r.id} href={adminHref(`/admin/youtube/${r.id}`)} style={{ textDecoration: "none", color: "inherit" }}>
                     <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, overflow: "hidden" }}>
                       <div style={{ aspectRatio: "16/9", background: "#111827" }}>{r.thumb && /* eslint-disable-next-line @next/next/no-img-element */ <img src={r.thumb} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}</div>
                       <div style={{ padding: 10 }}>
@@ -120,7 +122,7 @@ export function Catalog() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
               {data.items.map((v) => (
                 <div key={v.videoId} style={{ background: "#fff", border: "1px solid " + (v.opportunity ? "#f59e0b" : "#e5e7eb"), borderRadius: 10, overflow: "hidden" }}>
-                  <a href={v.run ? `/youtube/${v.run.id}` : `https://www.youtube.com/watch?v=${v.videoId}`} target={v.run ? undefined : "_blank"} rel="noreferrer" style={{ display: "block", aspectRatio: "16/9", background: "#111827", position: "relative" }}>
+                  <a href={v.run ? adminHref(`/admin/youtube/${v.run.id}`) : `https://www.youtube.com/watch?v=${v.videoId}`} target={v.run ? undefined : "_blank"} rel="noreferrer" style={{ display: "block", aspectRatio: "16/9", background: "#111827", position: "relative" }}>
                     {v.thumbnailUrl && /* eslint-disable-next-line @next/next/no-img-element */ <img src={v.thumbnailUrl} alt={v.title} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                     {v.privacy !== "public" && <span style={{ ...chip, position: "absolute", top: 6, left: 6, background: "#fef3c7" }}>{v.privacy}</span>}
                     {v.opportunity && <span style={{ ...chip, position: "absolute", top: 6, right: 6, background: "#fef3c7", fontWeight: 600 }}>opportunity</span>}
@@ -130,7 +132,7 @@ export function Catalog() {
                       <ScorePill label="Title" value={v.scores.title} />
                       {v.scores.thumbnail != null && <ScorePill label="Thumbnail" value={v.scores.thumbnail} />}
                       <ScorePill label="Content" value={v.scores.content} />
-                      {v.run ? <Link href={`/youtube/${v.run.id}`} style={{ ...chip, textDecoration: "none", color: "#111827" }}>{v.run.status === "APPLIED" ? "optimised" : v.run.status.toLowerCase()}</Link>
+                      {v.run ? <Link href={adminHref(`/admin/youtube/${v.run.id}`)} style={{ ...chip, textDecoration: "none", color: "#111827" }}>{v.run.status === "APPLIED" ? "optimised" : v.run.status.toLowerCase()}</Link>
                         : <button type="button" style={{ ...chip, cursor: "pointer", border: "1px solid #d1d5db", background: "#fff" }} disabled={busy === v.videoId} onClick={() => scoreVideo(v.videoId)}>+ Score video</button>}
                     </div>
                     <div style={{ fontSize: 14, marginTop: 6, lineHeight: 1.35 }}>{v.title}</div>

@@ -10,6 +10,18 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+
+    const edition = await prisma.epaperEdition.findUnique({
+      where: { id },
+      select: { id: true, tenantId: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (userRole !== "SUPER_ADMIN" && edition.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+    }
+
     await prisma.epaperEdition.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (e) {

@@ -13,6 +13,7 @@ import { prisma } from "@rayalaseema/db";
 import { TemplateRenderer } from "@/components/blocks/template-renderer";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +24,11 @@ export default async function PreviewPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ draft?: string; url?: string }>;
 }) {
-  const { id } = await params;
-  const sp = await searchParams;
+  const [{ id }, sp, reqTenant] = await Promise.all([params, searchParams, resolveRequestTenant()]);
   const draft = sp.draft === "1" || sp.draft === "true";
 
-  const tpl = await prisma.template.findUnique({
-    where: { id },
+  const tpl = await prisma.template.findFirst({
+    where: { id, ...getTenantContentWhere(reqTenant) },
     select: { id: true, name: true, layout: true, draftLayout: true },
   });
   if (!tpl) return notFound();

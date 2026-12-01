@@ -10,6 +10,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.preciousMetalRate.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Rate not found" }, { status: 404 });
     const body = await req.json();
     const data: { active?: boolean; pricePerGram?: number; source?: string | null } = {};
 
@@ -40,6 +46,12 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const owner = await prisma.preciousMetalRate.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true },
+    });
+    if (!owner) return NextResponse.json({ error: "Rate not found" }, { status: 404 });
     await prisma.preciousMetalRate.delete({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (error) {

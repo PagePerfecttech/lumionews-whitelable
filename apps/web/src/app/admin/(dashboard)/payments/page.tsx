@@ -1,5 +1,7 @@
 "use client";
 
+import { useTenantPaths } from "@/lib/use-tenant-paths";
+
 // /payments - admin payouts dashboard. Lists every ContentPayment row with a
 // status filter, totals per status, and a "Mark Paid" action for APPROVED
 // rows. Table chrome mirrors /journalists (TanStack Table + shadcn primitives)
@@ -129,6 +131,7 @@ const multiColumnFilterFn: FilterFn<Payment> = (row, _columnId, filterValue) => 
 };
 
 export default function PaymentsPage() {
+  const { adminHref } = useTenantPaths();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -168,7 +171,7 @@ export default function PaymentsPage() {
         filterFn: multiColumnFilterFn,
         cell: ({ row }) => (
           <Link
-            href={`/content/${row.original.content.id}`}
+            href={adminHref(`/admin/content/${row.original.content.id}`)}
             className="font-medium text-foreground hover:underline"
           >
             {row.original.content.title || "(untitled)"}

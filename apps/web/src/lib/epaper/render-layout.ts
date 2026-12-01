@@ -16,9 +16,11 @@ import { migrateLegacyLayout, isLegacyLayout } from "./migrate-layout";
 import { TELUGU_FONTS_HREF, isUnicodeSelfHostedFont } from "./telugu-fonts";
 import { isAnuFont, anuFontFaceCss, anuToPua } from "./anu-font-face";
 import { unicodeToAnu } from "./anu-encoder";
-import { getTenantConfig } from "@rayalaseema/config";
+import { getSiteConfig } from "@/lib/db-queries";
 
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl;
+const FALLBACK_SITE_URL = process.env.SITE_URL || "https://localhost:3000";
+let CURRENT_SITE_URL = FALLBACK_SITE_URL;
+let CURRENT_BRAND_NAME = "News Portal";
 
 export interface Block {
   id: string;
@@ -131,6 +133,8 @@ interface RenderInput {
     issueNumber?: number;       // సంచిక N
     priceInPaise?: number;      // 650 → "రూ. 6-50"
     logoUrl?: string;           // /logo-horizontal-red.webp on the web origin
+    siteUrl?: string;           // tenant origin
+    brandName?: string;         // tenant local/brand name
     sideAdLeft?: { imageUrl: string; href?: string | null };
     sideAdRight?: { imageUrl: string; href?: string | null };
   };
@@ -172,7 +176,7 @@ function buildArticlePath(a: {
 }
 
 function articleHref(a: ResolvedArticle): string {
-  return `${SITE_URL}${a.hrefPath}`;
+  return `${CURRENT_SITE_URL}${a.hrefPath}`;
 }
 
 function articleLink(a: ResolvedArticle, inner: string): string {
@@ -417,7 +421,7 @@ function imageOrFallback(url: string | null | undefined, className: string, crop
     // browser BLOCK the image outright → blank grey boxes instead of photos.
     return `<div class="ph ${className}"><img src="${esc(url)}" alt="" loading="eager" referrerpolicy="no-referrer"${imgStyle} /></div>`;
   }
-  return `<div class="ph ${className} noimg">${esc(getTenantConfig().nameLocal || getTenantConfig().name || "News Portal")}</div>`;
+  return `<div class="ph ${className} noimg">${esc(CURRENT_BRAND_NAME || "News Portal")}</div>`;
 }
 
 function masthead(b: Block, opts: { dateLabel: string; totalPages: number; meta?: RenderInput["mastheadInfo"] }): string {
@@ -428,7 +432,8 @@ function masthead(b: Block, opts: { dateLabel: string; totalPages: number; meta?
   const priceRupees = Math.floor((meta.priceInPaise ?? 400) / 100);
   const pricePaise = ((meta.priceInPaise ?? 400) % 100).toString().padStart(2, "0");
   // New horizontal wordmark. Falls back to /logo.png
-  const logoSrc = meta.logoUrl || `${SITE_URL}/logo.png`;
+  const siteBase = meta.siteUrl || CURRENT_SITE_URL;
+  const logoSrc = meta.logoUrl || `${siteBase}/logo.png`;
   const leftAd = meta.sideAdLeft;
   const rightAd = meta.sideAdRight;
 
@@ -442,7 +447,7 @@ function masthead(b: Block, opts: { dateLabel: string; totalPages: number; meta?
     ? `<a href="${esc(rightAd.href || "#")}" class="mast-adslot"><img src="${esc(rightAd.imageUrl)}" alt="Sponsor"/></a>`
     : `<div class="mast-adslot empty">${emptyAdContent}</div>`;
 
-  const siteDomain = SITE_URL.replace(/^https?:\/\//, "");
+  const siteDomain = siteBase.replace(/^https?:\/\//, "");
 
   return `<div class="masthead" style="${blockStyle(b)}">
     <div class="mast-row">
@@ -466,7 +471,7 @@ function masthead(b: Block, opts: { dateLabel: string; totalPages: number; meta?
 function sectionBand(b: Block, label: string, opts: { dateLabel: string; pageNumber: number; day?: string }): string {
   // Inner-page header: page number + section/city on the
   // left, the masthead logo CENTERED, date on the right.
-  const logoSrc = `${SITE_URL}/logo.png`;
+  const logoSrc = `${CURRENT_SITE_URL}/logo.png`;
   return `<div class="secbar" style="${blockStyle(b)}">
     <div class="secbar-left">
       <span class="secbar-pageno">${opts.pageNumber}</span>
@@ -978,6 +983,8 @@ export async function renderLayoutToHtml(input: RenderInput, opts?: { withMargin
   const coordSystem: "grid-v1" | "mm-v2" =
     (input.layout as any)?.coordSystem === "mm-v2" ? "mm-v2" : "grid-v1";
   CURRENT_COORD_SYSTEM = coordSystem;
+  CURRENT_SITE_URL = input.mastheadInfo?.siteUrl || FALLBACK_SITE_URL;
+  CURRENT_BRAND_NAME = input.mastheadInfo?.brandName || "News Portal";
   const sheet = epaperSheet(coordSystem, opts?.withMargin ?? false);
   // Crop marks only make sense once the trim margin exists (the print render);
   // in the marginless editor preview they'd sit clipped at the very corner.
@@ -1783,7 +1790,7 @@ export async function renderEpaperPageById(pageId: string, opts?: { withMargin?:
     const explicitMap = new Map<string, { imageUrl: string; href: string | null }>();
     if (explicitIds.length > 0) {
       const rows = await prisma.epaperAdAsset.findMany({
-        where: { id: { in: explicitIds } },
+        where: { id: { in: explicitIds }, ...(editionTenantId ? { tenantId: editionTenantId } : { tenantId: null }) },
         select: { id: true, imageUrl: true, linkUrl: true },
       });
       for (const r of rows) explicitMap.set(r.id, { imageUrl: r.imageUrl, href: r.linkUrl });
@@ -1796,7 +1803,11 @@ export async function renderEpaperPageById(pageId: string, opts?: { withMargin?:
     }
     if (!mastheadLeft || !mastheadRight) {
       const ads = await prisma.epaperAdAsset.findMany({
-        where: { active: true, id: { notIn: explicitIds } },
+        where: {
+          active: true,
+          id: { notIn: explicitIds },
+          ...(editionTenantId ? { tenantId: editionTenantId } : { tenantId: null }),
+        },
         orderBy: [{ validFrom: "desc" }, { createdAt: "desc" }],
         take: 2,
         select: { imageUrl: true, linkUrl: true },
@@ -1866,6 +1877,21 @@ export async function renderEpaperPageById(pageId: string, opts?: { withMargin?:
   const editionDate = page.edition?.date ? new Date(page.edition.date) : new Date();
   const validDate = isNaN(editionDate.getTime()) ? new Date() : editionDate;
 
+  const tenantRow = editionTenantId
+    ? await prisma.tenant.findUnique({
+        where: { id: editionTenantId },
+        select: { slug: true, customDomain: true, customDomainVerified: true, name: true, nameLocal: true },
+      }).catch(() => null)
+    : null;
+  const siteCfg = await getSiteConfig(tenantRow?.slug).catch(() => ({} as Record<string, string>));
+  const tenantSiteUrl = (
+    tenantRow?.customDomain && tenantRow?.customDomainVerified
+      ? `https://${tenantRow.customDomain}`
+      : siteCfg.site_url || FALLBACK_SITE_URL
+  ).replace(/\/$/, "");
+  const tenantBrandName = siteCfg.site_title || tenantRow?.nameLocal || tenantRow?.name || "News Portal";
+  const tenantLogoUrl = siteCfg.logo_url || `${tenantSiteUrl}/logo.png`;
+
   return renderLayoutToHtml({
     pageNumber: page.pageNumber,
     totalPages: pageCount,
@@ -1879,7 +1905,9 @@ export async function renderEpaperPageById(pageId: string, opts?: { withMargin?:
       volumeNumber: (page.edition as any)?.volumeNumber ?? undefined,
       issueNumber: (page.edition as any)?.issueNumber ?? undefined,
       priceInPaise: (page.edition as any)?.priceInPaise ?? undefined,
-      logoUrl: `${SITE_URL}/logo.png`,
+      logoUrl: tenantLogoUrl,
+      siteUrl: tenantSiteUrl,
+      brandName: tenantBrandName,
       sideAdLeft: mastheadLeft,
       sideAdRight: mastheadRight,
     },

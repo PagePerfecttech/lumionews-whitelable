@@ -42,18 +42,19 @@ type CardRow = {
 };
 
 /** Every video page lives under /videos/<slug>, whatever its Content type. */
-export function videoHref(slug: string | null): string {
-  return slug ? `/videos/${slug}` : "#";
+export function videoHref(slug: string | null, tenantPrefix?: string): string {
+  const p = tenantPrefix ? tenantPrefix.replace(/\/+$/, "") : "";
+  return slug ? `${p}/videos/${slug}` : "#";
 }
 
-export function toVideoCard(row: CardRow): VideoCardItem {
+export function toVideoCard(row: CardRow, tenantPrefix?: string): VideoCardItem {
   const p = (row.payload as Record<string, unknown> | null) || {};
   const videoId = typeof p.videoId === "string" ? p.videoId : null;
   return {
     id: row.id,
     title: row.title,
     slug: row.slug || "",
-    href: videoHref(row.slug),
+    href: videoHref(row.slug, tenantPrefix),
     thumbnail:
       (typeof p.thumbnailUrl === "string" ? p.thumbnailUrl : null) ||
       row.featuredImage ||
@@ -98,7 +99,7 @@ export async function getVideos({
     skip,
     select: CARD_SELECT,
   });
-  return rows.map(toVideoCard);
+  return rows.map((r) => toVideoCard(r, reqTenant.pathPrefix));
 }
 
 export async function countVideos(kind: "all" | "video" | "short" = "all"): Promise<number> {

@@ -7,8 +7,9 @@ export async function GET() {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const categories = await prisma.category.findMany({
-      where: { active: true },
+      where: { active: true, ...(tenantId ? { tenantId } : { tenantId: null }) },
       orderBy: { sortOrder: "asc" },
       select: { name: true, slug: true },
     });

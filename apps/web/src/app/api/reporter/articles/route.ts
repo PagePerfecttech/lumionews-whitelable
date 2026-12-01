@@ -111,7 +111,7 @@ export async function POST(req: NextRequest) {
 
     const assignedReviewerId =
       finalStatus === "SUBMITTED"
-        ? await pickLeastLoadedReviewer(prisma, categoryId)
+        ? await pickLeastLoadedReviewer(prisma, categoryId, { tenantId: tenantId ?? null })
         : null;
 
     const article = await prisma.content.create({

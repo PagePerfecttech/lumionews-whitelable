@@ -9,8 +9,10 @@ import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { SmartImg } from "@/components/smart-img";
+import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
-const getBands = cache(async (districtSlug: string) => {
+const getBands = cache(async (districtSlug: string, tenantId: string | null) => {
   const district = await prisma.district.findUnique({
     where: { slug: districtSlug },
     select: {
@@ -24,10 +26,12 @@ const getBands = cache(async (districtSlug: string) => {
   });
   if (!district) return null;
 
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
   // One query for the whole front: newest 60 across the district, grouped
   // into per-constituency bands afterwards.
   const rows = await prisma.content.findMany({
     where: {
+      ...tenantWhere,
       type: "ARTICLE",
       status: "PUBLISHED",
       deletedAt: null,
@@ -56,7 +60,9 @@ const getBands = cache(async (districtSlug: string) => {
 });
 
 export async function ConstituencyBands({ districtSlug }: { districtSlug: string }) {
-  const bands = await getBands(districtSlug);
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const bands = await getBands(districtSlug, reqTenant.tenantId);
   if (!bands || bands.length === 0) return null;
 
   return (
@@ -65,7 +71,7 @@ export async function ConstituencyBands({ districtSlug }: { districtSlug: string
         <section key={band.slug} style={{ marginBottom: 28 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "2px solid var(--color-brand)", marginBottom: 12 }}>
             <Link
-              href={`/${districtSlug}/${band.slug}`}
+              href={ph(`/${districtSlug}/${band.slug}`)}
               style={{
                 display: "inline-block", padding: "5px 18px 5px 10px", fontSize: 15, fontWeight: 800,
                 color: "#fff", background: "var(--color-brand)", textDecoration: "none",
@@ -74,13 +80,13 @@ export async function ConstituencyBands({ districtSlug }: { districtSlug: string
             >
               {band.name} వార్తలు
             </Link>
-            <Link href={`/${districtSlug}/${band.slug}`} style={{ fontSize: 12.5, fontWeight: 800, color: "var(--color-brand)", textDecoration: "none" }}>
+            <Link href={ph(`/${districtSlug}/${band.slug}`)} style={{ fontSize: 12.5, fontWeight: 800, color: "var(--color-brand)", textDecoration: "none" }}>
               మరిన్ని ›
             </Link>
           </div>
           <div className="related-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
             {band.articles.map((a) => (
-              <Link key={a.id} href={articleHref(a)} style={{ textDecoration: "none", background: "#fff", border: "1px solid #e2e2e2", borderRadius: 6, overflow: "hidden" }}>
+              <Link key={a.id} href={ph(articleHref(a))} style={{ textDecoration: "none", background: "#fff", border: "1px solid #e2e2e2", borderRadius: 6, overflow: "hidden" }}>
                 {a.featuredImage && (
                   <SmartImg
                     src={a.featuredImage}

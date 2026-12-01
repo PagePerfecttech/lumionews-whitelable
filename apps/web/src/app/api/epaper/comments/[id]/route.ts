@@ -8,6 +8,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.epaperComment.findFirst({
+      where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     const body = await req.json();
     const data: any = {};
     if (typeof body.resolved === "boolean") data.resolved = body.resolved;
@@ -24,6 +30,12 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const existing = await prisma.epaperComment.findFirst({
+      where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
+      select: { id: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     await prisma.epaperComment.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (e) { return apiError(e); }

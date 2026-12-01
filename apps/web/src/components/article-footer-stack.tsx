@@ -50,15 +50,19 @@ export async function ArticleFooterStack({
   categorySlug?: string | null;
   publishedAt: Date | null;
 }) {
-  const config = (await getSiteConfig()) as Record<string, string | undefined>;
+  const { resolveRequestTenant } = await import("@/lib/request-tenant");
+  const { tenantPublicHref } = await import("@/lib/tenant-links");
+  const reqTenant = await resolveRequestTenant();
+  const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
+  const config = (await getSiteConfig(reqTenant.slug || undefined)) as Record<string, string | undefined>;
   const geo = districtSlug ? await getGeoNames(districtSlug, constituencySlug) : null;
 
   const follows = FOLLOW.filter((f) => !!config[f.key]);
   // Geo articles read-latest into their district; others into their category.
   const readLatest = districtSlug && geo?.districtName
-    ? { href: `/${districtSlug}`, label: `${geo.districtName} జిల్లా వార్తలు` }
+    ? { href: ph(`/${districtSlug}`), label: `${geo.districtName} జిల్లా వార్తలు` }
     : categorySlug
-      ? { href: `/${categorySlug}`, label: `${categoryName} వార్తలు` }
+      ? { href: ph(`/${categorySlug}`), label: `${categoryName} వార్తలు` }
       : null;
 
   return (
@@ -78,7 +82,7 @@ export async function ArticleFooterStack({
               {readLatest.label}
             </Link>
             {" "}మరియు{" "}
-            <Link href="/latest-news-list" style={{ color: "var(--color-brand)", fontWeight: 700, textDecoration: "none" }}>
+            <Link href={ph("/latest-news-list")} style={{ color: "var(--color-brand)", fontWeight: 700, textDecoration: "none" }}>
               తెలుగు వార్తలు
             </Link>{" "}
             చదవండి.
@@ -124,8 +128,8 @@ export async function ArticleFooterStack({
       >
         <strong>గమనిక:</strong> ఈ కథనంలోని అభిప్రాయాలు, వ్యాఖ్యలు సంబంధిత వ్యక్తులవి.
         ప్రకటనలు/వాణిజ్య సమాచారం విషయంలో పాఠకులు తగిన జాగ్రత్త వహించాలి; వాటి
-        నాణ్యత లేదా లోపాలకు {config.site_title_local || config.site_title || getTenantConfig().nameLocal || getTenantConfig().name} యాజమాన్యం బాధ్యత వహించదు. సవరణల కోసం{" "}
-        <Link href="/corrections-policy" style={{ color: "#8a5200", fontWeight: 700 }}>సవరణల విధానం</Link> చూడండి.
+        నాణ్యత లేదా లోపాలకు {config.site_title_local || config.site_title || reqTenant.nameLocal || reqTenant.name || "News Portal"} యాజమాన్యం బాధ్యత వహించదు. సవరణల కోసం{" "}
+        <Link href={ph("/corrections-policy")} style={{ color: "#8a5200", fontWeight: 700 }}>సవరణల విధానం</Link> చూడండి.
       </p>
     </div>
   );

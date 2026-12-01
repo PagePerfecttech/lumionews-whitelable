@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default function YouTubePage() {
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
-      <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
+      <main className="admin-main">
         <div className="dashboard-header">
           <div>
             <h1 style={{ fontSize: 24, fontWeight: 800, color: "#111" }}>YouTube</h1>

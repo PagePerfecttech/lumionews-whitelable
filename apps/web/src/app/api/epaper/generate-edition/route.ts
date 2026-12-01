@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No active templates found. Please seed templates first." }, { status: 400 });
     }
 
-    const { volumeNumber, issueNumber } = await computeVolumeIssue(date);
+    const { volumeNumber, issueNumber } = await computeVolumeIssue(date, tenantId);
     const existingEd = await prisma.epaperEdition.findFirst({
       where: { date, edition: "main", ...tenantWhere },
       select: { id: true },
@@ -153,6 +153,7 @@ export async function POST(req: NextRequest) {
         excludeArticleIds: usedArticles,
         window: contentWindow,
         referenceTime,
+        tenantId,
       });
 
       for (const id of result.usedArticleIds) usedArticles.add(id);
@@ -215,6 +216,7 @@ export async function POST(req: NextRequest) {
         window: contentWindow,
         referenceTime,
         topUpOnly: true,
+        tenantId,
       });
       if (r.filledCount > 0) {
         for (const id of r.usedArticleIds) usedArticles.add(id);

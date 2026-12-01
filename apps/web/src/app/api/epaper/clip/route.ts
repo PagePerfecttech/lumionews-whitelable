@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { BlobServiceClient } from "@azure/storage-blob";
-import {
-  isStorageConfigured,
-  isR2Configured,
-  uploadBufferToR2,
-} from "@rayalaseema/config";
-
-const CONN = process.env.AZURE_STORAGE_CONNECTION_STRING;
-const CONTAINER = "uploads";
+import { isStorageConfigured, isR2Configured, uploadBufferToR2 } from "@rayalaseema/config";
+import { resolveTenantStorageOverrides, uploadBuffer } from "@/lib/blob";
+import { resolveRequestTenant } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
 
 // POST /api/epaper/clip - receives a cropped PNG/JPEG/WebP, stores it, returns shareable URL.
 // Public: any reader can clip an e-paper region.
 export async function POST(req: NextRequest) {
-  if (!isStorageConfigured()) {
+  const reqTenant = await resolveRequestTenant();
+  const isEpaperAllowed = await isFeatureAllowed("enableEpaper", reqTenant.slug || undefined);
+  if (!isEpaperAllowed) {
+    return NextResponse.json({ error: "ePaper feature disabled" }, { status: 403 });
+  }
+  const tenantOverrides = await resolveTenantStorageOverrides(reqTenant.tenantId);
+  if (!isStorageConfigured() && !tenantOverrides) {
     return NextResponse.json({ error: "Storage not configured" }, { status: 503 });
   }
   try {
@@ -29,23 +30,13 @@ export async function POST(req: NextRequest) {
     const type = file.type === "image/jpeg" ? "image/jpeg" : file.type === "image/webp" ? "image/webp" : "image/png";
     const ext = type === "image/jpeg" ? "jpg" : type === "image/webp" ? "webp" : "png";
 
-    if (isR2Configured()) {
-      const url = await uploadBufferToR2(buffer, ext, type, "clips");
+    if (tenantOverrides || isR2Configured()) {
+      const url = await uploadBufferToR2(buffer, ext, type, "clips", tenantOverrides);
       return NextResponse.json({ url });
     }
 
-    if (!CONN) {
-      return NextResponse.json({ error: "Storage not configured" }, { status: 503 });
-    }
-
-    const name = `clip-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
-    const container = BlobServiceClient.fromConnectionString(CONN).getContainerClient(CONTAINER);
-    const blob = container.getBlockBlobClient(name);
-    await blob.uploadData(buffer, {
-      blobHTTPHeaders: { blobContentType: type, blobCacheControl: "public, max-age=31536000" },
-    });
-
-    return NextResponse.json({ url: blob.url });
+    const url = await uploadBuffer(buffer, ext, type, tenantOverrides);
+    return NextResponse.json({ url });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

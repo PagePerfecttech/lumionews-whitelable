@@ -12,14 +12,14 @@ import { SectionHub } from "@/lib/section-hub";
 import { metaTitle } from "@/lib/meta-text";
 import { OlderStoriesLink } from "@/components/older-stories-link";
 import { HUB_PAGE_SIZE, districtWhere, getHubPageCount } from "@/lib/hub-pagination";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 
 export async function buildDistrictMetadata(slug: string): Promise<Metadata> {
   const reqTenant = await resolveRequestTenant();
   const district = await prisma.district.findUnique({ where: { slug } });
   if (!district) return { title: "District not found" };
-  const url = `${reqTenant.siteUrl}${tenantPublicHref(districtHref(slug), reqTenant.pathPrefix)}`;
+  const url = tenantCanonicalUrl(reqTenant, districtHref(slug));
   // Head term "${nameEn} news" leads (search volume target), Telugu mirror
   // for native readers, brand suffix appended by layout.tsx title.template.
   // metaTitle appends the brand suffix when it fits; paired with `absolute`
@@ -143,7 +143,7 @@ export async function DistrictView({ slug }: { slug: string }) {
         trending={trending}
         siteUrl={reqTenant.siteUrl}
       />
-      <OlderStoriesLink basePath={`/${slug}`} pages={pages} />
+      <OlderStoriesLink basePath={tenantPublicHref(`/${slug}`, reqTenant.pathPrefix)} pages={pages} />
     </>
   );
 }

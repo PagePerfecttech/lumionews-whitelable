@@ -85,6 +85,7 @@ ${urls.join("\n")}
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": `public, max-age=${maxAge}, s-maxage=${maxAge}`,
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       "X-Sitemap-Shard": month,
       "X-Sitemap-Urls": String(urls.length),
     },

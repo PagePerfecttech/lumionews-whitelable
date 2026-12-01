@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
@@ -36,6 +37,7 @@ type Values = {
 
 export function PersonalForm({ initial }: { initial: Values }) {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [values, setValues] = useState<Values>(initial);
   const [busy, setBusy] = useState(false);
 
@@ -112,7 +114,7 @@ export function PersonalForm({ initial }: { initial: Values }) {
       }
 
       toast.success("Personal info updated.");
-      router.push("/profile");
+      router.push(adminHref("/admin/profile"));
       router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Network error");
@@ -264,7 +266,7 @@ export function PersonalForm({ initial }: { initial: Values }) {
       </div>
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <Button variant="outline" onClick={() => router.push("/profile")} disabled={busy}>
+        <Button variant="outline" onClick={() => router.push(adminHref("/admin/profile"))} disabled={busy}>
           Cancel
         </Button>
         <Button onClick={save} disabled={busy || !dirty || yearsInvalid}>

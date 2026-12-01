@@ -18,7 +18,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const assetId = (body?.assetId as string || "").trim();
     if (!slot) return NextResponse.json({ error: "slot required" }, { status: 400 });
 
-    const edition = await prisma.epaperEdition.findUnique({ where: { id }, select: { id: true, mastheadAds: true } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+      select: { id: true, mastheadAds: true },
+    });
     if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
 
     const current = ((edition.mastheadAds as Record<string, string>) || {});

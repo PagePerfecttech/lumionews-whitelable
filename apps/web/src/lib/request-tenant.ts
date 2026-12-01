@@ -164,3 +164,29 @@ export async function resolveRequestTenant(explicitSlug?: string | null): Promis
 export function getTenantContentWhere(reqTenant: ResolvedRequestTenant): { tenantId: string } | { tenantId: null } {
   return reqTenant.tenantId ? { tenantId: reqTenant.tenantId } : { tenantId: null };
 }
+
+/**
+ * Builds an absolute canonical URL for a tenant public path without double-prefixing `/{slug}`.
+ */
+export function tenantCanonicalUrl(reqTenant: ResolvedRequestTenant, publicPath = "/"): string {
+  const cleanBase = reqTenant.siteUrl.replace(/\/+$/, "");
+  const cleanPath = publicPath === "/" ? "" : publicPath.startsWith("/") ? publicPath : `/${publicPath}`;
+  const prefix = reqTenant.pathPrefix.replace(/\/+$/, "");
+  if (prefix && cleanPath.startsWith(`${prefix}/`)) {
+    return `${cleanBase}${cleanPath.slice(prefix.length)}`;
+  }
+  if (prefix && cleanPath === prefix) {
+    return cleanBase;
+  }
+  return `${cleanBase}${cleanPath}`;
+}
+
+/**
+ * Fast header-only tenant prefix (`/{slug}` or `""`) for Server Component redirects.
+ */
+export async function getServerTenantPrefix(): Promise<string> {
+  const h = await headers();
+  const slug = h.get("x-tenant-slug");
+  const isCustomDomain = Boolean(h.get("x-tenant-custom-domain"));
+  return slug && !isCustomDomain ? `/${slug}` : "";
+}

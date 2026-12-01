@@ -2,8 +2,8 @@
 
 import "@/styles/epaper-viewer.css";
 import React, { useState, useRef, useEffect } from "react";
-import { getTenantConfig } from "@rayalaseema/config";
 import { articleHref } from "@/lib/article-href";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { Button } from "@/components/ui/button";
 import {
   ChevronLeft, ChevronRight,
@@ -68,7 +68,7 @@ interface EpaperPage {
  *  - Drag-to-clip + share modal preserved from v1
  */
 export function EpaperViewer({
-  pages, pdfUrl, dateLabel, editionId, dateSlot, titleSlot, searchSlot,
+  pages, pdfUrl, dateLabel, editionId, dateSlot, titleSlot, searchSlot, brandName,
 }: {
   pages: EpaperPage[];
   pdfUrl: string | null;
@@ -81,7 +81,10 @@ export function EpaperViewer({
   titleSlot?: React.ReactNode;
   /** Search box shown at the far right of the toolbar. */
   searchSlot?: React.ReactNode;
+  /** Brand name for watermarks, clip sharing, and labels */
+  brandName?: string;
 }) {
+  const { tenantPrefix } = useTenantPaths();
   const [idx, setIdx] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [clipMode, setClipMode] = useState(false);
@@ -279,7 +282,7 @@ export function EpaperViewer({
   };
 
   // Share targets for the finished clip (all need the uploaded public URL).
-  const clipText = `${getTenantConfig().nameLocal || getTenantConfig().name} ఈ-పేపర్`;
+  const clipText = brandName ? `${brandName} ఈ-పేపర్` : "ఈ-పేపర్";
   const shareLinks = clipUrl
     ? {
         wa: `https://wa.me/?text=${encodeURIComponent(clipText + " " + clipUrl)}`,
@@ -448,7 +451,7 @@ export function EpaperViewer({
                   aria-label={`Go to page ${h.targetPage}`}
                 />
               ) : (
-                <a key={i} className="ev-hotspot" href={h.href || articleHref(h)}
+                <a key={i} className="ev-hotspot" href={h.href || articleHref(h, tenantPrefix)}
                   onClick={() => {
                     if (editionId) {
                       fetch("/api/epaper/track", {

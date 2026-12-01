@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { fetchCricketScores, getCricketConfig } from "@/lib/cricket-service";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 export async function GET() {
   try {
-    const config = await getCricketConfig();
+    const reqTenant = await resolveRequestTenant();
+    const tenantKey = reqTenant.tenantId || reqTenant.slug || null;
+    const config = await getCricketConfig(tenantKey);
 
     if (!config.enabled) {
       return NextResponse.json({
@@ -17,7 +20,7 @@ export async function GET() {
       });
     }
 
-    const result = await fetchCricketScores();
+    const result = await fetchCricketScores(false, tenantKey);
 
     return NextResponse.json({
       enabled: result.enabled,

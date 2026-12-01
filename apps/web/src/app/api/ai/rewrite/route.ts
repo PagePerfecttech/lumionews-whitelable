@@ -3,7 +3,7 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { getReporterId } from "@/lib/reporter-auth";
 import { isUrlSafeToFetch } from "@/lib/ssrf-guard";
 import { runPipeline } from "@/lib/ai/pipeline";
-import { AITruncationError, AIContentFilterError, detectContentFilter, contentFilterUserMessage, chat, isAIConfigured } from "@/lib/ai/client";
+import { AITruncationError, AIContentFilterError, detectContentFilter, contentFilterUserMessage, chat, isAIConfiguredForTenant } from "@/lib/ai/client";
 import { uploadImageFromUrl } from "@/lib/blob";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -236,8 +236,9 @@ export async function POST(req: NextRequest) {
   });
   if (blocked) return blocked;
 
-  if (!isAIConfigured()) {
-    return NextResponse.json({ error: "AI service not configured. Set GEMINI_API_KEY or AZURE_OPENAI_KEY in .env" }, { status: 503 });
+  const tenantId = (await getReporterId(req)) ? null : req.headers.get("x-tenant-slug");
+  if (!(await isAIConfiguredForTenant(tenantId))) {
+    return NextResponse.json({ error: "AI service not configured. Set GEMINI_API_KEY or AZURE_OPENAI_KEY in .env or Tenant AI Settings." }, { status: 503 });
   }
   try {
     const { text, action, sourceUrl } = await req.json();

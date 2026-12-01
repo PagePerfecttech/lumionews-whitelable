@@ -12,6 +12,17 @@ export async function GET(req: NextRequest) {
     if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
     const unresolvedOnly = sp.get("unresolvedOnly") === "1";
 
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findUnique({
+      where: { id: editionId },
+      select: { tenantId: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (userRole !== "SUPER_ADMIN" && edition.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+    }
+
     const rows = await prisma.epaperComment.findMany({
       where: {
         editionId,
@@ -35,6 +46,16 @@ export async function POST(req: NextRequest) {
     const { editionId, pageId, blockId, text } = body;
     if (!editionId || !pageId || !text?.trim()) {
       return NextResponse.json({ error: "editionId + pageId + text required" }, { status: 400 });
+    }
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findUnique({
+      where: { id: editionId },
+      select: { tenantId: true },
+    });
+    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (userRole !== "SUPER_ADMIN" && edition.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
     }
     const c = await prisma.epaperComment.create({
       data: {

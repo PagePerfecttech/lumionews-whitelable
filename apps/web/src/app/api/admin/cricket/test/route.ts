@@ -23,8 +23,9 @@ export async function GET() {
   if (isAuthError(session)) return session;
 
   try {
-    const config = await getCricketConfig();
-    const result = await testCricketApiKey(config.apiKey, config.provider);
+    const tenantId = (session.user as any)?.tenantId ?? null;
+    const config = await getCricketConfig(tenantId);
+    const result = await testCricketApiKey(config.apiKey, config.provider, tenantId);
 
     return NextResponse.json({
       config: {

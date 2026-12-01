@@ -1,28 +1,25 @@
 // /cartoon/[slug] - CARTOON Content type detail page (Spec #1 #111).
-// Single image, optional caption, publish date. Newsroom uses this for the
-// daily editorial cartoon (ఎట్టెట / యెట్టెట section).
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ShareBar } from "@/components/share-bar";
 import { getCartoonBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
+  const reqTenant = await resolveRequestTenant();
   const [cartoon, config] = await Promise.all([
     getCartoonBySlug(slug),
-    getSiteConfig().catch(() => ({} as any)),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
   ]);
   if (!cartoon) return { title: "Not found" };
-  const tenant = getTenantConfig();
-  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
-  const url = `${SITE_URL}/cartoon/${slug}`;
-  const ogImage = cartoon.imageUrl || cartoon.featuredImage || `${SITE_URL}/api/og/${slug}`;
+  const siteName = reqTenant.nameLocal || reqTenant.name || config.site_title_local || config.site_title || "News";
+  const url = `${reqTenant.siteUrl}/cartoon/${slug}`;
+  const ogImage = cartoon.imageUrl || cartoon.featuredImage || `${reqTenant.siteUrl}/api/og/${slug}`;
   return {
     title: `${cartoon.title} | ${siteName}`,
     description: cartoon.caption || cartoon.title,
@@ -33,7 +30,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function CartoonPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [cartoon, config] = await Promise.all([getCartoonBySlug(slug), getSiteConfig()]);
+  const reqTenant = await resolveRequestTenant();
+  const [cartoon, config] = await Promise.all([
+    getCartoonBySlug(slug),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
+  ]);
   if (!cartoon) return notFound();
   incrementViewCount(cartoon.id).catch(() => {});
 
@@ -63,7 +64,7 @@ export default async function CartoonPage({ params }: { params: Promise<{ slug: 
         )}
 
         <div style={{ marginTop: 24 }}>
-          <ShareBar title={cartoon.title} articleUrl={`${SITE_URL}/cartoon/${slug}`} />
+          <ShareBar title={cartoon.title} articleUrl={`${reqTenant.siteUrl}/cartoon/${slug}`} />
         </div>
       </main>
       <SiteFooter config={config} />

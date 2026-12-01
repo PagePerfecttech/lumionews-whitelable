@@ -14,17 +14,18 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(Math.max(Number(searchParams.get("limit")) || 60, 1), 200);
 
     const tenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
-    const userTenantId = (session.user as any).tenantId;
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
 
     let tenantFilter: any = {};
-    if (tenantSlug || userTenantId) {
-      tenantFilter = {
-        OR: [
-          ...(tenantSlug ? [{ tenant: { slug: tenantSlug } }] : []),
-          ...(userTenantId ? [{ tenantId: userTenantId }] : []),
-          { tenantId: null },
-        ],
-      };
+    if (userRole === "SUPER_ADMIN") {
+      if (tenantSlug) {
+        tenantFilter = { tenant: { slug: tenantSlug } };
+      } else {
+        tenantFilter = {};
+      }
+    } else {
+      tenantFilter = userTenantId ? { tenantId: userTenantId } : { tenantId: null };
     }
 
     const rows = await prisma.epaperEdition.findMany({

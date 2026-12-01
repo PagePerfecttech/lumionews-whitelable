@@ -20,8 +20,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
-    const page = await prisma.epaperPage.findUnique({
-      where: { id },
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const page = await prisma.epaperPage.findFirst({
+      where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
       select: { id: true, layout: true },
     });
     if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });

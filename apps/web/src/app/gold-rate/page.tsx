@@ -11,26 +11,29 @@ import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
 import { CITIES, CITY_OFFSETS } from "@/lib/jobs/fetch-precious-metals";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+import { isFeatureAllowed } from "@/lib/saas-license";
+import { Button } from "@/components/ui/button";
+import { Coins } from "lucide-react";
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-export const revalidate = 600; // 10 min - rates only update a few times a day
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const title = `Gold & Silver Rate Today - Andhra Pradesh & Telangana | ${config.site_title || "News"}`;
-  const desc = "Today's gold (22K, 24K) and silver rates across all 22 cities in AP & Telangana including Hyderabad, Vijayawada, Visakhapatnam, Tirupati, Kurnool, Guntur, Warangal, and more.";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = reqTenant.nameLocal || reqTenant.name || config.site_title || "News";
+  const canonical = tenantCanonicalUrl(reqTenant, "/gold-rate");
+  const title = `Gold & Silver Rate Today - తాజా బంగారం, వెండి ధరలు | ${brand}`;
+  const desc = `Today's gold (22K, 24K) and silver rates across regional cities on ${brand}. Daily market rates updated live.`;
 
   return {
     title,
     description: desc,
-    alternates: { canonical: `${SITE_URL}/gold-rate` },
+    alternates: { canonical },
     openGraph: {
       title,
       description: desc,
-      url: `${SITE_URL}/gold-rate`,
+      url: canonical,
       type: "website",
       locale: "te_IN",
     },
@@ -48,16 +51,47 @@ interface CityRateData {
 }
 
 export default async function GoldRatePage() {
-  const config = await getSiteConfig();
-  const siteTitle = config.site_title || "News";
-  const siteTitleLocal = config.site_title_local || "వార్తలు";
+  const reqTenant = await resolveRequestTenant();
+  const tenantSlug = reqTenant.slug || undefined;
+
+  const isGoldAllowed = await isFeatureAllowed("enablePreciousMetals", tenantSlug);
+  if (!isGoldAllowed) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#f8fafc" }}>
+        <SiteHeader />
+        <main style={{ maxWidth: 760, margin: "64px auto", padding: "0 20px", textAlign: "center" }}>
+          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 16, padding: "56px 24px", boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)" }}>
+            <div style={{ width: 68, height: 68, borderRadius: "50%", background: "#fef3c7", color: "#d97706", display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 20 }}>
+              <Coins size={34} />
+            </div>
+            <h1 style={{ fontSize: 24, fontWeight: 800, color: "#0f172a", marginBottom: 10 }}>బంగారం & వెండి ధరల విడ్జెట్ అందుబాటులో లేదు</h1>
+            <p style={{ fontSize: 15, color: "#64748b", maxWidth: 520, margin: "0 auto 26px", lineHeight: 1.7 }}>
+              ఈ దినపత్రిక సబ్‌స్క్రిప్షన్ ప్లాన్‌లో మార్కెట్ ధరల విడ్జెట్ ప్రస్తుతం చేర్చబడలేదు. తాజా వార్తల కోసం మా వెబ్‌సైట్ హోమ్‌పేజీని సందర్శించండి.
+            </p>
+            <Button asChild size="lg" style={{ background: "var(--brand, #B91414)", color: "#fff", fontWeight: 700 }}>
+              <a href={reqTenant.pathPrefix || "/"}>తాజా వార్తల హోమ్‌పేజీకి వెళ్లండి &rarr;</a>
+            </Button>
+          </div>
+        </main>
+        <SiteFooter />
+      </div>
+    );
+  }
+
+  const config = await getSiteConfig(tenantSlug);
+  const siteTitle = reqTenant.name || config.site_title || "News";
+  const siteTitleLocal = reqTenant.nameLocal || config.site_title_local || "వార్తలు";
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
+  const tenantFilter = reqTenant.tenantId
+    ? { OR: [{ tenantId: reqTenant.tenantId }, { tenantId: null }] }
+    : { tenantId: null };
+
   // Latest rows within the current 48h window.
   const dbRows = await prisma.preciousMetalRate.findMany({
-    where: { active: true, date: { gte: new Date(today.getTime() - 48 * 60 * 60 * 1000) } },
+    where: { active: true, date: { gte: new Date(today.getTime() - 48 * 60 * 60 * 1000) }, ...tenantFilter },
     orderBy: [{ date: "desc" }],
   });
 
@@ -112,8 +146,10 @@ export default async function GoldRatePage() {
     };
   });
 
+  const siteUrl = reqTenant.siteUrl;
+
   const breadcrumbLd = buildBreadcrumbListSchema({
-    items: [{ name: "Home", url: SITE_URL }, { name: "Gold rate today" }],
+    items: [{ name: "Home", url: siteUrl }, { name: "Gold rate today" }],
   });
 
   const articleLd = {
@@ -123,8 +159,8 @@ export default async function GoldRatePage() {
     description: `22K + 24K బంగారం మరియు వెండి తాజా ధరలు - హైదరాబాద్, విజయవాడ, విశాఖపట్నం, తిరుపతి, కర్నూలు, అనంతపురం, వరంగల్ తదితర 22 నగరాలు.`,
     datePublished: latestDate.toISOString(),
     dateModified: latestDate.toISOString(),
-    publisher: { "@type": "NewsMediaOrganization", name: siteTitle, url: SITE_URL },
-    mainEntityOfPage: { "@type": "WebPage", "@id": `${SITE_URL}/gold-rate` },
+    publisher: { "@type": "NewsMediaOrganization", name: siteTitle, url: siteUrl },
+    mainEntityOfPage: { "@type": "WebPage", "@id": `${siteUrl}/gold-rate` },
     inLanguage: "te",
   };
 

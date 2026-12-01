@@ -76,9 +76,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Comment too long (max 2000 chars)" }, { status: 400 });
   }
 
+  const { resolveRequestTenant, getTenantContentWhere } = await import("@/lib/request-tenant");
+  const reqTenant = await resolveRequestTenant();
+  const tenantWhere = getTenantContentWhere(reqTenant);
+
   const target = await prisma.content.findFirst({
-    where: { id: contentId, deletedAt: null, status: "PUBLISHED" },
-    select: { id: true },
+    where: { id: contentId, deletedAt: null, status: "PUBLISHED", ...tenantWhere },
+    select: { id: true, tenantId: true },
   });
   if (!target) {
     return NextResponse.json({ error: "Article not found" }, { status: 404 });
@@ -87,6 +91,7 @@ export async function POST(req: NextRequest) {
   await prisma.comment.create({
     data: {
       contentId,
+      tenantId: target.tenantId ?? reqTenant.tenantId,
       name: name.trim(),
       email: email?.trim() || null,
       content: content.trim(),
@@ -108,7 +113,7 @@ export async function PATCH(req: NextRequest) {
   const existing = await prisma.comment.findUnique({ where: { id }, select: { id: true, contentId: true } });
   if (!existing) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
   const owner = await prisma.content.findFirst({
-    where: { id: existing.contentId, ...(tenantId ? { tenantId } : {}) },
+    where: { id: existing.contentId, ...(tenantId ? { tenantId } : { tenantId: null }) },
     select: { id: true },
   });
   if (!owner) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
@@ -130,7 +135,7 @@ export async function DELETE(req: NextRequest) {
   const existing = await prisma.comment.findUnique({ where: { id }, select: { id: true, contentId: true } });
   if (!existing) return NextResponse.json({ error: "Comment not found" }, { status: 404 });
   const owner = await prisma.content.findFirst({
-    where: { id: existing.contentId, ...(tenantId ? { tenantId } : {}) },
+    where: { id: existing.contentId, ...(tenantId ? { tenantId } : { tenantId: null }) },
     select: { id: true },
   });
   if (!owner) return NextResponse.json({ error: "Comment not found" }, { status: 404 });

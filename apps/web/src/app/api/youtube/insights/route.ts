@@ -14,14 +14,16 @@ type Insights = {
   fetchedAt: string;
 };
 
-let cache: { at: number; data: Insights } | null = null;
+const cacheByTenant = new Map<string, { at: number; data: Insights }>();
 const TTL = 60 * 60_000;
 const LABELS: Record<string, string> = { SHORTS: "Shorts feed", SUBSCRIBER: "Subscriptions", YT_SEARCH: "YouTube search", RELATED_VIDEO: "Suggested", YT_CHANNEL: "Channel page", EXT_URL: "External", NO_LINK_OTHER: "Direct / unknown", PLAYLIST: "Playlists", NOTIFICATION: "Notifications", YT_OTHER_PAGE: "Other YouTube", END_SCREEN: "End screens", HASHTAGS: "Hashtags", ADVERTISING: "Ads", CAMPAIGN_CARD: "Cards" };
 
 export async function GET() {
   const auth = await requireAuth();
   if (isAuthError(auth)) return auth;
-  if (cache && Date.now() - cache.at < TTL) return NextResponse.json(cache.data);
+  const cacheKey = auth.user.tenantId ?? "__platform__";
+  const cached = cacheByTenant.get(cacheKey);
+  if (cached && Date.now() - cached.at < TTL) return NextResponse.json(cached.data);
   if (!youtubeConfigured()) return NextResponse.json({ error: "YouTube credentials not configured on server" }, { status: 503 });
   try {
     const yt = getYouTube(prisma);
@@ -43,7 +45,7 @@ export async function GET() {
         : null,
       fetchedAt: new Date().toISOString(),
     };
-    cache = { at: Date.now(), data };
+    cacheByTenant.set(cacheKey, { at: Date.now(), data });
     return NextResponse.json(data);
   } catch (e) {
     return apiError(e);

@@ -10,10 +10,10 @@ import { SiteFooter } from "@/components/site-footer";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { cleanHeadline } from "@/lib/slug";
-import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { resolveRequestTenant, getTenantContentWhere, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 
-export const revalidate = 60; // refresh the feed every minute
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const reqTenant = await resolveRequestTenant();
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: "తాజా వార్తలు | Latest News",
     description:
       "తాజా వార్తలు - ఆంధ్రప్రదేశ్, తెలంగాణ, జాతీయ, అంతర్జాతీయ, క్రీడలు, సినిమా తాజా అప్‌డేట్‌లు.",
-    alternates: { canonical: `${reqTenant.siteUrl}${tenantPublicHref("/latest-news-list", reqTenant.pathPrefix)}` },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/latest-news-list") },
   };
 }
 

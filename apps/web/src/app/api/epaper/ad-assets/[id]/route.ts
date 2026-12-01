@@ -7,6 +7,18 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+
+    const existing = await prisma.epaperAdAsset.findUnique({
+      where: { id },
+      select: { tenantId: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Ad asset not found" }, { status: 404 });
+    if (userRole !== "SUPER_ADMIN" && existing.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+    }
+
     const body = await req.json();
     const data: any = {};
     for (const k of ["advertiser", "imageUrl", "linkUrl", "price", "notes", "active"]) {
@@ -24,6 +36,18 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
   if (isAuthError(session)) return session;
   try {
     const { id } = await params;
+    const userRole = (session.user as any)?.role;
+    const userTenantId = (session.user as any)?.tenantId ?? null;
+
+    const existing = await prisma.epaperAdAsset.findUnique({
+      where: { id },
+      select: { tenantId: true },
+    });
+    if (!existing) return NextResponse.json({ error: "Ad asset not found" }, { status: 404 });
+    if (userRole !== "SUPER_ADMIN" && existing.tenantId !== userTenantId) {
+      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+    }
+
     await prisma.epaperAdAsset.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (e) { return apiError(e); }

@@ -8,7 +8,7 @@ export default async function YouTubeRunPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
-      <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
+      <main className="admin-main">
         <RunWorkspace runId={id} />
       </main>
     </div>

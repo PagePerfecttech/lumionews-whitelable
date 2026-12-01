@@ -22,20 +22,23 @@ async function handleMakeBreaking(req: NextRequest) {
     const isCronAuthorized = cronSecret && authHeader === `Bearer ${cronSecret}`;
 
     if (!isStaff && !isCronAuthorized) {
-      // In development or first setup, also allow localhost requests
-      const host = req.headers.get("host") || "";
-      const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-      if (!isLocal) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const sessionTenantId: string | null = (session?.user as any)?.tenantId ?? null;
+    const tenantWhere = isCronAuthorized && !isStaff
+      ? {}
+      : sessionTenantId
+        ? { tenantId: sessionTenantId }
+        : { tenantId: null };
 
     const url = new URL(req.url);
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "10", 10), 1), 50);
 
-    // 1. Fetch recent articles (preferring PUBLISHED)
+    // 1. Fetch recent articles (preferring PUBLISHED, scoped to caller tenant)
     let candidates = await prisma.content.findMany({
       where: {
+        ...tenantWhere,
         type: "ARTICLE",
         status: "PUBLISHED",
         deletedAt: null,
@@ -59,6 +62,7 @@ async function handleMakeBreaking(req: NextRequest) {
       const existingIds = candidates.map((c) => c.id);
       const more = await prisma.content.findMany({
         where: {
+          ...tenantWhere,
           type: "ARTICLE",
           id: { notIn: existingIds },
           deletedAt: null,
@@ -103,7 +107,12 @@ async function handleMakeBreaking(req: NextRequest) {
     });
 
     // 3. Invalidate public ISR cache for instant reflection
-    pingWebRevalidate(["/", "/breaking-news", "/latest-news-list"]);
+    let tenantSlug: string | null = null;
+    if (sessionTenantId) {
+      const t = await prisma.tenant.findUnique({ where: { id: sessionTenantId }, select: { slug: true } }).catch(() => null);
+      tenantSlug = t?.slug ?? null;
+    }
+    pingWebRevalidate(["/", "/breaking-news", "/latest-news-list"], tenantSlug);
 
     // Fetch updated details for response
     const updatedArticles = await prisma.content.findMany({

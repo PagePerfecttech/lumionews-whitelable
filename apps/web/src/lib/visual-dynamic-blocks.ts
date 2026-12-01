@@ -20,6 +20,7 @@
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { categoryHref } from "@/lib/category-href";
+import { tenantPublicHref } from "@/lib/tenant-links";
 import { parse, type HTMLElement as PNode } from "node-html-parser";
 
 const DYNAMIC_CSS = `
@@ -79,13 +80,21 @@ type Item = {
   href: string;
 };
 
-async function fetchItems(source: string, category: string, count: number, featured: boolean): Promise<Item[]> {
+async function fetchItems(
+  source: string,
+  category: string,
+  count: number,
+  featured: boolean,
+  tenantId: string | null,
+  pathPrefix: string,
+): Promise<Item[]> {
   const take = clamp(count, 1, 30);
+  const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
 
   // The "categories" source repeats over Category rows, not Content.
   if (source === "categories") {
     const cats = await prisma.category.findMany({
-      where: { active: true },
+      where: { ...tenantWhere, active: true },
       orderBy: { sortOrder: "asc" },
       take,
       select: { name: true, slug: true, description: true, color: true },
@@ -99,15 +108,17 @@ async function fetchItems(source: string, category: string, count: number, featu
       viewCount: 0,
       category: { name: c.name, color: c.color },
       author: null,
-      href: categoryHref(c.slug),
+      href: tenantPublicHref(categoryHref(c.slug), pathPrefix),
     }));
   }
 
   const type = (SOURCE_TYPE[source] || "ARTICLE") as never;
   const rows = await prisma.content.findMany({
     where: {
+      ...tenantWhere,
       type,
       status: "PUBLISHED",
+      deletedAt: null,
       ...(featured || source === "featured" ? { featured: true } : {}),
       ...(category
         ? { OR: [{ category: { slug: category } }, { additionalCategories: { some: { category: { slug: category } } } }] }
@@ -139,7 +150,7 @@ async function fetchItems(source: string, category: string, count: number, featu
     category: r.category,
     // Desk byline, never the individual sub-editor (site-wide policy 2026-08).
     author: (r as any).desk ?? r.author,
-    href: articleHref(r),
+    href: tenantPublicHref(articleHref(r), pathPrefix),
   }));
 }
 
@@ -178,7 +189,10 @@ function bindCard(templateHtml: string, it: Item): string {
   return card.toString();
 }
 
-export async function expandDynamicBlocks(html: string): Promise<{ html: string; css: string }> {
+export async function expandDynamicBlocks(
+  html: string,
+  opts?: { tenantId?: string | null; pathPrefix?: string },
+): Promise<{ html: string; css: string }> {
   if (!html || !html.includes('data-rsn-block="latest-news"')) return { html, css: "" };
   const root = parse(html);
   const wrappers = root.querySelectorAll('[data-rsn-block="latest-news"]') as PNode[];
@@ -194,7 +208,14 @@ export async function expandDynamicBlocks(html: string): Promise<{ html: string;
 
     const cardEl = w.querySelector("[data-rsn-card]") ?? w.querySelector(".rsn-ln-card");
     const template = (cardEl ? cardEl.outerHTML : w.innerHTML.trim()) || DEFAULT_TEMPLATE;
-    const items = await fetchItems(source, category, count, featured);
+    const items = await fetchItems(
+      source,
+      category,
+      count,
+      featured,
+      opts?.tenantId ?? null,
+      opts?.pathPrefix ?? "",
+    );
     const cardsHtml = items.length
       ? items.map((it) => bindCard(template, it)).join("")
       : `<div class="rsn-ln-empty">No items found.</div>`;

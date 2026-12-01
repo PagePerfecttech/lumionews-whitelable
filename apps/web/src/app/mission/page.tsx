@@ -5,26 +5,31 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   return {
     title: `Our Mission | ${brandLocal}`,
     description: `Why ${brand} (${brandLocal}) exists - our editorial mission, community commitment, and independent journalism values.`,
-    alternates: { canonical: "/mission" },
+    alternates: { canonical: tenantCanonicalUrl(reqTenant, "/mission") },
   };
 }
 
 export default async function MissionPage() {
-  const config = await getSiteConfig();
-  const brand = config.site_title || config.publisher_brand_name || "News Portal";
-  const brandLocal = config.site_title_local || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const brand = config.site_title || config.publisher_brand_name || reqTenant.name || "News Portal";
+  const brandLocal = config.site_title_local || reqTenant.nameLocal || brand;
   const coverageArea =
     config.coverage_area ||
     "ప్రాంతీయ, జాతీయ మరియు అంతర్జాతీయ వార్తలు";
-  const siteUrl = process.env.SITE_URL || "https://example.com";
+  const siteUrl = reqTenant.siteUrl;
 
   const ld = buildBreadcrumbListSchema({
     items: [{ name: "Home", url: siteUrl }, { name: "Our Mission" }],

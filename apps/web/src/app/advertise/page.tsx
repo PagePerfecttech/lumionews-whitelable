@@ -3,16 +3,16 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
-import { resolveRequestTenant } from "@/lib/request-tenant";
+import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 import { tenantPublicHref } from "@/lib/tenant-links";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const reqTenant = await resolveRequestTenant();
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
   const brand = config.site_title || reqTenant.name || "News Portal";
-  const canonical = `${reqTenant.siteUrl}${tenantPublicHref("/advertise", reqTenant.pathPrefix)}`;
+  const canonical = tenantCanonicalUrl(reqTenant, "/advertise");
   return {
     title: `ప్రకటనలు | Advertise With Us - ${brand}`,
     description: `Advertise your brand on ${brand}. Display banners, sponsored content, and ePaper ad slots.`,
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdvertisePage() {
   const reqTenant = await resolveRequestTenant();
   const ph = (p: string) => tenantPublicHref(p, reqTenant.pathPrefix);
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
   const brand = config.site_title || reqTenant.name || "News Portal";
   const brandLocal = config.site_title_local || brand;
   const email = config.ads_contact_email || config.contact_email || "";

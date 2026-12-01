@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 // Shared chrome for every /profile/<section> edit page. Renders a card with
 // a back button + title in the header and the section's form body below.
@@ -15,6 +18,7 @@ export function EditShell({
   subtitle?: string;
   children: React.ReactNode;
 }) {
+  const { adminHref } = useTenantPaths();
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
       <main
@@ -35,7 +39,7 @@ export function EditShell({
           }}
         >
           <Link
-            href="/admin/profile"
+            href={adminHref("/admin/profile")}
             aria-label="Back to profile"
             style={{
               display: "inline-flex",

@@ -23,7 +23,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const note = (body?.note as string | undefined)?.trim() || null;
     if (!to) return NextResponse.json({ error: "to required" }, { status: 400 });
 
-    const edition = await prisma.epaperEdition.findUnique({ where: { id } });
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const edition = await prisma.epaperEdition.findFirst({
+      where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
+    });
     if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
 
     const role = (session.user as any).role as "ADMIN" | "EDITOR" | "SUB_EDITOR" | "REPORTER";

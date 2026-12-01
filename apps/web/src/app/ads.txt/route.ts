@@ -9,11 +9,13 @@
 // (still 200 - IAB spec is OK with an empty ads.txt for now).
 
 import { getSiteConfig } from "@/lib/db-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const config = await getSiteConfig();
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
   const adsenseId = (config.google_adsense_id || config.google_adsense_client || "").trim();
   // ca-pub-XXXX -> pub-XXXX (IAB spec wants no "ca-" prefix)
   const publisherId = adsenseId.replace(/^ca-/, "");
@@ -34,6 +36,7 @@ export async function GET() {
       "Content-Type": "text/plain; charset=utf-8",
       // ads.txt should be cacheable but refresh daily so admin edits propagate
       "Cache-Control": "public, max-age=86400, s-maxage=86400",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
   });
 }

@@ -8,7 +8,7 @@ import { buildConstituencyMetadata, ConstituencyView } from "@/lib/constituency-
 
 // Re-render at most once a minute so newly tagged/published articles appear on
 // the constituency hub instead of being frozen behind the full-route cache.
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 type Params = Promise<{ district: string; constituency: string }>;
 

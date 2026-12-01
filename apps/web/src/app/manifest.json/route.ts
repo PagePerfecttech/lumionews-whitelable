@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const reqTenant = await resolveRequestTenant();
-  const config = await getSiteConfig();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
 
   const name = config.site_title || reqTenant.name || "News Portal";
   const shortName = config.site_short_name || name.slice(0, 12);
@@ -48,6 +48,7 @@ export async function GET() {
     headers: {
       "Content-Type": "application/manifest+json; charset=utf-8",
       "Cache-Control": "public, max-age=300",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
   });
 }

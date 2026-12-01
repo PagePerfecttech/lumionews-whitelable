@@ -1,6 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ReporterShell } from "@/components/reporter/reporter-shell";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 
 // Reporter-portal edit shell. Wraps every /reporter/profile/<section> page
 // in the standard ReporterShell (red header + bottom tab bar) and renders
@@ -16,6 +19,7 @@ export function ReporterEditShell({
   subtitle?: string;
   children: React.ReactNode;
 }) {
+  const { adminHref } = useTenantPaths();
   return (
     <ReporterShell>
       <div style={{ paddingTop: 14 }}>
@@ -28,7 +32,7 @@ export function ReporterEditShell({
           }}
         >
           <Link
-            href="/reporter/profile"
+            href={adminHref("/admin/reporter/profile")}
             aria-label="Back to profile"
             style={{
               display: "inline-flex",

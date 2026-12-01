@@ -15,7 +15,6 @@ export const revalidate = 300;
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 import { notFound } from "next/navigation";
 
@@ -47,12 +46,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
   });
   if (!category) return notFound();
 
-  const [config, tenant] = await Promise.all([
-    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
-    Promise.resolve(getTenantConfig()),
-  ]);
-  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || tenant.siteUrl || "https://newslinks.in");
-  const brand = config.site_title || tenant.name || "News";
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || "https://newslinks.in");
+  const brand = reqTenant.name || config.site_title || "News";
   const articles = await prisma.content.findMany({
     where: {
       type: "ARTICLE",
@@ -86,7 +82,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string 
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>${escXml(brand)} - ${escXml(category.nameEn || category.name)}</title>
-    <link>${siteUrl}/category/${category.slug}</link>
+    <link>${siteUrl}/${category.slug}</link>
     <atom:link href="${siteUrl}/rss/category/${category.slug}.xml" rel="self" type="application/rss+xml" />
     <description>${escXml(category.nameEn || category.name)} news from ${escXml(brand)}.</description>
     <language>te</language>
@@ -99,6 +95,7 @@ ${items}
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
       "Cache-Control": "public, max-age=300, s-maxage=300",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
   });
 }

@@ -22,6 +22,8 @@ interface PickOptions {
   // from inside a `prisma.$transaction` callback so the workload count is
   // consistent with the rest of the transaction.
   tx?: { content: { groupBy: any; findMany?: any }; user: { findMany: any }; userCategory?: unknown };
+  // Scope eligible reviewers strictly to the article's tenant (null = platform root).
+  tenantId?: string | null;
 }
 
 /**
@@ -47,6 +49,7 @@ export async function pickLeastLoadedReviewer(
     where: {
       role: "SUB_EDITOR",
       active: true,
+      ...(opts.tenantId !== undefined ? { tenantId: opts.tenantId } : {}),
       assignedCategories: { some: { categoryId } },
       reporterProfile: { kycStatus: "VERIFIED" },
     },

@@ -31,11 +31,13 @@ export async function POST(
     }
 
     const userId = session.user.id;
+    const tenantId = (session.user as any)?.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
 
     const result = await prisma.$transaction(async (tx) => {
-      // Atomic flip - only succeeds if currently APPROVED. Loser gets 409.
+      // Atomic flip - only succeeds if currently APPROVED within caller's tenant.
       const claim = await tx.contentPayment.updateMany({
-        where: { id: paymentId, status: "APPROVED" },
+        where: { id: paymentId, status: "APPROVED", ...tenantWhere },
         data: {
           status: "PAID",
           paidAt: new Date(),
@@ -45,7 +47,7 @@ export async function POST(
       });
       if (claim.count === 0) {
         const err: any = new Error(
-          "Payment not in APPROVED state (already paid, cancelled, or article not yet published)",
+          "Payment not found or not in APPROVED state",
         );
         err.status = 409;
         throw err;
@@ -56,6 +58,7 @@ export async function POST(
       await tx.auditLog.create({
         data: {
           actorId: userId,
+          tenantId,
           action: "content.payment.pay",
           resource: "content_payment",
           resourceId: paymentId,

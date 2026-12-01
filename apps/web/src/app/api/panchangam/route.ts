@@ -1,25 +1,33 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { computePanchangam, getFestivals, computeMuhurthams } from "@/lib/panchang";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 // Fully offline panchangam feed - no third-party API, no keys, no credits.
 // Computes tithi/nakshatra/yoga/karana/masa + sunrise/sunset/rahu-kalam
 // locally and serves curated festivals + derived shubha muhurthams.
-// (Replaces the old Prokerala integration that ran out of credits and
-// embedded a hard-coded client secret in source.)
+// Tenant-aware branding.
 
 export const revalidate = 3600; // recompute hourly
 
 export async function GET() {
   try {
-    const now = new Date();
+    const [reqTenant, now] = await Promise.all([
+      resolveRequestTenant(),
+      Promise.resolve(new Date()),
+    ]);
     const today = computePanchangam(now);
     const { items: festivals } = getFestivals(now);
     const muhurthams = computeMuhurthams(now);
 
-    let brandLabel = "పంచాంగం";
+    let brandLabel = reqTenant.nameLocal ? `${reqTenant.nameLocal} పంచాంగం` : (reqTenant.name ? `${reqTenant.name} Panchangam` : "పంచాంగం");
     try {
-      const s = await prisma.siteConfig.findFirst({ where: { key: "site_title_local" } });
+      const s = await prisma.siteConfig.findFirst({
+        where: {
+          tenantId: reqTenant.tenantId,
+          key: "site_title_local",
+        },
+      });
       if (s?.value) brandLabel = `${s.value} పంచాంగం`;
     } catch { }
 
@@ -30,6 +38,7 @@ export async function GET() {
         muhurthams,
         monthName: now.toLocaleDateString("te-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" }),
         source: brandLabel,
+        tenant: reqTenant.slug,
       },
       { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
     );

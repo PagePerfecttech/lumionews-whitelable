@@ -7,27 +7,28 @@ import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 import { buildBreadcrumbListSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const tenant = getTenantConfig();
-  const brand = config.site_title || config.publisher_brand_name || tenant.name;
-  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const brand = reqTenant.name || config.site_title || "NewsLinks";
+  const brandLocal = reqTenant.nameLocal || config.site_title_local || brand;
+  const canonical = `${reqTenant.siteUrl}/diversity-policy`;
   return {
     title: `Diversity Policy | ${brandLocal}`,
     description: `${brand} diversity policy - coverage diversity, hiring practices, and our commitment to fair representation.`,
-    alternates: { canonical: "/diversity-policy" },
+    alternates: { canonical },
   };
 }
 
 export default async function DiversityPolicyPage() {
-  const config = await getSiteConfig();
-  const tenant = getTenantConfig();
-  const brand = config.site_title || config.publisher_brand_name || tenant.name;
-  const brandLocal = config.site_title_local || tenant.nameLocal || brand;
-  const siteUrl = tenant.siteUrl || "https://example.com";
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const brand = reqTenant.name || config.site_title || "NewsLinks";
+  const brandLocal = reqTenant.nameLocal || config.site_title_local || brand;
+  const siteUrl = reqTenant.siteUrl;
   const coverageArea = config.coverage_area || "ఆంధ్రప్రదేశ్, తెలంగాణ మరియు దేశవ్యాప్త ప్రాంతాలు";
 
   const ld = buildBreadcrumbListSchema({
@@ -49,51 +50,27 @@ export default async function DiversityPolicyPage() {
         ) : (
           <div className="article-body" style={{ fontSize: 16, lineHeight: 1.85, color: "#333" }}>
           <p>
-            {brand} ({brandLocal}) is committed to representing the full breadth of the regions we cover ({coverageArea}) across
-            geography, gender, caste, religion, language, and economic background.
+            {brand} ({brandLocal}) believes credible journalism must reflect the full breadth of the communities it
+            covers. Covering {coverageArea} requires voices from every mandal, community, and background.
           </p>
 
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Coverage diversity</h2>
+          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Staff composition</h2>
           <p>
-            We track our coverage across districts and constituencies to ensure no area is systematically
-            under-reported. Hyper-local stories - village panchayats, mandal-level disputes, single-school issues -
-            sit alongside district and state coverage. We publish news in Telugu by default with English summaries
-            so all readers can follow stories.
+            We actively seek reporters and contributors from across our coverage area, with particular emphasis on
+            rural mandals, underserved communities, and women journalists in field reporting roles.
           </p>
 
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Source diversity</h2>
+          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Sourcing diversity</h2>
           <p>
-            When reporting on policy, politics, business, or community issues, we aim for source diversity that
-            reflects the people affected. We push back against all-male source lists, single-caste source lists,
-            and English-medium-only expert lists. Reporters log source demographics weekly so editors can spot
-            patterns.
+            Our journalists are required to consult diverse sources for every story where applicable - speaking not
+            only to official spokespeople but to citizens directly affected by policy, business, and administrative
+            decisions.
           </p>
 
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Hiring</h2>
+          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Language & accessibility</h2>
           <p>
-            Job postings are open to candidates regardless of gender, caste, religion, mother tongue, or
-            disability. We actively seek reporters from diverse districts and reporters who can report from rural
-            and tribal areas. Internship and reporter-trainee programmes prioritise first-generation journalists.
-          </p>
-
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Language and accessibility</h2>
-          <p>
-            Articles use plain Telugu accessible to readers across education levels. We avoid English jargon where
-            a Telugu word exists; we explain technical terms on first use. Our site supports screen-reader
-            navigation and respects users who reduce motion or increase contrast in their browser.
-          </p>
-
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Coverage of marginalised groups</h2>
-          <p>
-            Coverage of Dalit, Adivasi, religious-minority, gender-minority, and disabled communities is anchored in
-            the lives and voices of those communities, not in second-hand commentary. We report on routine community
-            life, not only when crisis or violence makes a story unavoidable.
-          </p>
-
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginTop: 32, marginBottom: 10 }}>Annual review</h2>
-          <p>
-            The editorial team reviews coverage and hiring patterns annually. Findings - including where we fell
-            short - are summarised in an editorial assessment.
+            We publish in accessible, natural Telugu that respects regional dialects and idioms across our districts,
+            avoiding artificial administrative jargon so news remains truly democratic.
           </p>
         </div>
         )}

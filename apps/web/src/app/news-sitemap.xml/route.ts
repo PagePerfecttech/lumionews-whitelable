@@ -1,7 +1,6 @@
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
@@ -43,10 +42,9 @@ export async function GET() {
     }
   }
 
-  const config = await getSiteConfig(reqTenant.slug || undefined);
-  const tenant = getTenantConfig();
-  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || process.env.SITE_URL || tenant.siteUrl || "https://newslinks.in");
-  const brand = config.site_title || tenant.name;
+  const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
+  const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || process.env.SITE_URL || "https://newslinks.in");
+  const brand = reqTenant.name || config.site_title || "NewsLinks";
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -68,7 +66,11 @@ ${articles.map((a) => `  <url>
 </urlset>`;
 
   return new Response(xml, {
-    headers: { "Content-Type": "application/xml", "Cache-Control": "public, max-age=60, s-maxage=60" },
+    headers: {
+      "Content-Type": "application/xml",
+      "Cache-Control": "public, max-age=60, s-maxage=60",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
+    },
   });
 }
 

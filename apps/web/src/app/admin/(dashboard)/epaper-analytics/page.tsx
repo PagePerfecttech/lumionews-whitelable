@@ -1,4 +1,6 @@
 import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 /** Editor-facing analytics for e-paper editions. Reads EpaperPageView
  *  (view + hotspot rows), groups by edition + page + article slug.
@@ -12,9 +14,14 @@ function pct(arr: number[], p: number): number {
 }
 
 export default async function EpaperAnalyticsPage() {
-  // Latest 10 editions with their per-page rollups.
+  const [session, reqTenant] = await Promise.all([auth(), resolveRequestTenant()]);
+  const userRole = (session?.user as any)?.role;
+  const userTenantId = (session?.user as any)?.tenantId || reqTenant.tenantId;
+  const tenantWhere = userRole === "SUPER_ADMIN" ? {} : (userTenantId ? { tenantId: userTenantId } : { tenantId: null });
+
+  // Latest 10 editions with their per-page rollups scoped to tenant.
   const editions = await prisma.epaperEdition.findMany({
-    where: { active: true },
+    where: { active: true, ...tenantWhere },
     orderBy: { date: "desc" },
     take: 10,
     select: { id: true, date: true, edition: true, pageCount: true },
@@ -23,7 +30,7 @@ export default async function EpaperAnalyticsPage() {
   // Render-job SLA stats over the last 30 days.
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const jobs = await prisma.epaperRenderJob.findMany({
-    where: { createdAt: { gte: since } },
+    where: { createdAt: { gte: since }, ...tenantWhere },
     select: { status: true, durationMs: true, retries: true, lastError: true, createdAt: true, editionId: true },
     orderBy: { createdAt: "desc" },
     take: 200,

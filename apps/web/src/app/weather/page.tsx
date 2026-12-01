@@ -11,19 +11,9 @@ import {
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { SectionHeading } from "@/components/section-heading";
+import { tenantPublicHref } from "@/lib/tenant-links";
 
 type IconType = typeof Sun1;
-
-const allDistricts = [
-  { name: "కర్నూలు", nameEn: "Kurnool", lat: 15.83, lon: 78.04, slug: "kurnool" },
-  { name: "నంద్యాల", nameEn: "Nandyal", lat: 15.48, lon: 78.48, slug: "nandyal" },
-  { name: "అనంతపురం", nameEn: "Anantapur", lat: 14.68, lon: 77.60, slug: "ananthapuramu" },
-  { name: "శ్రీ సత్యసాయి", nameEn: "Sri Sathya Sai", lat: 14.46, lon: 77.34, slug: "sri-sathya-sai" },
-  { name: "వై.యస్.ఆర్ కడప", nameEn: "YSR Kadapa", lat: 14.47, lon: 78.82, slug: "ysr-kadapa" },
-  { name: "తిరుపతి", nameEn: "Tirupati", lat: 13.63, lon: 79.42, slug: "tirupati" },
-  { name: "అన్నమయ్య", nameEn: "Annamayya", lat: 14.22, lon: 79.08, slug: "annamayya" },
-  { name: "చిత్తూరు", nameEn: "Chittoor", lat: 13.22, lon: 79.10, slug: "chittoor" },
-];
 
 const weatherCodes: Record<number, { label: string; Icon: IconType; color: string }> = {
   0: { label: "Clear sky", Icon: Sun1, color: "#f59e0b" },
@@ -119,8 +109,15 @@ const relatedPages: { name: string; nameEn: string; slug: string; Icon: IconType
 export default function WeatherPage() {
   const [weatherData, setWeatherData] = useState<DistrictWeather[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tenantPrefix, setTenantPrefix] = useState("");
 
   useEffect(() => {
+    fetch("/api/config")
+      .then((r) => r.json())
+      .then((cfg) => {
+        if (cfg?.tenant_prefix) setTenantPrefix(cfg.tenant_prefix);
+      })
+      .catch(() => {});
     fetch("/api/weather")
       .then((r) => r.json())
       .then((res) => {
@@ -170,7 +167,7 @@ export default function WeatherPage() {
               const info = weatherCodes[w.weatherCode] || weatherCodes[0];
               const WIcon = info.Icon;
               return (
-                <Link key={w.nameEn} href={`/${w.slug}`} className="wx-card" style={{ textDecoration: "none" }}>
+                <Link key={w.nameEn} href={tenantPublicHref(`/${w.slug}`, tenantPrefix)} className="wx-card" style={{ textDecoration: "none" }}>
                   {/* District name + icon */}
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                     <div>
@@ -249,7 +246,7 @@ export default function WeatherPage() {
           {relatedPages.map((p) => {
             const PIcon = p.Icon;
             return (
-              <Link key={p.slug} href={p.slug} className="wx-link" style={{ textDecoration: "none" }}>
+              <Link key={p.slug} href={tenantPublicHref(p.slug, tenantPrefix)} className="wx-link" style={{ textDecoration: "none" }}>
                 <span style={{ width: 40, height: 40, borderRadius: 8, background: "var(--brand-soft)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                   <PIcon size={22} color="#E01B1B" variant="Bulk" />
                 </span>

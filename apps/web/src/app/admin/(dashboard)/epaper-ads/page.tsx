@@ -1,10 +1,20 @@
 import { CrudTable } from "@/components/crud-table";
 import { prisma } from "@rayalaseema/db";
+import { auth } from "@/lib/auth";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 // Library page for e-paper ad assets - DTP / ad-ops uploads creative here once,
 // then drops it into any ad block on /epaper.
 export default async function EpaperAdsPage() {
-  const data = await prisma.epaperAdAsset.findMany({ orderBy: { createdAt: "desc" } });
+  const [session, reqTenant] = await Promise.all([auth(), resolveRequestTenant()]);
+  const userRole = (session?.user as any)?.role;
+  const userTenantId = (session?.user as any)?.tenantId || reqTenant.tenantId;
+  const tenantWhere = userRole === "SUPER_ADMIN" ? {} : (userTenantId ? { tenantId: userTenantId } : { tenantId: null });
+
+  const data = await prisma.epaperAdAsset.findMany({
+    where: tenantWhere,
+    orderBy: { createdAt: "desc" },
+  });
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>

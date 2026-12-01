@@ -34,7 +34,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ suggestions: [] });
     }
 
-    const gazetteer = await loadEntityGazetteer();
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const gazetteer = await loadEntityGazetteer(tenantId);
     const mentions = detectEntities({ title, body: articleBody, gazetteer });
 
     if (mentions.length === 0) {

@@ -10,11 +10,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
   const parsed = schema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return zodErrorResponse(parsed.error);
-  const card = await prisma.pressCard.findUnique({ where: { id }, select: { userId: true } });
+  const staffRole = (session.user as any)?.role;
+  const staffTenantId = (session.user as any)?.tenantId ?? null;
+  const card = await prisma.pressCard.findUnique({ where: { id }, select: { userId: true, tenantId: true } });
   if (!card) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (staffRole !== "SUPER_ADMIN" && card.tenantId !== staffTenantId) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   if (card.userId) return NextResponse.json({ error: "Card already linked" }, { status: 409 });
-  const user = await prisma.user.findUnique({ where: { id: parsed.data.userId }, select: { active: true } });
+  const user = await prisma.user.findUnique({ where: { id: parsed.data.userId }, select: { active: true, tenantId: true } });
   if (!user || !user.active) return NextResponse.json({ error: "User not found" }, { status: 404 });
+  if (staffRole !== "SUPER_ADMIN" && user.tenantId !== staffTenantId) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const current = await getUserPressCard(parsed.data.userId);
   if (current?.liveStatus === "ACTIVE") {
     return NextResponse.json({ error: "User already has an active card", code: "ALREADY_ACTIVE" }, { status: 409 });

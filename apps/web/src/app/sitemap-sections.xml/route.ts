@@ -138,10 +138,12 @@ export async function GET() {
     // kind != OTHER mirrors isTagIndexable: OTHER = never positively
     // identified as a real topic, stays out of the sitemap (and noindex).
     prisma.tag.findMany({
-      where: { status: "APPROVED", kind: { not: "OTHER" } },
+      where: { ...tWhere, status: "APPROVED", kind: { not: "OTHER" } },
       select: { slug: true, articleCount: true },
     }),
-    prisma.siteConfig.findUnique({ where: { key: "topic_index_threshold" } }),
+    prisma.siteConfig.findUnique({
+      where: { key: reqTenant.tenantId ? `${reqTenant.tenantId}:topic_index_threshold` : "topic_index_threshold" },
+    }),
   ]);
   const parsedThreshold = thresholdConfig ? parseInt(thresholdConfig.value, 10) : NaN;
   const topicThreshold = Number.isFinite(parsedThreshold) ? parsedThreshold : DEFAULT_TOPIC_INDEX_THRESHOLD;
@@ -187,6 +189,7 @@ ${urls.join("\n")}
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       "X-Sitemap-Urls": String(urls.length),
     },
   });

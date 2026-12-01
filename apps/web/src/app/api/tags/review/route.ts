@@ -14,8 +14,9 @@ export async function GET() {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const tags = await prisma.tag.findMany({
-      where: { status: "CANDIDATE" },
+      where: { status: "CANDIDATE", ...(tenantId ? { tenantId } : { tenantId: null }) },
       orderBy: { articleCount: "desc" },
       select: {
         id: true,
@@ -52,13 +53,15 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantFilter = tenantId ? { tenantId } : { tenantId: null };
     const body = (await req.json()) as ReviewBody;
     const { tagId, action, mergeIntoTagId } = body;
     if (!tagId || !action) {
       return NextResponse.json({ error: "tagId and action are required" }, { status: 400 });
     }
 
-    const tag = await prisma.tag.findUnique({ where: { id: tagId } });
+    const tag = await prisma.tag.findFirst({ where: { id: tagId, ...tenantFilter } });
     if (!tag) {
       return NextResponse.json({ error: "Tag not found" }, { status: 404 });
     }
@@ -80,7 +83,7 @@ export async function POST(req: NextRequest) {
       if (mergeIntoTagId === tagId) {
         return NextResponse.json({ error: "Cannot merge a tag into itself" }, { status: 400 });
       }
-      const target = await prisma.tag.findUnique({ where: { id: mergeIntoTagId } });
+      const target = await prisma.tag.findFirst({ where: { id: mergeIntoTagId, ...tenantFilter } });
       if (!target) {
         return NextResponse.json({ error: "Merge target tag not found" }, { status: 404 });
       }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
 import { ArrowLeft } from "lucide-react";
 import { AdEditor } from "@/components/ads-manager";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { confirm } from "@/components/confirm-dialog";
 // Leaving with unsaved changes (Back or Cancel) prompts a confirm dialog.
 export function CreateAdClient() {
   const router = useRouter();
+  const { adminHref } = useTenantPaths();
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
 
@@ -26,7 +28,7 @@ export function CreateAdClient() {
       });
       if (!ok) return;
     }
-    router.push("/admin/ads");
+    router.push(adminHref("/admin/ads"));
   }
 
   return (
@@ -48,7 +50,7 @@ export function CreateAdClient() {
         ad={null}
         onCancel={leave}
         onSaved={() => {
-          router.push("/admin/ads");
+          router.push(adminHref("/admin/ads"));
           router.refresh();
         }}
         onError={setError}

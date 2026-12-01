@@ -1,9 +1,23 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { TemplateSelector } from "@/components/template-selector";
+import { useTenantPaths } from "@/lib/use-tenant-paths";
+
+type SettingTab = "all" | "branding" | "domain" | "live-tv" | "adsense" | "editorial" | "integrations";
+
+const SETTINGS_TABS: { id: SettingTab; label: string; icon: string }[] = [
+  { id: "all", label: "All Settings", icon: "⚙️" },
+  { id: "branding", label: "Branding & Layout", icon: "🎨" },
+  { id: "domain", label: "Domain & R2", icon: "🌐" },
+  { id: "live-tv", label: "Live TV", icon: "📺" },
+  { id: "adsense", label: "AdSense & SEO", icon: "💰" },
+  { id: "editorial", label: "Editorial & Legal", icon: "🏛️" },
+  { id: "integrations", label: "APIs & Social", icon: "🤖" },
+];
 
 type SettingField = {
   key: string;
@@ -13,9 +27,10 @@ type SettingField = {
   options?: string[];
 };
 
-const sections: { title: string; icon: string; fields: SettingField[] }[] = [
+const sections: { title: string; tab: Exclude<SettingTab, "all">; icon: string; fields: SettingField[] }[] = [
   {
     title: "Custom Domain & Cloudflare SSL",
+    tab: "domain",
     icon: "🌐",
     fields: [
       { key: "custom_domain", label: "Custom Domain Name", type: "text", placeholder: "e.g. xyznews.in or news.xyz.com" },
@@ -25,6 +40,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Cloudflare R2 Storage (BYOK - Bring Your Own Storage)",
+    tab: "domain",
     icon: "☁️",
     fields: [
       { key: "r2_bucket_name", label: "Custom R2 Bucket Name", type: "text", placeholder: "e.g. acps-media-bucket (Leave blank to use platform storage)" },
@@ -36,6 +52,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Payment Gateway (Razorpay BYOK)",
+    tab: "integrations",
     icon: "💳",
     fields: [
       { key: "razorpay_key_id", label: "Razorpay Key ID", type: "text", placeholder: "rzp_live_... (Your merchant key)" },
@@ -44,6 +61,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Branding",
+    tab: "branding",
     icon: "🎨",
     fields: [
       { key: "site_title", label: "Publication Name (English)", type: "text", placeholder: "e.g. Daily Chronicle" },
@@ -61,6 +79,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Homepage Layout",
+    tab: "branding",
     icon: "🏠",
     fields: [
       { key: "homepage_layout", label: "Active Layout Preset ID", type: "select", options: ["broadsheet", "digital_first", "video_hub", "magazine", "hyperlocal", "custom"] },
@@ -70,6 +89,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Live TV & 24x7 Broadcast",
+    tab: "live-tv",
     icon: "📺",
     fields: [
       { key: "live_tv_enabled", label: "Live TV Enabled (Show in Header & Player)", type: "select", options: ["true", "false"] },
@@ -79,6 +99,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Contact Information",
+    tab: "editorial",
     icon: "📞",
     fields: [
       { key: "contact_email", label: "Contact / General Email", type: "text", placeholder: "contact@yourdomain.com" },
@@ -93,6 +114,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   {
     // Publisher identity shown in the site footer and institutional pages.
     title: "Publisher & Legal",
+    tab: "editorial",
     icon: "🏛️",
     fields: [
       { key: "publisher_legal_name", label: "Legal Entity Name", type: "text", placeholder: "e.g. Media Network Private Limited" },
@@ -110,6 +132,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Legal & Policy Pages Content (Custom Overrides)",
+    tab: "editorial",
     icon: "📜",
     fields: [
       { key: "page_editorial_standards", label: "Editorial Standards Page Content (/editorial-standards)", type: "textarea", placeholder: "Custom markdown/text to override /editorial-standards (Leave blank for default)..." },
@@ -128,6 +151,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Social Media URLs",
+    tab: "editorial",
     icon: "🌐",
     fields: [
       { key: "facebook_url", label: "Facebook Page", type: "text", placeholder: "https://facebook.com/..." },
@@ -141,6 +165,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "SEO & Analytics",
+    tab: "adsense",
     icon: "📊",
     fields: [
       { key: "google_site_verification", label: "Google Search Console Verification", type: "text", placeholder: "HTML tag content or code from Search Console" },
@@ -164,6 +189,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Google AdSense Slot IDs",
+    tab: "adsense",
     icon: "💰",
     fields: [
       { key: "adsense_slot_header", label: "Header Leaderboard (728x90)", type: "text", placeholder: "1234567890" },
@@ -177,6 +203,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "AI & External News API Keys",
+    tab: "integrations",
     icon: "🤖",
     fields: [
       { key: "gemini_api_key", label: "Google Gemini AI API Key", type: "password", placeholder: "AIzaSy... (Used for AI Rewriting & News Summaries)" },
@@ -187,6 +214,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Cricket Live Scores & Sports API",
+    tab: "integrations",
     icon: "🏏",
     fields: [
       { key: "cricket_enabled", label: "Enable Cricket Live Scores", type: "select", options: ["false", "true"] },
@@ -199,6 +227,7 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
   {
     title: "Social Media API Keys (for auto-posting)",
+    tab: "integrations",
     icon: "🔑",
     fields: [
       { key: "telegram_bot_token", label: "Telegram Bot Token", type: "password", placeholder: "From @BotFather" },
@@ -215,15 +244,55 @@ const sections: { title: string; icon: string; fields: SettingField[] }[] = [
   },
 ];
 
-export default function SettingsPage() {
+function SettingsPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { adminHref } = useTenantPaths();
+
+  const rawTab = (searchParams.get("tab") || "all") as SettingTab;
+  const activeTab: SettingTab = SETTINGS_TABS.some((t) => t.id === rawTab) ? rawTab : "all";
+
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [cricketTesting, setCricketTesting] = useState(false);
   const [cricketTestResult, setCricketTestResult] = useState<any>(null);
   const [r2Testing, setR2Testing] = useState(false);
   const [r2TestResult, setR2TestResult] = useState<any>(null);
+  const [domainTesting, setDomainTesting] = useState(false);
+  const [domainTestResult, setDomainTestResult] = useState<any>(null);
+
+  const selectTab = (tab: SettingTab) => {
+    const base = adminHref("/admin/settings");
+    router.replace(tab === "all" ? base : `${base}?tab=${tab}`, { scroll: false });
+  };
+
+  const handleVerifyDomain = async () => {
+    setDomainTesting(true);
+    setDomainTestResult(null);
+    try {
+      const res = await fetch("/api/admin/domain-verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain: settings.custom_domain }),
+      });
+      const data = await res.json();
+      setDomainTestResult(data);
+      if (data.success) {
+        setSettings((prev) => ({
+          ...prev,
+          custom_domain: data.domain || prev.custom_domain,
+          custom_domain_status: data.verified ? "Active (DNS Verified)" : "Pending DNS verification",
+        }));
+      }
+    } catch (err: any) {
+      setDomainTestResult({ success: false, message: err?.message || "Domain verification failed" });
+    } finally {
+      setDomainTesting(false);
+    }
+  };
 
   const handleTestR2 = async () => {
     setR2Testing(true);
@@ -271,25 +340,56 @@ export default function SettingsPage() {
   };
 
   useEffect(() => {
-    fetch("/api/settings").then((r) => r.json()).then((data) => {
-      setSettings(data);
-      setLoading(false);
-    });
+    fetch("/api/settings")
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data?.error || "Failed to load settings");
+        return data;
+      })
+      .then((data) => {
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          setSettings(data);
+        }
+      })
+      .catch((err: any) => {
+        setSaveError(err?.message || "Could not load site settings");
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
-    await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(settings) });
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || `Failed to save settings (${res.status})`);
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err: any) {
+      setSaveError(err?.message || "Failed to save settings");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const update = (key: string, value: string) => setSettings((prev) => ({ ...prev, [key]: value }));
 
+  const visibleSections =
+    activeTab === "all" ? sections : sections.filter((section) => section.tab === activeTab);
+
   if (loading) return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
-      <main style={{ marginLeft: 240, flex: 1, padding: 24, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <main className="admin-main" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
         <p style={{ color: "#888" }}>Loading settings...</p>
       </main>
     </div>
@@ -297,7 +397,7 @@ export default function SettingsPage() {
 
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
-      <main style={{ marginLeft: 240, flex: 1, padding: 24 }}>
+      <main className="admin-main">
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 24, position: "sticky", top: 0, background: "#f3f4f6", zIndex: 10, padding: "8px 0" }}>
           <div>
@@ -329,26 +429,65 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* SaaS Subscription & License Quick Card */}
-        <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: "16px 20px", marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 24 }}>💳</span>
-            <div>
-              <h3 style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", margin: 0 }}>SaaS Subscription & Plan Entitlements</h3>
-              <p style={{ fontSize: 12, color: "#64748b", margin: "2px 0 0" }}>Check active plan, renew before expiration, pay via Razorpay, or review feature locks.</p>
-            </div>
+        {/* Save error alert */}
+        {saveError && (
+          <div style={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", borderRadius: 10, padding: "12px 16px", marginBottom: 16, fontSize: 13, fontWeight: 600 }}>
+            {saveError}
           </div>
-          <Link
-            href="/admin/subscription"
-            style={{ fontSize: 12, fontWeight: 700, background: "#0f172a", color: "#fff", padding: "8px 14px", borderRadius: 8, textDecoration: "none", whiteSpace: "nowrap" }}
-          >
-            Manage Subscription &rarr;
-          </Link>
+        )}
+
+        {/* Settings Tab Navigation (matches Sidebar ?tab= deep links) */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 18 }}>
+          {SETTINGS_TABS.map((t) => {
+            const isActive = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => selectTab(t.id)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "8px 14px",
+                  borderRadius: 10,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  border: isActive ? "1px solid #0f172a" : "1px solid #e2e8f0",
+                  background: isActive ? "#0f172a" : "#ffffff",
+                  color: isActive ? "#ffffff" : "#475569",
+                }}
+              >
+                <span>{t.icon}</span>
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
         </div>
+
+        {/* SaaS Subscription & License Quick Card */}
+        {activeTab === "all" && (
+          <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 12, padding: "16px 20px", marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span style={{ fontSize: 24 }}>💳</span>
+              <div>
+                <h3 style={{ fontSize: 14, fontWeight: 700, color: "#0f172a", margin: 0 }}>SaaS Subscription & Plan Entitlements</h3>
+                <p style={{ fontSize: 12, color: "#64748b", margin: "2px 0 0" }}>Check active plan, renew before expiration, pay via Razorpay, or review feature locks.</p>
+              </div>
+            </div>
+            <Link
+              href={adminHref("/admin/subscription")}
+              style={{ fontSize: 12, fontWeight: 700, background: "#0f172a", color: "#fff", padding: "8px 14px", borderRadius: 8, textDecoration: "none", whiteSpace: "nowrap" }}
+            >
+              Manage Subscription &rarr;
+            </Link>
+          </div>
+        )}
 
         {/* Settings Sections */}
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {sections.map((section) => (
+          {visibleSections.map((section) => (
             <div key={section.title} style={{ background: "#fff", borderRadius: 12, boxShadow: "0 1px 3px rgba(0,0,0,0.06)", overflow: "hidden" }}>
               {/* Section Header */}
               <div style={{ padding: "14px 20px", borderBottom: "1px solid #f3f4f6", display: "flex", alignItems: "center", gap: 10 }}>
@@ -479,6 +618,59 @@ export default function SettingsPage() {
                     )}
                   </div>
                 ))}
+                {section.title.startsWith("Custom Domain") && (
+                  <div style={{ gridColumn: "1 / -1", marginTop: 12, paddingTop: 14, borderTop: "1px dashed #e5e7eb" }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+                      <div>
+                        <p style={{ fontSize: 13, fontWeight: 700, color: "#1f2937", margin: 0 }}>Verify Custom Domain DNS &amp; SSL Routing</p>
+                        <p style={{ fontSize: 12, color: "#6b7280", margin: "2px 0 0" }}>Save your custom domain above, point A / CNAME records to NewsLinks, then run DNS check</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleVerifyDomain}
+                        disabled={domainTesting || !settings.custom_domain}
+                        style={{
+                          padding: "8px 16px",
+                          borderRadius: 8,
+                          background: "#1e293b",
+                          color: "#fff",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: domainTesting || !settings.custom_domain ? "not-allowed" : "pointer",
+                          opacity: domainTesting || !settings.custom_domain ? 0.6 : 1,
+                          border: "none",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        {domainTesting ? "Checking DNS..." : "🌐 Verify DNS Propagation"}
+                      </button>
+                    </div>
+                    {domainTestResult && (
+                      <div
+                        style={{
+                          marginTop: 12,
+                          padding: 12,
+                          borderRadius: 8,
+                          fontSize: 12,
+                          background: domainTestResult.verified ? "#f0fdf4" : domainTestResult.success ? "#fffbeb" : "#fef2f2",
+                          border: `1px solid ${domainTestResult.verified ? "#bbf7d0" : domainTestResult.success ? "#fde68a" : "#fecaca"}`,
+                          color: domainTestResult.verified ? "#166534" : domainTestResult.success ? "#92400e" : "#991b1b",
+                        }}
+                      >
+                        <p style={{ fontWeight: 700, margin: 0 }}>
+                          {domainTestResult.verified
+                            ? "● Custom Domain Verified & Ready"
+                            : domainTestResult.success
+                              ? "● DNS Pending Propagation"
+                              : "● Verification Error"}
+                        </p>
+                        <p style={{ margin: "4px 0 0" }}>{domainTestResult.message || domainTestResult.error}</p>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {section.title.startsWith("Cloudflare R2 Storage") && (
                   <div style={{ gridColumn: "1 / -1", marginTop: 12, paddingTop: 14, borderTop: "1px dashed #e5e7eb" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
@@ -604,5 +796,21 @@ export default function SettingsPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div style={{ display: "flex", minHeight: "100vh", background: "#f3f4f6" }}>
+          <main className="admin-main" style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <p style={{ color: "#888" }}>Loading settings...</p>
+          </main>
+        </div>
+      }
+    >
+      <SettingsPageContent />
+    </Suspense>
   );
 }

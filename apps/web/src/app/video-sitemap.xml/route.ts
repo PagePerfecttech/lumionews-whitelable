@@ -31,25 +31,25 @@ export async function GET() {
   const rows = reqTenant.isPlatformHost
     ? []
     : await prisma.content.findMany({
-        where: {
-          type: { in: ["VIDEO", "REEL"] },
-          status: "PUBLISHED",
-          deletedAt: null,
-          slug: { not: null },
-          ...getTenantContentWhere(reqTenant),
-        },
-    orderBy: { publishedAt: "desc" },
-    take: 1000,
-    select: {
-      slug: true,
-      title: true,
-      summary: true,
-      body: true,
-      featuredImage: true,
-      payload: true,
-      publishedAt: true,
-    },
-  });
+      where: {
+        type: { in: ["VIDEO", "REEL"] },
+        status: "PUBLISHED",
+        deletedAt: null,
+        slug: { not: null },
+        ...getTenantContentWhere(reqTenant),
+      },
+      orderBy: { publishedAt: "desc" },
+      take: 1000,
+      select: {
+        slug: true,
+        title: true,
+        summary: true,
+        body: true,
+        featuredImage: true,
+        payload: true,
+        publishedAt: true,
+      },
+    });
 
   const entries: string[] = [];
   for (const r of rows) {
@@ -92,6 +92,7 @@ ${entries.join("\n")}
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=900, s-maxage=900",
+      Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
   });
 }

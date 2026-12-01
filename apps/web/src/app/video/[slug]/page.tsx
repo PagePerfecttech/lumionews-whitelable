@@ -1,27 +1,25 @@
-// /video/[slug] - VIDEO Content type detail page (Spec #1 #111).
-// Embeds the videoUrl (typically YouTube) above a short metadata block.
+// /video/[slug] - legacy/redirect VIDEO Content type detail page (Spec #1 #111).
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ShareBar } from "@/components/share-bar";
 import { getVideoBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
-import { getTenantConfig } from "@rayalaseema/config";
-
-const SITE_URL = process.env.SITE_URL || getTenantConfig().siteUrl || "https://lumionews.in";
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
+  const reqTenant = await resolveRequestTenant();
   const [video, config] = await Promise.all([
     getVideoBySlug(slug),
-    getSiteConfig().catch(() => ({} as any)),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
   ]);
   if (!video) return { title: "Not found" };
-  const tenant = getTenantConfig();
-  const siteName = config.site_title_local || config.site_title || tenant.nameLocal || tenant.name || "News";
-  const url = `${SITE_URL}/video/${slug}`;
-  const ogImage = video.thumbnailUrl || video.featuredImage || `${SITE_URL}/api/og/${slug}`;
+  const siteName = reqTenant.nameLocal || reqTenant.name || config.site_title_local || config.site_title || "News";
+  const url = `${reqTenant.siteUrl}/video/${slug}`;
+  const ogImage = video.thumbnailUrl || video.featuredImage || `${reqTenant.siteUrl}/api/og/${slug}`;
   return {
     title: `${video.title} | ${siteName}`,
     description: video.summary || video.title,
@@ -31,8 +29,6 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-// Convert a YouTube/Vimeo URL into an embeddable iframe src. Returns null for
-// arbitrary URLs (which we render as a plain link instead).
 function toEmbedSrc(url: string | null): string | null {
   if (!url) return null;
   const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]+)/);
@@ -44,7 +40,11 @@ function toEmbedSrc(url: string | null): string | null {
 
 export default async function VideoPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [video, config] = await Promise.all([getVideoBySlug(slug), getSiteConfig()]);
+  const reqTenant = await resolveRequestTenant();
+  const [video, config] = await Promise.all([
+    getVideoBySlug(slug),
+    getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any)),
+  ]);
   if (!video) return notFound();
   incrementViewCount(video.id).catch(() => {});
   const embedSrc = toEmbedSrc(video.videoUrl);
@@ -82,7 +82,7 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
           </p>
         )}
         <div style={{ marginTop: 24 }}>
-          <ShareBar title={video.title} articleUrl={`${SITE_URL}/video/${slug}`} />
+          <ShareBar title={video.title} articleUrl={`${reqTenant.siteUrl}/video/${slug}`} />
         </div>
       </main>
       <SiteFooter config={config} />

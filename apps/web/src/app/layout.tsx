@@ -56,6 +56,8 @@ const anekTelugu = Anek_Telugu({
   preload: false,
 });
 
+import { resolveRequestTenant } from "@/lib/request-tenant";
+
 const tenant = getTenantConfig();
 
 export const viewport: Viewport = {
@@ -63,23 +65,19 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const config = await getSiteConfig();
-  const name = config.site_title || tenant.name;
-  const nameLocal = config.site_title_local || tenant.nameLocal;
+  const reqTenant = await resolveRequestTenant();
+  const config = await getSiteConfig(reqTenant.slug || undefined);
+  const name = reqTenant.name || config.site_title || tenant.name;
+  const nameLocal = reqTenant.nameLocal || config.site_title_local || tenant.nameLocal;
   const tagline = config.site_tagline || (config.site_title ? `${config.site_title} - 24x7 Digital News` : tenant.tagline);
   const taglineLocal = config.site_tagline_local || (nameLocal ? `${nameLocal} - తాజా వార్తలు` : tenant.taglineLocal);
   const desc = config.site_description || `${name} - ${taglineLocal}. ${tenant.description}`;
-  const faviconUrl = (config as any)?.favicon_url || tenant.assets?.faviconUrl || "/favicon.ico";
-  const ogImg = (config as any)?.og_image_url || (config as any)?.logo_url || tenant.assets?.ogImageUrl || "/opengraph-image.png";
+  const faviconUrl = (config as any)?.favicon_url || reqTenant.logoUrl || tenant.assets?.faviconUrl || "/favicon.ico";
+  const ogImg = (config as any)?.og_image_url || (config as any)?.logo_url || reqTenant.logoUrl || tenant.assets?.ogImageUrl || "/opengraph-image.png";
 
   let metadataBaseUrl: URL;
   try {
-    const rawCandidate =
-      config.site_url ||
-      tenant.siteUrl ||
-      (typeof process !== "undefined" && process.env?.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined) ||
-      (typeof process !== "undefined" && process.env?.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined) ||
-      "http://localhost:3000";
+    const rawCandidate = reqTenant.siteUrl || config.site_url || "http://localhost:3000";
     const candidate = String(rawCandidate || "").trim();
     const validUrl = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
     metadataBaseUrl = new URL(validUrl);
@@ -157,7 +155,8 @@ export default async function RootLayout({
     currentPath.startsWith("/setup") ||
     currentPath.startsWith("/install");
 
-  const config = isPlatformLanding ? {} : await getSiteConfig();
+  const reqTenant = await resolveRequestTenant();
+  const config = isPlatformLanding ? {} : await getSiteConfig(reqTenant.slug || tenantSlug || undefined);
   const gaId = config.google_analytics_id;
   const rawAdsenseId = config.google_adsense_id || config.google_adsense_client || "";
   const localAdsenseId =
@@ -172,7 +171,7 @@ export default async function RootLayout({
       if (saasConfig.enabled && saasConfig.globalAdSense?.enabled && saasConfig.globalAdSense.publisherId) {
         adsenseId = saasConfig.globalAdSense.publisherId;
       }
-    } catch {}
+    } catch { }
   }
   const gtmId = config.google_tag_manager_id;
   // Spec #4 H3 (#236) - Bing Webmaster verification meta tag.
@@ -186,16 +185,7 @@ export default async function RootLayout({
   // stringifyJsonLd. Editorial-policy URLs point at C-phase trust pages;
   // they 404 until those land (#205 ethics, #206 corrections, #207 editorial-
   // standards, #208 diversity, #211 ownership).
-  let siteUrl =
-    config.site_url ||
-    tenant.siteUrl ||
-    (typeof process !== "undefined" && process.env?.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : undefined) ||
-    (typeof process !== "undefined" && process.env?.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : undefined) ||
-    "http://localhost:3000";
+  let siteUrl = reqTenant.siteUrl || config.site_url || "http://localhost:3000";
   if (!/^https?:\/\//i.test(siteUrl)) {
     siteUrl = `https://${siteUrl}`;
   }

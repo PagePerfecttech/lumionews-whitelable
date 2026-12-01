@@ -11,7 +11,8 @@ export async function POST() {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
-    const result = await fetchAndWritePreciousMetalRates();
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const result = await fetchAndWritePreciousMetalRates(tenantId);
     if (!result.ok) return NextResponse.json(result, { status: 502 });
     return NextResponse.json(result);
   } catch (error) {

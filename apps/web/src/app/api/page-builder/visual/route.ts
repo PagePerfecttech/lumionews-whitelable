@@ -9,7 +9,7 @@ const db = prisma as unknown as {
   visualPage: {
     findMany: (a: unknown) => Promise<unknown[]>;
     create: (a: unknown) => Promise<{ id: string }>;
-    findUnique: (a: unknown) => Promise<{ name: string; html: string | null; css: string | null; projectData: unknown } | null>;
+    findFirst: (a: unknown) => Promise<{ name: string; html: string | null; css: string | null; projectData: unknown } | null>;
   };
 };
 
@@ -21,7 +21,9 @@ export async function GET() {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const rows = await db.visualPage.findMany({
+      where: tenantId ? { tenantId } : { tenantId: null },
       select: { id: true, name: true, slug: true, isPublished: true, updatedAt: true },
       orderBy: { updatedAt: "desc" },
     });
@@ -35,16 +37,18 @@ export async function POST(req: NextRequest) {
   const session = await requireAuth(["ADMIN", "EDITOR"]);
   if (isAuthError(session)) return session;
   try {
+    const tenantId: string | null = (session.user as any)?.tenantId ?? null;
+    const tenantFilter = tenantId ? { tenantId } : { tenantId: null };
     const body = await req.json();
 
     // Clone: copy an existing page's design into a fresh DRAFT with a new
     // name/slug. Everything else (html/css/projectData) is duplicated.
     const cloneFromId = body?.cloneFromId ? String(body.cloneFromId) : "";
     let name: string;
-    const data: Record<string, unknown> = {};
+    const data: Record<string, unknown> = { tenantId };
     if (cloneFromId) {
-      const src = await db.visualPage.findUnique({
-        where: { id: cloneFromId },
+      const src = await db.visualPage.findFirst({
+        where: { id: cloneFromId, ...tenantFilter },
         select: { name: true, html: true, css: true, projectData: true },
       });
       if (!src) return NextResponse.json({ error: "source page not found" }, { status: 404 });
@@ -60,8 +64,8 @@ export async function POST(req: NextRequest) {
     const base = (body?.slug ? slugify(String(body.slug)) : slugify(name)) || "page";
     let slug = base;
     let n = 2;
-    // Ensure a unique slug (repeated "Untitled page" → untitled-page-2, -3, …).
-    while (await db.visualPage.findUnique({ where: { slug } })) {
+    // Ensure a unique slug within this tenant.
+    while (await db.visualPage.findFirst({ where: { slug, ...tenantFilter }, select: { id: true } })) {
       slug = `${base}-${n++}`;
     }
     const page = await db.visualPage.create({ data: { ...data, name, slug } });

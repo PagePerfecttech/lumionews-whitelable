@@ -17,7 +17,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { prisma, computePressCardStatus, isValidPressCardToken, type PressCardLiveStatus } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
-import { getTenantConfig } from "@rayalaseema/config";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,16 @@ async function fetchCard(token: string) {
     select: {
       cardNo: true, name: true, designation: true, photoUrl: true,
       validFrom: true, validTill: true, status: true, revokedAt: true,
-      user: { select: { joinedAt: true, lastWorkingDate: true } },
+      tenantId: true,
+      user: {
+        select: {
+          joinedAt: true,
+          lastWorkingDate: true,
+          tenant: {
+            select: { id: true, slug: true, name: true, nameLocal: true, logoUrl: true, customDomain: true },
+          },
+        },
+      },
     },
   });
 }
@@ -36,9 +45,8 @@ async function fetchCard(token: string) {
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
   const card = await fetchCard(token);
-  const config = await getSiteConfig();
-  const tenant = getTenantConfig();
-  const brand = config.site_title || tenant.name;
+  const reqTenant = await resolveRequestTenant();
+  const brand = card?.user?.tenant?.name || reqTenant.name || "NewsLinks";
 
   return {
     title: card ? `Press card ${card.cardNo} - ${card.name} | ${brand}` : `Press card not found | ${brand}`,
@@ -63,17 +71,29 @@ export default async function PressCardVerifyPage({ params }: { params: Promise<
   const card = await fetchCard(token);
   if (!card) notFound();
 
-  const config = await getSiteConfig();
-  const tenant = getTenantConfig();
-  const brand = config.site_title || tenant.name;
-  const publisherName = config.publisher_brand_name || tenant.organization.publisherName || brand;
-  const legalName = config.publisher_legal_name || tenant.organization.legalName || publisherName;
-  const cin = config.publisher_cin || (tenant.organization as any).cin || "";
-  const reportEmail = config.contact_email || config.editorial_email || tenant.organization.contactEmail || "editor@example.com";
+  const reqTenant = await resolveRequestTenant();
+  const issuingTenant = card.user?.tenant || (card.tenantId ? await prisma.tenant.findUnique({
+    where: { id: card.tenantId },
+    select: { id: true, slug: true, name: true, nameLocal: true, logoUrl: true, customDomain: true },
+  }).catch(() => null) : null);
 
-  const live = computePressCardStatus(card);
+  const tenantSlug = issuingTenant?.slug || reqTenant.slug || undefined;
+  const config = await getSiteConfig(tenantSlug).catch(() => ({} as any));
+
+  const brand = issuingTenant?.name || config.site_title || reqTenant.name || "NewsLinks";
+  const publisherName = config.publisher_brand_name || brand;
+  const legalName = config.publisher_legal_name || publisherName;
+  const cin = config.publisher_cin || "";
+  const reportEmail = config.contact_email || config.editorial_email || `editor@${tenantSlug || "newslinks"}.in`;
+
+  const live = computePressCardStatus(card as any);
   const ui = STATUS_UI[live];
   const dim = live !== "ACTIVE";
+  const homeUrl = issuingTenant?.customDomain
+    ? `https://${issuingTenant.customDomain}`
+    : tenantSlug
+      ? `https://newslinks.in/${tenantSlug}`
+      : "/";
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -124,7 +144,7 @@ export default async function PressCardVerifyPage({ params }: { params: Promise<
           </div>
 
           <div style={{ borderTop: "1px solid #eee", padding: "12px 18px", fontSize: 12.5, color: "#555", lineHeight: 1.5 }}>
-            Issued by <strong>{legalName || publisherName}</strong>, publisher of <Link href="/" style={{ color: "#D50000", fontWeight: 700 }}>{brand}</Link>.
+            Issued by <strong>{legalName || publisherName}</strong>, publisher of <Link href={homeUrl} style={{ color: "#D50000", fontWeight: 700 }}>{brand}</Link>.
             {cin ? ` CIN ${cin}.` : ""} The holder is authorised to gather news on behalf of {brand} only while this page shows ACTIVE.
             Always compare the photo above with the person presenting the card.
           </div>
@@ -135,8 +155,7 @@ export default async function PressCardVerifyPage({ params }: { params: Promise<
           <a href={`mailto:${reportEmail}?subject=Press%20card%20${encodeURIComponent(card.cardNo)}`} style={{ color: "#D50000", fontWeight: 700 }}>
             Report to {reportEmail}
           </a>
-          . See also our <Link href="/masthead" style={{ color: "#D50000" }}>masthead</Link> and{" "}
-          <Link href="/ethics-policy" style={{ color: "#D50000" }}>ethics policy</Link>.
+          .
         </p>
       </main>
       <SiteFooter />
