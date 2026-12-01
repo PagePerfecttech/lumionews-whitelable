@@ -74,15 +74,24 @@ export function PaymentPanel({ contentId }: { contentId: string }) {
   const [editing, setEditing] = useState(false);
 
   const load = () => {
+    if (!contentId || contentId === "_create") {
+      setPayment(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     fetch(`/api/content/${contentId}/payment`)
-      .then((r) => r.json())
-      .then((data) => setPayment(data ?? null))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setPayment(data?.status ? data : null))
       .catch(() => setPayment(null))
       .finally(() => setLoading(false));
   };
   useEffect(() => {
-    if (contentId) load();
+    if (contentId && contentId !== "_create") load();
+    else {
+      setPayment(null);
+      setLoading(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentId]);
 
@@ -91,7 +100,7 @@ export function PaymentPanel({ contentId }: { contentId: string }) {
   // appears the moment real data exists.
   if (loading || !payment) return null;
 
-  const ui = STATUS_UI[payment.status];
+  const ui = STATUS_UI[payment.status] || { label: payment.status || "PENDING", bg: "#f3f4f6", fg: "#374151" };
   const editable = canEdit && payment.status !== "PAID";
 
   return (
