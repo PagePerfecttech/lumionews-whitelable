@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Activity,
   AlertCircle,
@@ -23,11 +23,14 @@ import type {
 } from "./types";
 
 export function PackagesView({ tenants }: { tenants: TenantRecord[] }) {
-  const packages = [
+  const [packages, setPackages] = useState<
+    Array<{ id: string; name: string; price: string; amountInr?: number; desc: string; modules: [string, boolean][] }>
+  >([
     {
       id: "basic",
       name: "Basic Portal",
       price: "₹499/mo",
+      amountInr: 499,
       desc: "White-label news portal with breaking ticker, Live TV, reader polls, and BYOK storage & push.",
       modules: [
         ["Web Portal & CMS", true],
@@ -46,6 +49,7 @@ export function PackagesView({ tenants }: { tenants: TenantRecord[] }) {
       id: "pro",
       name: "Pro Publisher + ePaper",
       price: "₹1,499/mo",
+      amountInr: 1499,
       desc: "Complete regional newsroom with ePaper clipper, YouTube Video IQ, Mandi, Gold/Silver & Custom Domain SSL.",
       modules: [
         ["Web Portal & CMS", true],
@@ -64,6 +68,7 @@ export function PackagesView({ tenants }: { tenants: TenantRecord[] }) {
       id: "bundle",
       name: "Mobile Bundle Suite",
       price: "₹2,999/mo",
+      amountInr: 2999,
       desc: "Enterprise suite with Flutter Android & iOS mobile apps, app comments, and priority support.",
       modules: [
         ["Web Portal & CMS", true],
@@ -78,28 +83,203 @@ export function PackagesView({ tenants }: { tenants: TenantRecord[] }) {
         ["Consumer Mobile App API", true],
       ],
     },
-  ];
+  ]);
+  const [editing, setEditing] = useState<{
+    id: string;
+    name: string;
+    price: string;
+    amountInr: number;
+    desc: string;
+    modules: [string, boolean][];
+    isNew?: boolean;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/superadmin/packages")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d?.packages) && d.packages.length > 0) setPackages(d.packages);
+      })
+      .catch(() => {});
+  }, []);
+
+  async function savePackage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/superadmin/packages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const d = await res.json();
+      if (res.ok && Array.isArray(d.packages)) {
+        setPackages(d.packages);
+        setEditing(null);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deletePackage(id: string) {
+    const res = await fetch(`/api/superadmin/packages?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    const d = await res.json();
+    if (res.ok && Array.isArray(d.packages)) setPackages(d.packages);
+  }
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Packages &amp; Module Entitlements</h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Server-enforced subscription tiers. Individual tenant overrides can be applied from the Publishers table.
-        </p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Packages &amp; Module Entitlements</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Server-enforced subscription tiers. Individual tenant overrides can be applied from the Publishers table.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setEditing({
+              id: "",
+              name: "",
+              price: "₹999/mo",
+              amountInr: 999,
+              desc: "",
+              modules: packages[0]?.modules.map(([k]) => [k, true]) || [],
+              isNew: true,
+            })
+          }
+          className="px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+        >
+          + Add Package
+        </button>
       </div>
+
+      {editing && (
+        <form onSubmit={savePackage} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">
+              {editing.isNew ? "Add New Package" : `Edit Package: ${editing.name}`}
+            </h2>
+            <button type="button" onClick={() => setEditing(null)} className="text-xs text-slate-500 hover:text-slate-800">
+              Cancel
+            </button>
+          </div>
+          <div className="grid md:grid-cols-4 gap-3">
+            <input
+              type="text"
+              required
+              disabled={!editing.isNew}
+              value={editing.id}
+              onChange={(e) => setEditing({ ...editing, id: e.target.value })}
+              placeholder="Package ID (e.g. enterprise)"
+              className="px-3 py-2 border border-slate-200 rounded-lg text-xs disabled:bg-slate-50"
+            />
+            <input
+              type="text"
+              required
+              value={editing.name}
+              onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              placeholder="Display Name"
+              className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+            />
+            <input
+              type="number"
+              min={0}
+              value={editing.amountInr}
+              onChange={(e) =>
+                setEditing({
+                  ...editing,
+                  amountInr: Number(e.target.value),
+                  price: `₹${Number(e.target.value).toLocaleString("en-IN")}/mo`,
+                })
+              }
+              placeholder="Monthly INR"
+              className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+            />
+            <input
+              type="text"
+              value={editing.price}
+              onChange={(e) => setEditing({ ...editing, price: e.target.value })}
+              placeholder="Price label (e.g. ₹999/mo)"
+              className="px-3 py-2 border border-slate-200 rounded-lg text-xs"
+            />
+          </div>
+          <input
+            type="text"
+            value={editing.desc}
+            onChange={(e) => setEditing({ ...editing, desc: e.target.value })}
+            placeholder="Short description"
+            className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs"
+          />
+          <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
+            {editing.modules.map(([label, enabled], idx) => (
+              <label key={label} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  onChange={(e) => {
+                    const next = [...editing.modules] as [string, boolean][];
+                    next[idx] = [label, e.target.checked];
+                    setEditing({ ...editing, modules: next });
+                  }}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+          >
+            {saving ? "Saving..." : "Save Package"}
+          </button>
+        </form>
+      )}
+
       <div className="grid md:grid-cols-3 gap-5">
         {packages.map((pkg) => (
           <div key={pkg.id} className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">{pkg.name}</h3>
               <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">
                 {pkg.price}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-2">{pkg.desc}</p>
-            <div className="mt-3 text-xs font-semibold text-slate-700">
-              Active Publishers: {tenants.filter((t) => t.planId === pkg.id).length}
+            <div className="mt-3 flex items-center justify-between text-xs font-semibold text-slate-700">
+              <span>Active Publishers: {tenants.filter((t) => t.planId === pkg.id).length}</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditing({
+                      id: pkg.id,
+                      name: pkg.name,
+                      price: pkg.price,
+                      amountInr: pkg.amountInr ?? 0,
+                      desc: pkg.desc,
+                      modules: pkg.modules,
+                    })
+                  }
+                  className="text-indigo-600 hover:underline"
+                >
+                  Edit
+                </button>
+                {!["basic", "pro", "bundle"].includes(pkg.id) && (
+                  <button
+                    type="button"
+                    onClick={() => deletePackage(pkg.id)}
+                    className="text-red-600 hover:underline"
+                  >
+                    Delete
+                  </button>
+                )}
+              </div>
             </div>
             <ul className="mt-4 pt-3 border-t border-slate-100 space-y-2">
               {pkg.modules.map(([label, ok]) => (
