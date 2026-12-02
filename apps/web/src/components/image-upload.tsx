@@ -137,6 +137,16 @@ export function ImageUpload({ value, onChange, onSearchClick, uploadOnly = false
                 </p>
                 <p className="break-all text-[11px] text-amber-700/80">{value}</p>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setImgError(false);
+                  onChange("");
+                }}
+                className="shrink-0 rounded border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+              >
+                Remove
+              </button>
             </div>
           </div>
         ) : (
