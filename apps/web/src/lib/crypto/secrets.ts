@@ -42,6 +42,25 @@ export function encryptSecret(plaintext: string | null | undefined): string | nu
  * Decrypts a BYOK secret stored with `encryptSecret`.
  * Gracefully returns legacy plaintext values untouched for backward compatibility.
  */
+function candidateSecretKeys(): Buffer[] {
+  const candidates = [
+    process.env.KYC_ENCRYPTION_KEY?.trim(),
+    process.env.ENCRYPTION_KEY?.trim(),
+    process.env.AUTH_SECRET?.trim(),
+    process.env.NEXTAUTH_SECRET?.trim(),
+    process.env.SUPERADMIN_PASSWORD?.trim(),
+    ...(process.env.NODE_ENV !== "production" ? ["dev-only-byok-secret-key"] : []),
+  ].filter((v): v is string => Boolean(v));
+  const seen = new Set<string>();
+  const out: Buffer[] = [];
+  for (const raw of candidates) {
+    if (seen.has(raw)) continue;
+    seen.add(raw);
+    out.push(crypto.createHash("sha256").update(raw).digest());
+  }
+  return out;
+}
+
 export function decryptSecret(stored: string | null | undefined): string | null {
   if (!stored || !stored.trim()) return null;
   const trimmed = stored.trim();
@@ -49,23 +68,25 @@ export function decryptSecret(stored: string | null | undefined): string | null 
     return trimmed;
   }
 
-  try {
-    const rest = trimmed.slice(PREFIX.length);
-    const [ivB64, tagB64, dataB64] = rest.split(":");
-    if (!ivB64 || !tagB64 || !dataB64) return null;
+  const rest = trimmed.slice(PREFIX.length);
+  const [ivB64, tagB64, dataB64] = rest.split(":");
+  if (!ivB64 || !tagB64 || !dataB64) return null;
 
-    const key = resolveSecretKey();
-    const iv = Buffer.from(ivB64, "base64url");
-    const tag = Buffer.from(tagB64, "base64url");
-    const data = Buffer.from(dataB64, "base64url");
+  const iv = Buffer.from(ivB64, "base64url");
+  const tag = Buffer.from(tagB64, "base64url");
+  const data = Buffer.from(dataB64, "base64url");
 
-    const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
-    decipher.setAuthTag(tag);
-    const decrypted = Buffer.concat([decipher.update(data), decipher.final()]);
-    return decrypted.toString("utf8");
-  } catch {
-    return null;
+  for (const key of candidateSecretKeys()) {
+    try {
+      const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(tag);
+      const decrypted = Buffer.concat([decipher.update(data), decipher.final()]);
+      return decrypted.toString("utf8").trim();
+    } catch {
+      // try next candidate key (supports secrets encrypted before KYC_ENCRYPTION_KEY was added)
+    }
   }
+  return null;
 }
 
 export function maskSecret(stored: string | null | undefined): string | null {

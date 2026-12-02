@@ -65,7 +65,7 @@ export async function resolveDeskId(input: {
   const root = await prisma.desk.findFirst({
     where: {
       ...tenantWhere,
-      OR: [{ slug: "desk-rayalaseema-news" }, { branch: "PRIMARY" as any }],
+      OR: [{ slug: "desk-rayalaseema-news" }, { branch: "GEOGRAPHIC" }],
     },
     orderBy: { sortOrder: "asc" },
     select: { id: true },

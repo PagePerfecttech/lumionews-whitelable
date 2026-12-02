@@ -237,13 +237,16 @@ export async function resolveTenantStorageOverrides(
     });
     if (tenant?.r2AccountId && tenant?.r2AccessKeyId && tenant?.r2SecretAccessKey) {
       const { decryptSecret } = await import("@/lib/crypto/secrets");
-      return {
-        accountId: tenant.r2AccountId,
-        accessKeyId: tenant.r2AccessKeyId,
-        secretAccessKey: decryptSecret(tenant.r2SecretAccessKey) || tenant.r2SecretAccessKey,
-        bucketName: tenant.r2BucketName || undefined,
-        publicUrl: tenant.r2PublicUrl || undefined,
-      };
+      const decryptedSecret = decryptSecret(tenant.r2SecretAccessKey);
+      if (decryptedSecret) {
+        return {
+          accountId: tenant.r2AccountId.trim(),
+          accessKeyId: tenant.r2AccessKeyId.trim(),
+          secretAccessKey: decryptedSecret.trim(),
+          bucketName: tenant.r2BucketName?.trim() || undefined,
+          publicUrl: tenant.r2PublicUrl?.trim() || undefined,
+        };
+      }
     }
   } catch (err) {
     console.warn("[resolveTenantStorageOverrides] lookup failed:", err);
