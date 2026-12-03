@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireSuperAdmin } from "@/lib/superadmin-guard";
@@ -9,8 +11,14 @@ export const dynamic = "force-dynamic";
  * Lists all generated GST Tax Invoices across all client publications.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const invoices = await prisma.invoice.findMany({
@@ -29,7 +37,7 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       invoices: invoices.map((inv) => ({
         id: inv.id,
@@ -50,9 +58,9 @@ export async function GET(req: NextRequest) {
         razorpayPaymentId: inv.razorpayPaymentId,
         createdAt: inv.createdAt.toISOString(),
       })),
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[Superadmin Invoices GET Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }

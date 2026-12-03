@@ -1,17 +1,25 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { getTenantLicenseStatus } from "@/lib/saas-license";
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     if (tenantId) {
       const license = await getTenantLicenseStatus(tenantId, "id");
       if (license?.features && !license.features.enableMobileApi) {
-        return NextResponse.json({ error: "Mobile app comments require the Bundle plan." }, { status: 403 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Mobile app comments require the Bundle plan." }, { status: 403 })), req, psProtection);
       }
     }
 
@@ -37,7 +45,7 @@ export async function GET(req: NextRequest) {
         reportCount: _count.reports,
         reasons: reports.map((r) => r.reason).filter(Boolean),
       }));
-      return NextResponse.json({ comments, total: comments.length });
+      return screenPatchstackResponse((NextResponse.json({ comments, total: comments.length })), req, psProtection);
     }
 
     const [rows, total] = await Promise.all([
@@ -55,8 +63,8 @@ export async function GET(req: NextRequest) {
       prisma.appComment.count({ where: tenantFilter }),
     ]);
     const comments = rows.map(({ _count, ...rest }) => ({ ...rest, reportCount: _count.reports }));
-    return NextResponse.json({ comments, total, page, pageSize });
+    return screenPatchstackResponse((NextResponse.json({ comments, total, page, pageSize })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

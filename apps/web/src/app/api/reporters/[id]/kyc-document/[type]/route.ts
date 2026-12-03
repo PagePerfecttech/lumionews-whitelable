@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { generateKycDocumentSignedUrl } from "@/lib/blob";
@@ -27,8 +29,14 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; type: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const { id: reporterId, type: docType } = await params;
@@ -36,10 +44,10 @@ export async function GET(
     // Validate document type against allowed types
     const ALLOWED_TYPES = ["aadhaar_front", "aadhaar_back", "pan", "photo", "id_proof", "address_proof"];
     if (!ALLOWED_TYPES.includes(docType)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Invalid document type. Allowed: " + ALLOWED_TYPES.join(", ") },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     // Verify the reporter exists within the caller's tenant and is not deleted
@@ -50,14 +58,14 @@ export async function GET(
     });
 
     if (!reporter) {
-      return NextResponse.json({ error: "Reporter not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Reporter not found" }, { status: 404 })), req, psProtection);
     }
 
     if (!reporter.active) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Cannot access documents for deactivated reporter" },
         { status: 403 },
-      );
+      )), req, psProtection);
     }
 
     // Construct the private blob filename
@@ -66,10 +74,10 @@ export async function GET(
     // Generate short-lived signed URL
     const signedUrl = await generateKycDocumentSignedUrl(kycFilename);
     if (!signedUrl) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Failed to generate secure document URL" },
         { status: 503 },
-      );
+      )), req, psProtection);
     }
 
     // Log access in audit trail for compliance
@@ -92,14 +100,14 @@ export async function GET(
     });
 
     // Return the signed URL
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       url: signedUrl,
       expiresIn: "15 minutes",
       type: docType,
       reporterId,
       generatedAt: new Date().toISOString(),
-    });
+    })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

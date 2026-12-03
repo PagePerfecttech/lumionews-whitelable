@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { launchChromium } from "@/lib/browser-launcher";
@@ -22,10 +24,16 @@ function teluguDate(d: Date): string {
 
 // POST /api/epaper/render?date=YYYY-MM-DD - render the (edited) layout into PDF + page PNGs
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   if (!blobConfigured()) {
-    return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 })), req, psProtection);
   }
 
   const sp = new URL(req.url).searchParams;
@@ -42,12 +50,12 @@ export async function POST(req: NextRequest) {
       where: { date: editionDate, edition: editionKey, ...tenantWhere },
     });
     if (!edition || !edition.layout) {
-      return NextResponse.json({ error: "No draft layout - build a draft first" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "No draft layout - build a draft first" }, { status: 400 })), req, psProtection);
     }
     editionIdForCatch = edition.id;
     const pagesPlan = (edition.layout as any).pages as LayoutPage[];
     if (!pagesPlan?.length) {
-      return NextResponse.json({ error: "Layout has no pages" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Layout has no pages" }, { status: 400 })), req, psProtection);
     }
 
     // Fetch every article referenced by the layout, scoped strictly to tenant
@@ -165,13 +173,13 @@ export async function POST(req: NextRequest) {
       data: { status: "ready", pdfUrl, pageCount: pageRows.length, thumbnailUrl: pageRows[0]?.imageUrl },
     });
 
-    return NextResponse.json({ success: true, pages: pageRows.length, pdfUrl });
+    return screenPatchstackResponse((NextResponse.json({ success: true, pages: pageRows.length, pdfUrl })), req, psProtection);
   } catch (error) {
     if (editionIdForCatch) {
       await prisma.epaperEdition
         .update({ where: { id: editionIdForCatch }, data: { status: "failed" } })
         .catch(() => { });
     }
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

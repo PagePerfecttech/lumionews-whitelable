@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // GET /api/onboarding/kyc-nudge - sets the "kyc_nudge_seen" cookie and
 // 302-redirects to /onboarding/kyc.
 //
@@ -13,9 +15,15 @@ import { auth } from "@/lib/auth";
 import { publicUrl } from "@/lib/public-url";
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await auth();
   if (!session?.user) {
-    return NextResponse.redirect(publicUrl(req, "/login"));
+    return screenPatchstackResponse((NextResponse.redirect(publicUrl(req, "/login"))), req, psProtection);
   }
 
   const cookieStore = await cookies();
@@ -23,7 +31,8 @@ export async function GET(req: NextRequest) {
     path: "/",
     maxAge: 60 * 60 * 24 * 30, // 30 days
     httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
   });
-  return NextResponse.redirect(publicUrl(req, "/onboarding/kyc"));
+  return screenPatchstackResponse((NextResponse.redirect(publicUrl(req, "/onboarding/kyc"))), req, psProtection);
 }

@@ -1,6 +1,9 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { buildDeps } from "@/lib/video-iq/deps";
 import { processQueue } from "@/lib/video-iq/worker";
+import { timingSafeBearerMatch } from "@/lib/timing-safe";
 
 // POST /api/cron/video-iq
 //
@@ -11,16 +14,22 @@ import { processQueue } from "@/lib/video-iq/worker";
 export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const secret = process.env.CRON_SECRET;
-  if (!secret) return NextResponse.json({ error: "CRON_SECRET not configured on server" }, { status: 503 });
-  if ((req.headers.get("authorization") || "") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!secret) return screenPatchstackResponse((NextResponse.json({ error: "CRON_SECRET not configured on server" }, { status: 503 })), req, psProtection);
+  if (!timingSafeBearerMatch(req.headers.get("authorization"), secret)) {
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   try {
     const result = await processQueue(buildDeps());
-    return NextResponse.json(result);
+    return screenPatchstackResponse((NextResponse.json(result)), req, psProtection);
   } catch (e) {
     console.error("[cron/video-iq]", e);
-    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: (e as Error).message }, { status: 500 })), req, psProtection);
   }
 }

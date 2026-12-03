@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 // On-demand cross-app CONTENT revalidation. apps/admin and apps/web are
 // separate Next.js processes, so a revalidatePath() in the admin publish route
 // can't reach this app's page cache. After an article is published the admin
@@ -23,20 +25,24 @@ function timingSafeMatch(a?: string | null, b?: string | null): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const secret = process.env.MENU_REVALIDATE_SECRET;
   if (!secret) {
     if (process.env.NODE_ENV === "production") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "MENU_REVALIDATE_SECRET is not configured on the server." },
         { status: 503 }
-      );
+      )), req, psProtection);
     }
   } else {
-    const provided =
-      req.headers.get("x-revalidate-secret") ||
-      new URL(req.url).searchParams.get("secret");
+    const provided = req.headers.get("x-revalidate-secret");
     if (!timingSafeMatch(provided, secret)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
     }
   }
 
@@ -59,5 +65,5 @@ export async function POST(req: NextRequest) {
   }
 
   const all = revalidateTenantCache({ tenantSlug, paths, tags });
-  return NextResponse.json({ ok: true, revalidated: all, tags });
+  return screenPatchstackResponse((NextResponse.json({ ok: true, revalidated: all, tags })), req, psProtection);
 }

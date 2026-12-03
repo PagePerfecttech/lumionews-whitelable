@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -15,14 +17,20 @@ import { draftEdition } from "@/lib/epaper/ai-draft";
 //
 // Run order: generate-edition  ->  ai-draft  ->  (review)  ->  render-v2
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   {
     const block = await requireKyc(
       { id: session.user.id, role: session.user.role },
       "run the AI draft",
     );
-    if (block) return block;
+    if (block) return screenPatchstackResponse((block), req, psProtection);
   }
 
   try {
@@ -34,20 +42,20 @@ export async function POST(req: NextRequest) {
     if (!editionId && body?.date) {
       const date = new Date(`${body.date}T00:00:00.000Z`);
       if (isNaN(date.getTime())) {
-        return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Invalid date" }, { status: 400 })), req, psProtection);
       }
       const edition = await prisma.epaperEdition.findFirst({
         where: { date, edition: "main", ...(tenantId ? { tenantId } : { tenantId: null }) },
         select: { id: true },
       });
       if (!edition) {
-        return NextResponse.json({ error: "No edition for that date - generate it first." }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ error: "No edition for that date - generate it first." }, { status: 404 })), req, psProtection);
       }
       editionId = edition.id;
     }
 
     if (!editionId) {
-      return NextResponse.json({ error: "editionId or date is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "editionId or date is required" }, { status: 400 })), req, psProtection);
     }
 
     const exists = await prisma.epaperEdition.findFirst({
@@ -55,12 +63,12 @@ export async function POST(req: NextRequest) {
       select: { id: true },
     });
     if (!exists) {
-      return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
     }
 
     const result = await draftEdition(editionId);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       ok: true,
       editionId: result.editionId,
       version: result.version,
@@ -68,8 +76,8 @@ export async function POST(req: NextRequest) {
       totalBodiesRewritten: result.totalBodiesRewritten,
       totalHeadlinesFitted: result.totalHeadlinesFitted,
       pages: result.pages,
-    });
+    })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

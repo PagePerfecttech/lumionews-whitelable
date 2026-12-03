@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
@@ -22,24 +24,30 @@ export const dynamic = "force-dynamic";
  * activates/upgrades the tenant subscription in PostgreSQL, and issues a PAID GST invoice.
  */
 export async function POST(req: NextRequest) {
-  const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const session = await requireAuth(["ADMIN"], { allowSuspendedTenant: true });
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const tenantId = (session.user as any)?.tenantId as string | null | undefined;
     if (!tenantId) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Tenant context missing on session." },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const secret = process.env.RAZORPAY_KEY_SECRET?.trim() || "";
     if (!secret) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Razorpay key secret is not configured on the server." },
         { status: 500 },
-      );
+      )), req, psProtection);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -82,21 +90,21 @@ export async function POST(req: NextRequest) {
         parsedRef = apiCheck.referenceId || parsedRef;
         verifiedAmountInr = apiCheck.amountRupees;
       } else if (!verified) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           {
             success: false,
             error: apiCheck.error || `Payment link is not marked paid (status: ${apiCheck.status || linkStatus || "unknown"}).`,
           },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
     }
 
     if (!verified || !resolvedPaymentId) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Payment signature verification failed." },
         { status: 401 },
-      );
+      )), req, psProtection);
     }
 
     const tenant = await prisma.tenant.findUnique({
@@ -104,7 +112,7 @@ export async function POST(req: NextRequest) {
       select: { id: true, slug: true, planId: true, validUntil: true },
     });
     if (!tenant) {
-      return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 })), req, psProtection);
     }
 
     // Idempotency guard: if this payment ID already settled an invoice, return current license without re-extending
@@ -113,13 +121,13 @@ export async function POST(req: NextRequest) {
     });
     if (existingPaid) {
       const license = await getTenantLicenseStatus(tenant.id, "id");
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         duplicate: true,
         invoiceNumber: existingPaid.invoiceNumber,
         license,
         message: "Payment already verified and active.",
-      });
+      })), req, psProtection);
     }
 
     // Load the authoritative pending invoice created by checkout before trusting any body parameters
@@ -133,10 +141,10 @@ export async function POST(req: NextRequest) {
     const refParts = parsedRef ? parsedRef.split("_") : [];
     const refSlug = refParts.length >= 1 ? refParts[0].toLowerCase() : null;
     if (refSlug && refSlug !== tenant.slug.toLowerCase()) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Payment reference does not belong to this publisher." },
         { status: 403 },
-      );
+      )), req, psProtection);
     }
 
     const refPlan = refParts.length >= 2 && ["basic", "pro", "bundle"].includes(refParts[1]) ? refParts[1] : null;
@@ -164,13 +172,13 @@ export async function POST(req: NextRequest) {
       typeof verifiedAmountInr === "number" &&
       verifiedAmountInr + 1 < expectedAmountInr
     ) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           success: false,
           error: `Paid amount (₹${verifiedAmountInr}) is less than required plan amount (₹${expectedAmountInr}).`,
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const amountInr = verifiedAmountInr ?? expectedAmountInr;
@@ -249,14 +257,14 @@ export async function POST(req: NextRequest) {
     });
 
     const license = await getTenantLicenseStatus(tenant.id, "id");
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       invoiceNumber,
       license,
       message: `Subscription verified & activated on ${meta.name} (${durationDays} days).`,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[Subscription Verify Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message || "Verification failed." }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message || "Verification failed." }, { status: 500 })), req, psProtection);
   }
 }

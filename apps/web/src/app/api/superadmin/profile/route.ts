@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { compare, hash } from "bcryptjs";
 import { z } from "zod";
@@ -25,8 +27,14 @@ async function getOrInitPlatformAdmin() {
 }
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   const admin = await getOrInitPlatformAdmin();
   const fallbackEmail = (
@@ -35,7 +43,7 @@ export async function GET(req: NextRequest) {
     "admin@newslinks.in"
   ).toLowerCase();
 
-  return NextResponse.json({
+  return screenPatchstackResponse((NextResponse.json({
     success: true,
     profile: {
       id: admin?.id || null,
@@ -45,21 +53,27 @@ export async function GET(req: NextRequest) {
       hasCustomPassword: Boolean(admin?.passwordHash),
       updatedAt: admin?.updatedAt?.toISOString() || null,
     },
-  });
+  })), req, psProtection);
 }
 
 export async function PATCH(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const raw = await req.json().catch(() => ({}));
     const parsed = profilePatchSchema.safeParse(raw);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: parsed.error.issues[0]?.message || "Invalid profile data." },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const { name, email, phone, currentPassword, newPassword } = parsed.data;
@@ -80,20 +94,20 @@ export async function PATCH(req: NextRequest) {
         select: { id: true },
       });
       if (conflict && conflict.id !== existing?.id) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, error: `Email '${nextEmail}' is already used by another account.` },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
     }
 
     let nextPasswordHash: string | undefined;
     if (newPassword) {
       if (!currentPassword) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, error: "Current password is required to set a new password." },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
 
       const envPass = process.env.SUPERADMIN_PASSWORD?.trim();
@@ -102,10 +116,10 @@ export async function PATCH(req: NextRequest) {
         : Boolean(envPass && constantTimeEqual(currentPassword, envPass));
 
       if (!validCurrent) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, error: "Current password is incorrect." },
           { status: 401 },
-        );
+        )), req, psProtection);
       }
 
       nextPasswordHash = await hash(newPassword, 12);
@@ -124,7 +138,14 @@ export async function PATCH(req: NextRequest) {
         select: { id: true, name: true, email: true, phone: true, updatedAt: true },
       });
     } else {
-      const initialPass = nextPasswordHash || (await hash(process.env.SUPERADMIN_PASSWORD?.trim() || "ChangeMe123!", 12));
+      const fallbackEnvPass = process.env.SUPERADMIN_PASSWORD?.trim();
+      const initialPass = nextPasswordHash || (fallbackEnvPass ? await hash(fallbackEnvPass, 12) : null);
+      if (!initialPass) {
+        return screenPatchstackResponse((NextResponse.json(
+          { success: false, error: "A new password is required to create the platform Super Admin account." },
+          { status: 400 },
+        )), req, psProtection);
+      }
       saved = await prisma.user.create({
         data: {
           name: name || "Platform Super Admin",
@@ -140,7 +161,7 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       profile: {
         id: saved.id,
@@ -150,9 +171,9 @@ export async function PATCH(req: NextRequest) {
         updatedAt: saved.updatedAt.toISOString(),
       },
       message: newPassword ? "Profile & password updated successfully." : "Profile updated successfully.",
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[SuperAdmin Profile PATCH Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message || "Failed to update profile." }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: "Failed to update profile." }, { status: 500 })), req, psProtection);
   }
 }

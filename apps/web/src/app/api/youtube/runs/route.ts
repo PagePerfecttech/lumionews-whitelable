@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import { prisma } from "@rayalaseema/db";
@@ -13,12 +15,18 @@ import { CHANNEL_ID, getYouTube, youtubeConfigured } from "@/lib/video-iq/youtub
 //                        ?videoId=  → the latest run for one YouTube id
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(auth)) return auth;
+  if (isAuthError(auth)) return screenPatchstackResponse((auth), req, psProtection);
   try {
     const parsed = runInputSchema.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid input", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid input", issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) }, { status: 400 })), req, psProtection);
     }
     const input = parsed.data;
     let videoId: string | null = null;
@@ -26,11 +34,11 @@ export async function POST(req: NextRequest) {
 
     if (input.source === "youtube") {
       videoId = youtubeIdFrom(input.videoUrl!);
-      if (!youtubeConfigured()) return NextResponse.json({ error: "YouTube credentials not configured on server" }, { status: 503 });
+      if (!youtubeConfigured()) return screenPatchstackResponse((NextResponse.json({ error: "YouTube credentials not configured on server" }, { status: 503 })), req, psProtection);
       const { items } = await getYouTube(prisma).getVideos([videoId!]);
       const v = items?.[0];
-      if (!v) return NextResponse.json({ error: "video not found on YouTube" }, { status: 400 });
-      if (v.snippet?.channelId !== CHANNEL_ID) return NextResponse.json({ error: "that video is not on our channel" }, { status: 400 });
+      if (!v) return screenPatchstackResponse((NextResponse.json({ error: "video not found on YouTube" }, { status: 400 })), req, psProtection);
+      if (v.snippet?.channelId !== CHANNEL_ID) return screenPatchstackResponse((NextResponse.json({ error: "that video is not on our channel" }, { status: 400 })), req, psProtection);
       deskTitle ||= String(v.snippet?.title ?? "");
     }
 
@@ -41,7 +49,7 @@ export async function POST(req: NextRequest) {
       where: { ...tenantWhere, status: { in: [...ACTIVE_STATUSES] }, ...(videoId ? { videoId } : { blobUrl: input.blobUrl }) },
       select: { id: true, status: true },
     });
-    if (dup) return NextResponse.json({ error: `a run for this video is already in progress (${dup.status.toLowerCase()})`, id: dup.id }, { status: 409 });
+    if (dup) return screenPatchstackResponse((NextResponse.json({ error: `a run for this video is already in progress (${dup.status.toLowerCase()})`, id: dup.id }, { status: 409 })), req, psProtection);
 
     const row = await prisma.videoOptimization.create({
       data: {
@@ -62,9 +70,9 @@ export async function POST(req: NextRequest) {
     // Start working right away (after the response is sent); the PM2 cron
     // runner is the fallback if this request's process goes away.
     after(async () => { try { await processQueue(buildDeps(), 1); } catch (e) { console.error("[video-iq] start kick", e); } });
-    return NextResponse.json({ id: row.id, status: row.status }, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json({ id: row.id, status: row.status }, { status: 201 })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }
 
@@ -76,15 +84,21 @@ const STATUS_FILTER: Record<string, string[]> = {
 };
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await requireAuth();
-  if (isAuthError(auth)) return auth;
+  if (isAuthError(auth)) return screenPatchstackResponse((auth), req, psProtection);
   try {
     const tenantWhere = auth.user.tenantId ? { tenantId: auth.user.tenantId } : { tenantId: null };
     const q = req.nextUrl.searchParams;
     const videoId = q.get("videoId");
     if (videoId) {
       const row = await prisma.videoOptimization.findFirst({ where: { ...tenantWhere, videoId }, orderBy: { createdAt: "desc" }, include: { createdBy: { select: { name: true } } } });
-      return row ? NextResponse.json(runSummary(row)) : new NextResponse(null, { status: 204 });
+      return screenPatchstackResponse((row ? NextResponse.json(runSummary(row)) : new NextResponse(null, { status: 204 })), req, psProtection);
     }
     const status = q.get("status") ?? "all";
     const rows = await prisma.videoOptimization.findMany({
@@ -93,8 +107,8 @@ export async function GET(req: NextRequest) {
       take: 100,
       include: { createdBy: { select: { name: true } } },
     });
-    return NextResponse.json({ items: rows.map(runSummary) });
+    return screenPatchstackResponse((NextResponse.json({ items: rows.map(runSummary) })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

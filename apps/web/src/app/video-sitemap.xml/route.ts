@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../patchstack.next";
 // Google video sitemap extension for /videos/<slug>.
 //
 // The main sitemap lists these URLs as plain pages; this one adds the
@@ -24,7 +26,13 @@ function escXml(s: string): string {
     .replace(/'/g, "&apos;");
 }
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const siteUrl = reqTenant.siteUrl;
 
@@ -88,11 +96,11 @@ export async function GET() {
 ${entries.join("\n")}
 </urlset>`;
 
-  return new Response(xml, {
+  return screenPatchstackResponse((new Response(xml, {
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=900, s-maxage=900",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), psRequest, psProtection);
 }

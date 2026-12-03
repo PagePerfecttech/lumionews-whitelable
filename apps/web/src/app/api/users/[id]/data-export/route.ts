@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -18,13 +20,19 @@ import { logAudit } from "@/lib/audit";
 // Right-to-be-forgotten (account deletion) is a separate endpoint (DELETE)
 // - splitting export from deletion lets users keep a copy before wiping.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const role = (session.user as any).role;
     if (session.user.id !== id && role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden - users can only export their own data" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden - users can only export their own data" }, { status: 403 })), req, psProtection);
     }
 
     const user = await prisma.user.findUnique({
@@ -36,7 +44,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       },
     });
     if (!user || (session.user.id !== id && user.tenantId !== (session.user.tenantId ?? null))) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "User not found" }, { status: 404 })), req, psProtection);
     }
 
     const [articlesAuthored, comments, auditEvents] = await Promise.all([
@@ -77,13 +85,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       _note: "passwordHash + mustChangePassword intentionally omitted (security).",
     };
 
-    return new NextResponse(JSON.stringify(payload, null, 2), {
+    return screenPatchstackResponse((new NextResponse(JSON.stringify(payload, null, 2), {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "Content-Disposition": `attachment; filename="re-data-export-${user.id}-${Date.now()}.json"`,
         "Cache-Control": "no-store",
       },
-    });
-  } catch (e) { return apiError(e); }
+    })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

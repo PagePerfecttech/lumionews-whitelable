@@ -54,10 +54,7 @@ export function resolveAuthSecret(): string {
   // If AUTH_SECRET is temporarily unset during initial provisioning, derive a
   // deployment-scoped secret only from real private deployment secrets (never
   // from the build-time localhost dummy URL), otherwise generate a per-process random secret.
-  const dbUrl = process.env.DATABASE_URL?.trim();
-  const hasRealDbUrl = Boolean(dbUrl && dbUrl !== BUILD_DUMMY_DB_URL);
   const saasSecret = process.env.SAAS_CLIENT_SECRET?.trim() || "";
-  const licenseKey = process.env.SAAS_LICENSE_KEY?.trim() || "";
 
   if (process.env.NODE_ENV === "production") {
     console.error(
@@ -65,10 +62,8 @@ export function resolveAuthSecret(): string {
     );
   }
 
-  if (hasRealDbUrl || saasSecret) {
-    return createHash("sha256")
-      .update([hasRealDbUrl ? dbUrl : "", saasSecret, licenseKey, process.env.SITE_URL?.trim() || ""].join("|"))
-      .digest("hex");
+  if (saasSecret) {
+    return createHash("sha256").update(`nextauth|${saasSecret}`).digest("hex");
   }
 
   return getEphemeralAuthSecret();

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -9,18 +11,25 @@ import { uploadImageFromUrl, blobConfigured } from "@/lib/blob";
  * POST /api/backfill-images?limit=20
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   if (!blobConfigured()) {
-    return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 })), req, psProtection);
   }
 
-  const limit = Math.min(parseInt(new URL(req.url).searchParams.get("limit") || "20"), 40);
+  const tenantId = session.user.tenantId ?? null;
+  const limit = Math.min(Math.max(parseInt(new URL(req.url).searchParams.get("limit") || "20") || 20, 1), 40);
 
-  // Articles whose image is still an external URL (not yet on our blob)
   const pending = await prisma.content.findMany({
     where: {
+      tenantId,
       type: "ARTICLE",
       featuredImage: { not: null },
       NOT: { featuredImage: { contains: ".blob.core.windows.net/" } },
@@ -59,6 +68,7 @@ export async function POST(req: NextRequest) {
 
   const remaining = await prisma.content.count({
     where: {
+      tenantId,
       type: "ARTICLE",
       featuredImage: { not: null },
       NOT: { featuredImage: { contains: ".blob.core.windows.net/" } },
@@ -66,8 +76,8 @@ export async function POST(req: NextRequest) {
   });
 
   try {
-    return NextResponse.json({ processed: pending.length, rehosted, failed, remaining });
+    return screenPatchstackResponse((NextResponse.json({ processed: pending.length, rehosted, failed, remaining })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

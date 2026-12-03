@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -7,14 +9,20 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 // district variants use slugs like "district-kurnool" - created via the
 // /clone-variant endpoint and listed via ?listVariants=1.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { searchParams } = new URL(req.url);
     const dateStr = searchParams.get("date");
-    if (!dateStr) return NextResponse.json({ error: "date required" }, { status: 400 });
+    if (!dateStr) return screenPatchstackResponse((NextResponse.json({ error: "date required" }, { status: 400 })), req, psProtection);
     const date = new Date(`${dateStr}T00:00:00.000Z`);
-    if (isNaN(date.getTime())) return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+    if (isNaN(date.getTime())) return screenPatchstackResponse((NextResponse.json({ error: "Invalid date" }, { status: 400 })), req, psProtection);
 
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
@@ -27,7 +35,7 @@ export async function GET(req: NextRequest) {
         select: { id: true, edition: true, status: true, workflowState: true, pdfUrl: true, pageCount: true },
         orderBy: { edition: "asc" },
       });
-      return NextResponse.json({ date: dateStr, variants });
+      return screenPatchstackResponse((NextResponse.json({ date: dateStr, variants })), req, psProtection);
     }
 
     const variant = searchParams.get("variant") || "main";
@@ -40,7 +48,7 @@ export async function GET(req: NextRequest) {
     // Returning 404 made every page load spit a red error into the
     // browser console even though the client already handles the empty
     // state via `if (!data.id) setEdition(null)`. Return 200 with a flag.
-    if (!edition) return NextResponse.json({ exists: false, date: dateStr });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ exists: false, date: dateStr })), req, psProtection);
 
     // Render freshness for the editor's Render button: a render is "current"
     // when it succeeded AND no page was edited afterwards. Also expose the
@@ -57,7 +65,7 @@ export async function GET(req: NextRequest) {
       !!lastRender?.completedAt &&
       (!newestPageEdit || newestPageEdit <= lastRender.completedAt);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       id: edition.id,
       date: dateStr,
       edition: edition.edition,
@@ -69,8 +77,8 @@ export async function GET(req: NextRequest) {
       pages: edition.pages,
       renderUpToDate,
       lastRenderMs: lastRender?.durationMs ?? null,
-    });
+    })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

@@ -62,6 +62,7 @@ export async function importOneArticle(
   existingSlugs: Set<string>,
   adminId: string,
   forceReimport: boolean,
+  tenantId?: string | null,
 ): Promise<boolean> {
   const cleanTitle = cleanHeadline(article.title || "");
   const content = article.content || article.description || cleanTitle || "";
@@ -71,7 +72,11 @@ export async function importOneArticle(
   if (article.link && existingSourceSet.has(article.link)) {
     if (!forceReimport) return false;
     const existing = await prisma.content.findFirst({
-      where: { sourceUrl: article.link, deletedAt: { not: undefined } },
+      where: {
+        sourceUrl: article.link,
+        deletedAt: { not: undefined },
+        ...(tenantId ? { tenantId } : {}),
+      },
       select: { id: true, slug: true },
     });
     if (existing) {
@@ -109,15 +114,21 @@ export async function importOneArticle(
   if (article.image_url) {
     try {
       const { uploadImageFromUrlWithMeta } = await import("./blob");
-      heroImg = await uploadImageFromUrlWithMeta(article.image_url);
+      heroImg = await uploadImageFromUrlWithMeta(article.image_url, tenantId);
     } catch (uploadErr) {
       console.warn("[news-import] Image upload warning:", uploadErr);
-      heroImg = { url: article.image_url, width: 0, height: 0 };
+      heroImg = null;
     }
   }
   let hostedImage = heroImg?.url || null;
   if (!hostedImage) {
-    const siteConfig = await prisma.siteConfig.findUnique({ where: { key: "logo_url" } }).catch(() => null);
+    const logoKey = tenantId ? `${tenantId}:logo_url` : "logo_url";
+    const siteConfig = await prisma.siteConfig.findFirst({
+      where: {
+        ...(tenantId ? { tenantId } : {}),
+        key: { in: [logoKey, "logo_url"] },
+      },
+    }).catch(() => null);
     hostedImage = siteConfig?.value || null;
   }
 
@@ -140,6 +151,7 @@ export async function importOneArticle(
           body: translated.body,
           categoryId,
           authorId: adminId,
+          tenantId: tenantId ?? null,
           featuredImage: hostedImage,
           sourceUrl: article.link || null,
           status: "DRAFT",
@@ -187,32 +199,34 @@ export async function importOneArticle(
 // Prelude shared by both auto-fetch routes. Returns the admin author, the
 // in-DB category slug→id map, and the dedup sets covering live + trashed
 // Content rows.
-export async function loadImportPrelude(): Promise<{
+export async function loadImportPrelude(tenantId?: string | null): Promise<{
   admin: { id: string };
   categoryMap: Record<string, string>;
   existingSlugs: Set<string>;
   existingSourceSet: Set<unknown>;
 }> {
-  let admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+  const tenantFilter = tenantId ? { tenantId } : {};
+  let admin = await prisma.user.findFirst({ where: { role: "ADMIN", ...tenantFilter } });
   if (!admin) {
-    admin = await prisma.user.findFirst({ where: { role: { in: ["ADMIN", "EDITOR", "SUB_EDITOR"] } } });
+    admin = await prisma.user.findFirst({ where: { role: { in: ["ADMIN", "EDITOR", "SUB_EDITOR"] }, ...tenantFilter } });
   }
   if (!admin) {
-    admin = await prisma.user.findFirst();
+    admin = await prisma.user.findFirst({ where: { ...tenantFilter } });
   }
   if (!admin) {
     try {
       admin = await prisma.user.create({
         data: {
-          email: "editor@news.local",
+          email: tenantId ? `editor+${tenantId}@news.local` : "editor@news.local",
           name: "Desk Editor",
           role: "ADMIN",
           passwordHash: "",
+          ...(tenantId ? { tenantId } : {}),
         },
       });
     } catch {
       // In case another request created it concurrently
-      admin = await prisma.user.findFirst();
+      admin = await prisma.user.findFirst({ where: { ...tenantFilter } });
     }
   }
   const adminId = admin?.id || "system-editor";
@@ -221,9 +235,9 @@ export async function loadImportPrelude(): Promise<{
   let existingItems: { slug: string | null; sourceUrl: string | null }[] = [];
   try {
     const [activeItems, trashedItems] = await Promise.all([
-      prisma.content.findMany({ select: { slug: true, sourceUrl: true } }),
+      prisma.content.findMany({ where: { ...tenantFilter }, select: { slug: true, sourceUrl: true } }),
       prisma.content.findMany({
-        where: { deletedAt: { not: null } },
+        where: { deletedAt: { not: null }, ...tenantFilter },
         select: { slug: true, sourceUrl: true },
       }),
     ]);

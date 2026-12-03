@@ -1,15 +1,24 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import { timingSafeBearerMatch } from "@/lib/timing-safe";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const secret = process.env.CRON_SECRET;
   if (!secret) {
-    return NextResponse.json({ error: "CRON_SECRET not configured on server" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "CRON_SECRET not configured on server" }, { status: 503 })), req, psProtection);
   }
-  if ((req.headers.get("authorization") || "") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!timingSafeBearerMatch(req.headers.get("authorization"), secret)) {
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
 
   const now = new Date();
@@ -26,9 +35,9 @@ export async function POST(req: NextRequest) {
     }),
   ]);
 
-  return NextResponse.json({
+  return screenPatchstackResponse((NextResponse.json({
     ok: true,
     movedToGrace: movedToGrace.count,
     suspended: suspended.count,
-  });
+  })), req, psProtection);
 }

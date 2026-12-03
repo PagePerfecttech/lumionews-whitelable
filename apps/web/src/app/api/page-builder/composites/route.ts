@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // Page Builder (Spec #2) - composite blocks collection endpoint.
 //   GET  → list (any session)
 //   POST → create (ADMIN, EDITOR) - body: { name, slug?, description?, blocks? }
@@ -17,9 +19,15 @@ function slugify(s: string): string {
     .slice(0, 80);
 }
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const rows = await prisma.compositeBlock.findMany({
@@ -27,7 +35,7 @@ export async function GET() {
       orderBy: { updatedAt: "desc" },
       include: { createdBy: { select: { name: true } } },
     });
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       rows.map((r) => ({
         id: r.id,
         name: r.name,
@@ -38,34 +46,40 @@ export async function GET() {
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       })),
-    );
+    )), psRequest, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), psRequest, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const name = String(body.name || "").trim();
-    if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    if (!name) return screenPatchstackResponse((NextResponse.json({ error: "Name is required" }, { status: 400 })), req, psProtection);
     const slug = (body.slug ? String(body.slug) : slugify(name)) || `composite-${Date.now()}`;
 
     if (await prisma.compositeBlock.findFirst({ where: { slug, tenantId }, select: { id: true } })) {
-      return NextResponse.json({ error: `Slug "${slug}" is already in use` }, { status: 409 });
+      return screenPatchstackResponse((NextResponse.json({ error: `Slug "${slug}" is already in use` }, { status: 409 })), req, psProtection);
     }
 
     let blocks: unknown[] = [];
     if (Array.isArray(body.blocks)) {
       const parsed = compositeBlocksSchema.safeParse(body.blocks);
       if (!parsed.success) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: "Invalid blocks payload", details: parsed.error.flatten() },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
       blocks = parsed.data;
     }
@@ -80,8 +94,8 @@ export async function POST(req: NextRequest) {
         tenantId,
       },
     });
-    return NextResponse.json(c, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(c, { status: 201 })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

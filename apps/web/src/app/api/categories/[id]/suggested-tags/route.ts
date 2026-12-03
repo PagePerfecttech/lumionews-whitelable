@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // /api/categories/[id]/suggested-tags - tag-suggestion chips for the editor.
 //
 // Source = curated seed (CategoryTagSuggestion rows with source = CURATED, written
@@ -29,8 +31,14 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _req, psProtection);
   try {
     const { id: categoryId } = await params;
 
@@ -42,7 +50,7 @@ export async function GET(
       select: { id: true },
     });
     if (!category) {
-      return NextResponse.json({ error: "Category not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Category not found" }, { status: 404 })), _req, psProtection);
     }
 
     // (1) AI seeds - curated baseline written by the seeder.
@@ -126,11 +134,11 @@ export async function GET(
       return 0;
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       categoryId,
       tags: ranked.slice(0, MAX_RESULTS),
-    });
+    })), _req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), _req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { hash } from "bcryptjs";
@@ -31,41 +33,53 @@ function sanitizeSlug(raw: unknown): string {
 }
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const rawSlug = req.nextUrl.searchParams.get("slug");
   const cleanSlug = sanitizeSlug(rawSlug);
   if (!cleanSlug || cleanSlug.length < 2) {
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       available: false,
       reason: "Slug must be at least 2 alphanumeric characters.",
-    });
+    })), req, psProtection);
   }
   if (RESERVED_SLUGS.has(cleanSlug)) {
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       available: false,
       reason: `'${cleanSlug}' is reserved by the platform. Please pick another slug.`,
-    });
+    })), req, psProtection);
   }
   const existing = await prisma.tenant.findUnique({
     where: { slug: cleanSlug },
     select: { id: true },
   });
   if (existing) {
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       available: false,
       reason: `'${cleanSlug}' is already taken. Try '${cleanSlug}news' or '${cleanSlug}24'.`,
-    });
+    })), req, psProtection);
   }
-  return NextResponse.json({ available: true, slug: cleanSlug });
+  return screenPatchstackResponse((NextResponse.json({ available: true, slug: cleanSlug })), req, psProtection);
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const blocked = await rateLimit(req, {
       maxRequests: 10,
       windowMs: 60 * 60 * 1000,
       prefix: "saas_register",
     });
-    if (blocked) return blocked;
+    if (blocked) return screenPatchstackResponse((blocked), req, psProtection);
     const body = await req.json();
     const {
       publicationName,
@@ -78,34 +92,34 @@ export async function POST(req: NextRequest) {
     } = body;
 
     if (!publicationName || !slug || !ownerEmail) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Publication name, URL slug, and owner email are required." },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     const cleanSlug = sanitizeSlug(slug);
 
     if (!cleanSlug || cleanSlug.length < 2) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "URL slug must be at least 2 alphanumeric characters." },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     if (RESERVED_SLUGS.has(cleanSlug)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: `The URL slug '${cleanSlug}' is reserved by the platform. Please choose another.` },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     const cleanEmail = normalizeEmail(String(ownerEmail));
     if (!cleanEmail.includes("@")) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Please enter a valid owner email address." },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     // Check if slug or owner email is already taken
@@ -115,17 +129,17 @@ export async function POST(req: NextRequest) {
     ]);
 
     if (existingTenant) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: `The URL slug '${cleanSlug}' is already taken. Please pick another one.` },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     if (existingUser) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: `An account with email '${cleanEmail}' already exists. Please use a different email or sign in.` },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     const planMeta = getPlanMeta(planId);
@@ -143,7 +157,7 @@ export async function POST(req: NextRequest) {
         data: {
           name: publicationName,
           slug: cleanSlug,
-          customDomain: customDomain?.trim() || null,
+          customDomain: null, // Verified later via /api/admin/domain-verify DNS challenge
           ownerName: ownerName || "Publisher Admin",
           ownerEmail: cleanEmail,
           ownerPhone: ownerPhone || null,
@@ -205,7 +219,7 @@ export async function POST(req: NextRequest) {
       invoiceNumber: invoice.invoiceNumber,
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       message: "Publication onboarded successfully! Your portal and admin account are live.",
       slug: cleanSlug,
@@ -217,12 +231,12 @@ export async function POST(req: NextRequest) {
         loginCode: userCode,
       },
       invoiceId: invoice.invoiceNumber,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[SaaS Registration Error]:", err?.message);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Internal server error" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }

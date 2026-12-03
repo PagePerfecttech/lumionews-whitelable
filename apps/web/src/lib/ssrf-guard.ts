@@ -130,3 +130,32 @@ export async function isUrlSafeToFetch(rawUrl: string): Promise<SafetyResult> {
   }
   return { safe: true };
 }
+
+/**
+ * Fetch an external URL while validating both the initial URL and every
+ * HTTP redirect hop against `isUrlSafeToFetch` (blocks open-redirect SSRF).
+ */
+export async function safeFetch(
+  rawUrl: string,
+  init: RequestInit = {},
+  maxRedirects = 3
+): Promise<Response> {
+  let currentUrl = rawUrl;
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const check = await isUrlSafeToFetch(currentUrl);
+    if (!check.safe) {
+      throw new Error(`SSRF blocked: ${check.reason || currentUrl}`);
+    }
+    const res = await fetch(currentUrl, { ...init, redirect: "manual" });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      if (!location) {
+        return res;
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    return res;
+  }
+  throw new Error("Too many redirects");
+}

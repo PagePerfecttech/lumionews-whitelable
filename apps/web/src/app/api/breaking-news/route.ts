@@ -1,9 +1,17 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const now = new Date();
   const dayAgo = new Date(now.getTime() - 24 * 3600 * 1000);
   const explicitSlug = req.nextUrl?.searchParams?.get("tenant");
@@ -73,10 +81,10 @@ export async function GET(req: NextRequest) {
     .filter((b) => !b.expiresAt || b.expiresAt > now)
     .sort((a, b) => a.priority - b.priority);
 
-  return NextResponse.json([...articleItems, ...flashItems], {
+  return screenPatchstackResponse((NextResponse.json([...articleItems, ...flashItems], {
     headers: {
       "Cache-Control": "public, s-maxage=15, stale-while-revalidate=10",
       Vary: "Host, x-tenant-slug",
     },
-  });
+  })), req, psProtection);
 }

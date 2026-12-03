@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // /api/content/[id]/payment - adjust the per-article payment amount after
 // the sub-editor's initial set. Used by the payment panel on /content/[id]
 // and by inline edits on /payments.
@@ -18,8 +20,14 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _req, psProtection);
   try {
     const { id: contentId } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -27,14 +35,14 @@ export async function GET(
       where: { id: contentId, ...(tenantId ? { tenantId } : {}) },
       select: { id: true },
     });
-    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!owner) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _req, psProtection);
     const payment = await prisma.contentPayment.findUnique({
       where: { contentId },
       include: { journalist: { select: { id: true, name: true } } },
     });
-    return NextResponse.json(payment ?? null);
+    return screenPatchstackResponse((NextResponse.json(payment ?? null)), _req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), _req, psProtection);
   }
 }
 
@@ -42,8 +50,14 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id: contentId } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -51,14 +65,14 @@ export async function PATCH(
       where: { id: contentId, ...(tenantId ? { tenantId } : {}) },
       select: { id: true, tenantId: true },
     });
-    if (!owner) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!owner) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     const body = await req.json();
     const rawAmount = body.baseAmount;
     const note: string | undefined = body.note;
 
     const amount = Number(rawAmount);
     if (!Number.isFinite(amount) || amount < 0) {
-      return NextResponse.json({ error: "baseAmount required (≥ 0)" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "baseAmount required (≥ 0)" }, { status: 400 })), req, psProtection);
     }
 
     const userId = session.user.id;
@@ -102,11 +116,11 @@ export async function PATCH(
       return updated;
     });
 
-    return NextResponse.json(result);
+    return screenPatchstackResponse((NextResponse.json(result)), req, psProtection);
   } catch (error: any) {
     if (error?.status) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return screenPatchstackResponse((NextResponse.json({ error: error.message }, { status: error.status })), req, psProtection);
     }
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

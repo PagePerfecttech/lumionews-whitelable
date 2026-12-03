@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -22,8 +24,14 @@ async function callLLM(systemPrompt: string, userMsg: string): Promise<string> {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
@@ -46,7 +54,7 @@ export async function POST(req: NextRequest) {
         take: 60,
       });
       if (articles.length === 0) {
-        return NextResponse.json({ suggestions: [], reason: "No fresh articles in the last 24h." });
+        return screenPatchstackResponse((NextResponse.json({ suggestions: [], reason: "No fresh articles in the last 24h." })), req, psProtection);
       }
       const slim = articles.map((a) => ({
         id: a.id,
@@ -62,7 +70,7 @@ export async function POST(req: NextRequest) {
       const clean = raw.replace(/```json|```/g, "").trim();
       let parsed: Array<{ id: string; reason: string }> = [];
       try { parsed = JSON.parse(clean); } catch { /* keep empty */ }
-      return NextResponse.json({ suggestions: parsed.slice(0, 3) });
+      return screenPatchstackResponse((NextResponse.json({ suggestions: parsed.slice(0, 3) })), req, psProtection);
     }
 
     if (action === "shorten-headline") {
@@ -72,16 +80,16 @@ export async function POST(req: NextRequest) {
         where: { id: articleId, ...tenantWhere },
         select: { title: true, type: true },
       });
-      if (article && article.type !== "ARTICLE") return NextResponse.json({ error: "Not an article" }, { status: 400 });
-      if (!article) return NextResponse.json({ error: "Article not found" }, { status: 404 });
+      if (article && article.type !== "ARTICLE") return screenPatchstackResponse((NextResponse.json({ error: "Not an article" }, { status: 400 })), req, psProtection);
+      if (!article) return screenPatchstackResponse((NextResponse.json({ error: "Article not found" }, { status: 404 })), req, psProtection);
       const sys = `Rewrite the given Telugu newspaper headline to fit within ${maxChars} characters while preserving the news angle. Reply with exactly 3 alternative headlines, one per line, no numbering, no quotes, no explanation.`;
       const raw = await callLLM(sys, article.title);
       const variants = raw.split("\n").map((s) => s.trim()).filter((s) => s.length > 0 && s.length <= maxChars + 10).slice(0, 3);
-      return NextResponse.json({ original: article.title, variants });
+      return screenPatchstackResponse((NextResponse.json({ original: article.title, variants })), req, psProtection);
     }
 
-    return NextResponse.json({ error: `Unknown action ${action}` }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: `Unknown action ${action}` }, { status: 400 })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getApGoldRates } from "@/lib/lalithaa-rates";
@@ -10,12 +12,18 @@ const tenantCaches = new Map<string, { data: any; time: number }>();
 const TTL = 5 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const cacheKey = reqTenant.tenantId || reqTenant.slug || "platform";
   const cached = tenantCaches.get(cacheKey);
 
   if (cached && Date.now() - cached.time < TTL) {
-    return NextResponse.json(cached.data);
+    return screenPatchstackResponse((NextResponse.json(cached.data)), req, psProtection);
   }
 
   const tenantSlug = reqTenant.slug || undefined;
@@ -41,9 +49,9 @@ export async function GET(req: NextRequest) {
   };
   tenantCaches.set(cacheKey, { data, time: Date.now() });
 
-  return NextResponse.json(data, {
+  return screenPatchstackResponse((NextResponse.json(data, {
     headers: { "Cache-Control": "public, s-maxage=300" },
-  });
+  })), req, psProtection);
 }
 
 // ====== MANDI: from our DB ======

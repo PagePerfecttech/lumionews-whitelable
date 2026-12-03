@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -11,39 +13,51 @@ const TAG_KINDS = ["PERSON", "PARTY", "ORG", "SCHEME", "EVENT", "FILM", "PLACE",
 // the seeding script's provisional PERSON/PARTY/ORG/... guess before
 // approving.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json().catch(() => ({}));
     const { kind } = body as { kind?: string };
     if (!kind || !TAG_KINDS.includes(kind as (typeof TAG_KINDS)[number])) {
-      return NextResponse.json({ error: `kind must be one of ${TAG_KINDS.join(", ")}` }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: `kind must be one of ${TAG_KINDS.join(", ")}` }, { status: 400 })), req, psProtection);
     }
     const existing = await prisma.tag.findFirst({
       where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
     });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!existing) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     const updated = await prisma.tag.update({
       where: { id },
       data: { kind: kind as (typeof TAG_KINDS)[number] },
     });
-    return NextResponse.json({ tag: updated });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ tag: updated })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }
 
 // DELETE /api/tags/[id]
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const existing = await prisma.tag.findFirst({
       where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
     });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!existing) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     await prisma.tag.delete({ where: { id } });
     await logAudit({
       action: "tag.delete",
@@ -53,6 +67,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       actor: { id: session.user.id, email: session.user.email, role: (session.user as any).role },
       req,
     });
-    return NextResponse.json({ ok: true });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ ok: true })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

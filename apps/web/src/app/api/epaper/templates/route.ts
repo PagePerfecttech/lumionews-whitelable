@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, seedEpaperTemplates } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -5,8 +7,14 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 const ALLOWED_TYPES = ["FRONT", "DISTRICT", "SECTION", "BACK"] as const;
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const userRole = (session.user as any)?.role;
     const userTenantId = (session.user as any)?.tenantId ?? null;
@@ -36,33 +44,39 @@ export async function GET(req: NextRequest) {
         console.warn("[epaper/templates] auto-seed notice:", seedErr);
       }
     }
-    return NextResponse.json(templates);
+    return screenPatchstackResponse((NextResponse.json(templates)), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const action = req.nextUrl.searchParams.get("action");
     const body = await req.json().catch(() => ({}));
     if (action === "seed" || body?.action === "seed") {
       const res = await seedEpaperTemplates(prisma);
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         count: res.count,
         message: `${res.count} broadsheet templates seeded successfully.`,
-      });
+      })), req, psProtection);
     }
 
     const { slug, name, type, defaultLabel, fillRules, layout, sortOrder, active } = body;
     if (!slug || !name || !type || !layout) {
-      return NextResponse.json({ error: "slug, name, type, layout required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "slug, name, type, layout required" }, { status: 400 })), req, psProtection);
     }
     if (!ALLOWED_TYPES.includes(type)) {
-      return NextResponse.json({ error: "Invalid type" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid type" }, { status: 400 })), req, psProtection);
     }
     const userTenantId = (session.user as any)?.tenantId ?? null;
     const t = await prisma.epaperTemplate.create({
@@ -76,8 +90,8 @@ export async function POST(req: NextRequest) {
         active: active !== false,
       },
     });
-    return NextResponse.json(t, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(t, { status: 201 })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

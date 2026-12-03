@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // POST /api/images/process { url } - download an external image, strip its
 // EXIF (GPS / camera body / original photographer), stamp Rayalaseema
 // Express as copyright + artist, re-host on Azure Blob, return the new URL.
@@ -16,24 +18,30 @@ import { queueMirror, type MirrorRole } from "@/lib/sharepoint";
 const VALID_PROCESS_ROLES = new Set<MirrorRole>(["cover", "body", "gallery", "thumb"]);
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   const userTenantId = (session.user as any)?.tenantId as string | undefined;
   const tenantSlug = req.headers.get("x-tenant-slug");
   const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
   if (!blobConfigured() && !tenantOverrides) {
-    return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 })), req, psProtection);
   }
   try {
     const { url, contentId, role } = await req.json();
     if (!url || typeof url !== "string") {
-      return NextResponse.json({ error: "url required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "url required" }, { status: 400 })), req, psProtection);
     }
     // SSRF guard - same one /api/ai/rewrite uses for the scrape path. Blocks
     // 127.0.0.1, 169.254.169.254 (cloud metadata), private ranges, DNS rebind.
     const safety = await isUrlSafeToFetch(url);
     if (!safety.safe) {
-      return NextResponse.json({ error: `Refusing to fetch: ${safety.reason}` }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: `Refusing to fetch: ${safety.reason}` }, { status: 400 })), req, psProtection);
     }
 
     const { buffer, contentType, ext } = await downloadAndProcess(url);
@@ -54,9 +62,9 @@ export async function POST(req: NextRequest) {
       tenantId: userTenantId ?? null,
     }).catch((e) => console.warn("[images/process] sp mirror enqueue failed:", e));
 
-    return NextResponse.json({ url: hosted, bytes: buffer.length });
+    return screenPatchstackResponse((NextResponse.json({ url: hosted, bytes: buffer.length })), req, psProtection);
   } catch (e: any) {
     console.error("[images/process]", e);
-    return NextResponse.json({ error: e?.message || "Process failed" }, { status: 502 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Process failed" }, { status: 502 })), req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // Admin-side KYC submission. Parallel to /api/reporter/kyc (which uses
 // the mobile-app reporter token) - this one reuses the AuthJS session so
 // editors / sub-editors / admins can finish KYC from the admin portal.
@@ -21,9 +23,15 @@ import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { encrypt, decryptProfileFields } from "@/lib/crypto/kyc";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     // Lazily ensure a profile row exists (pre-merge accounts never got one
     // auto-created) so the rest of the flow has something to write against.
@@ -39,9 +47,9 @@ export async function GET() {
       update: {},
       create: { userId: session.user.id, fullName: session.user.name },
     });
-    return NextResponse.json({ profile: decryptProfileFields(profile) });
+    return screenPatchstackResponse((NextResponse.json({ profile: decryptProfileFields(profile) })), psRequest, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), psRequest, psProtection);
   }
 }
 
@@ -60,8 +68,14 @@ const EDITABLE_FIELDS = [
 const ENCRYPTED_FIELDS = new Set(["aadhaarNumber", "panNumber", "bankAccount"]);
 
 export async function PATCH(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = (await req.json()) as Record<string, unknown>;
 
@@ -91,8 +105,8 @@ export async function PATCH(req: NextRequest) {
       update: data,
       create: { userId: session.user.id, fullName: session.user.name, ...data },
     });
-    return NextResponse.json({ profile: decryptProfileFields(upserted) });
+    return screenPatchstackResponse((NextResponse.json({ profile: decryptProfileFields(upserted) })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

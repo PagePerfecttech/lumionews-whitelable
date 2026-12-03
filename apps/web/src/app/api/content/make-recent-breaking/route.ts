@@ -1,6 +1,10 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
+import crypto from "node:crypto";
 import { auth } from "@/lib/auth";
+import { validateActiveSession } from "@/lib/session-guard";
 import { pingWebRevalidate } from "@/lib/revalidate-web";
 
 export const dynamic = "force-dynamic";
@@ -16,16 +20,25 @@ export const dynamic = "force-dynamic";
 async function handleMakeBreaking(req: NextRequest) {
   try {
     const session = await auth();
-    const isStaff = session?.user && ["ADMIN", "EDITOR", "SUB_EDITOR"].includes((session.user as any)?.role);
-    const authHeader = req.headers.get("authorization");
-    const cronSecret = process.env.CRON_SECRET;
-    const isCronAuthorized = cronSecret && authHeader === `Bearer ${cronSecret}`;
+    const uid = (session?.user as any)?.id as string | undefined;
+    const state = uid ? await validateActiveSession(uid) : null;
+    const isStaff =
+      state?.status === "ok" &&
+      !state.tenantSuspended &&
+      ["ADMIN", "EDITOR", "SUB_EDITOR"].includes(state.role);
+    const authHeader = req.headers.get("authorization") || "";
+    const cronSecret = process.env.CRON_SECRET?.trim() || "";
+    const expectedBearer = cronSecret ? `Bearer ${cronSecret}` : "";
+    const isCronAuthorized =
+      Boolean(cronSecret) &&
+      authHeader.length === expectedBearer.length &&
+      crypto.timingSafeEqual(Buffer.from(authHeader), Buffer.from(expectedBearer));
 
     if (!isStaff && !isCronAuthorized) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const sessionTenantId: string | null = (session?.user as any)?.tenantId ?? null;
+    const sessionTenantId: string | null = state?.status === "ok" ? state.tenantId : null;
     const tenantWhere = isCronAuthorized && !isStaff
       ? {}
       : sessionTenantId
@@ -142,7 +155,7 @@ async function handleMakeBreaking(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error?.message || "Failed to mark recent articles as breaking news",
+        error: "Failed to mark recent articles as breaking news",
       },
       { status: 500 }
     );
@@ -150,10 +163,22 @@ async function handleMakeBreaking(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  return handleMakeBreaking(req);
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  return screenPatchstackResponse((NextResponse.json({ error: "Method Not Allowed. Use POST." }, { status: 405 })), req, psProtection);
 }
 
 export async function POST(req: NextRequest) {
-  return handleMakeBreaking(req);
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  return screenPatchstackResponse((handleMakeBreaking(req)), req, psProtection);
 }
 

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // Server-side image crop. The browser sends the SOURCE image + the selected
 // region in NATURAL pixels; sharp.extract() cuts exactly that region, then the
 // usual EXIF-strip + re-brand + resize pipeline runs and the result is uploaded
@@ -14,6 +16,7 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { processImageBuffer } from "@/lib/image-process";
 import { queueMirror, type MirrorRole } from "@/lib/sharepoint";
+import { safeFetch } from "@/lib/ssrf-guard";
 
 const VALID_CROP_ROLES = new Set<MirrorRole>(["cover", "body", "gallery", "thumb"]);
 
@@ -27,7 +30,7 @@ async function loadSource(src: string): Promise<Buffer> {
     if (buf.length === 0) throw new Error("Empty image data");
     return buf;
   }
-  const res = await fetch(src, { signal: AbortSignal.timeout(15000) });
+  const res = await safeFetch(src, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`Couldn't load the source image (${res.status})`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length === 0) throw new Error("Source image is empty");
@@ -36,27 +39,33 @@ async function loadSource(src: string): Promise<Buffer> {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   const userTenantId = (session.user as any)?.tenantId as string | undefined;
   const tenantSlug = req.headers.get("x-tenant-slug");
   const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
 
   if (!blobConfigured() && !tenantOverrides) {
-    return NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "AZURE_STORAGE_CONNECTION_STRING not configured" }, { status: 503 })), req, psProtection);
   }
 
   try {
     const { src, x, y, width, height, contentId, role } = await req.json();
     if (typeof src !== "string" || !src) {
-      return NextResponse.json({ error: "Source image is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Source image is required" }, { status: 400 })), req, psProtection);
     }
     if ([x, y, width, height].some((n) => typeof n !== "number" || !Number.isFinite(n))) {
-      return NextResponse.json({ error: "Crop region must be numeric" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Crop region must be numeric" }, { status: 400 })), req, psProtection);
     }
     if (width < 1 || height < 1) {
-      return NextResponse.json({ error: "Crop area is too small" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Crop area is too small" }, { status: 400 })), req, psProtection);
     }
 
     const inBuf = await loadSource(src);
@@ -68,7 +77,7 @@ export async function POST(req: NextRequest) {
     const imgW = meta.width ?? 0;
     const imgH = meta.height ?? 0;
     if (!imgW || !imgH) {
-      return NextResponse.json({ error: "Could not read the source image dimensions" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Could not read the source image dimensions" }, { status: 400 })), req, psProtection);
     }
 
     // Clamp the region inside the image - rounding can push the right/bottom
@@ -98,8 +107,8 @@ export async function POST(req: NextRequest) {
       tenantId: userTenantId ?? null,
     }).catch((e) => console.warn("[upload/crop] sp mirror enqueue failed:", e));
 
-    return NextResponse.json({ url, width: w, height: h });
+    return screenPatchstackResponse((NextResponse.json({ url, width: w, height: h })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

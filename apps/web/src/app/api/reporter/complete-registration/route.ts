@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getReporterId } from "@/lib/reporter-auth";
@@ -13,9 +15,15 @@ import { isRegistrationComplete } from "@/lib/reporter-registration";
 // accepted here: the admin already set them, and a self-serve change of
 // either has to go through the dedicated password / change-request flows.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reporterId = await getReporterId(req);
   if (!reporterId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
 
   try {
@@ -34,10 +42,10 @@ export async function POST(req: NextRequest) {
     // Same required-field set as self-registration step 1 + KYC, minus the
     // email / password that we own from the admin-create row.
     if (!fullName || !phone || !pincode) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Name, phone and pincode are required" },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     // Confirm the existing user is the one the token belongs to. We update
@@ -48,16 +56,16 @@ export async function POST(req: NextRequest) {
       select: { id: true, reporterProfile: { select: { id: true, kycStatus: true } } },
     });
     if (!existing) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "User not found" }, { status: 404 })), req, psProtection);
     }
 
     // VERIFIED reporters shouldn't be hitting this endpoint - their KYC is
     // locked and profile edits go through /api/reporter/profile/request-change.
     if (existing.reporterProfile?.kycStatus === "VERIFIED") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Your profile is already verified. Use Profile to request changes." },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     const hasDocuments = !!(aadhaarFrontUrl || panCardUrl || photoUrl);
@@ -110,7 +118,7 @@ export async function POST(req: NextRequest) {
 
     // Reflect the new state back so the app can update its cached user row
     // in a single response (no follow-up /profile fetch needed).
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       kycStatus: hasDocuments ? "SUBMITTED" : (existing.reporterProfile?.kycStatus || "PENDING"),
       registrationComplete: isRegistrationComplete({
@@ -118,11 +126,11 @@ export async function POST(req: NextRequest) {
         address: address || null,
         pincode,
       }),
-    });
+    })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: e?.message || "Failed to complete registration" },
       { status: 500 },
-    );
+    )), req, psProtection);
   }
 }

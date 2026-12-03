@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 
@@ -9,12 +11,18 @@ import { prisma } from "@rayalaseema/db";
 //
 // Public - no auth.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const sp = req.nextUrl.searchParams;
     const testId = sp.get("testId");
     const v = sp.get("v");
     const slug = sp.get("slug");
-    if (!slug) return NextResponse.json({ error: "slug required" }, { status: 400 });
+    if (!slug) return screenPatchstackResponse((NextResponse.json({ error: "slug required" }, { status: 400 })), req, psProtection);
 
     if (testId && (v === "A" || v === "B")) {
       // Soft-fail - if the test row was deleted we still send the reader on.
@@ -25,8 +33,8 @@ export async function GET(req: NextRequest) {
         });
       } catch { /* ignore */ }
     }
-    return NextResponse.redirect(new URL(`/article/${encodeURIComponent(slug)}`, req.url), 302);
+    return screenPatchstackResponse((NextResponse.redirect(new URL(`/article/${encodeURIComponent(slug)}`, req.url), 302)), req, psProtection);
   } catch {
-    return NextResponse.json({ error: "click track failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: "click track failed" }, { status: 500 })), req, psProtection);
   }
 }

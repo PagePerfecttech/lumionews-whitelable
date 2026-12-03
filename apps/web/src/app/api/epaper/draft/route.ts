@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -33,8 +35,14 @@ interface LayoutPage {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   const sp = new URL(req.url).searchParams;
   const editionKey = sp.get("edition") || "main";
@@ -65,7 +73,7 @@ export async function POST(req: NextRequest) {
         where: { slug: editionKey },
         include: { constituencies: { select: { id: true } } },
       });
-      if (!district) return NextResponse.json({ error: "Unknown district" }, { status: 400 });
+      if (!district) return screenPatchstackResponse((NextResponse.json({ error: "Unknown district" }, { status: 400 })), req, psProtection);
       districtName = district.name;
       const constIds = new Set(district.constituencies.map((c) => c.id));
       districtPool = articles
@@ -103,7 +111,7 @@ export async function POST(req: NextRequest) {
     }).filter((p) => p.slots.lead);
 
     if (pages.length === 0) {
-      return NextResponse.json({ error: "No published articles" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "No published articles" }, { status: 400 })), req, psProtection);
     }
 
     const dateLabel = editionDate.toLocaleDateString("te-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -122,8 +130,8 @@ export async function POST(req: NextRequest) {
           data: { date: editionDate, edition: editionKey, tenantId, layout: { pages } as any, status: "draft", title, pdfUrl: null, volumeNumber, issueNumber },
         });
 
-    return NextResponse.json({ success: true, editionId: edition.id, edition: editionKey, pages: pages.length });
+    return screenPatchstackResponse((NextResponse.json({ success: true, editionId: edition.id, edition: editionKey, pages: pages.length })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

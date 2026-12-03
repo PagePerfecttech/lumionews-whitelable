@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 // /api/content - unified content CRUD (Spec #1, issue #107).
 // Replaces /api/articles + /api/videos + /api/reels + /api/stories +
 // /api/galleries + /api/cartoons + /api/breaking-news once those are
@@ -44,8 +46,14 @@ const VALID_TYPES = Object.values(ContentType) as string[];
 // a separate frontend PR (TanStack Query) so this route ships
 // backward-compatibly.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { searchParams } = new URL(req.url);
     const cursor = searchParams.get("cursor") || "";
@@ -69,7 +77,7 @@ export async function GET(req: NextRequest) {
         where: { id: { in: ids }, deletedAt: null, ...(sessionTenantId ? { tenantId: sessionTenantId } : {}) },
         select: { id: true, type: true, title: true, slug: true, summary: true, featuredImage: true },
       });
-      return NextResponse.json({ items, total: items.length, hasMore: false, nextCursor: null });
+      return screenPatchstackResponse((NextResponse.json({ items, total: items.length, hasMore: false, nextCursor: null })), req, psProtection);
     }
 
     // Safety-net cleanup: soft-delete never-touched placeholder drafts scoped to this tenant
@@ -98,7 +106,7 @@ export async function GET(req: NextRequest) {
     }
     if (type) {
       if (!VALID_TYPES.includes(type)) {
-        return NextResponse.json({ error: `Invalid type '${type}'. Must be one of: ${VALID_TYPES.join(", ")}` }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: `Invalid type '${type}'. Must be one of: ${VALID_TYPES.join(", ")}` }, { status: 400 })), req, psProtection);
       }
       where.type = type;
     }
@@ -142,7 +150,7 @@ export async function GET(req: NextRequest) {
     if (trash) {
       const role = session.user.role;
       if (role !== "ADMIN" && role !== "EDITOR") {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Forbidden" }, { status: 403 })), req, psProtection);
       }
       where.deletedAt = { not: null };
     } else {
@@ -194,7 +202,7 @@ export async function GET(req: NextRequest) {
       const hasMore = rows.length > limit;
       const items = hasMore ? rows.slice(0, limit) : rows;
       const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
-      return NextResponse.json({ items, hasMore, nextCursor, total, limit });
+      return screenPatchstackResponse((NextResponse.json({ items, hasMore, nextCursor, total, limit })), req, psProtection);
     }
 
     // Offset mode (legacy). Kept so the existing /content UI works unchanged
@@ -216,9 +224,9 @@ export async function GET(req: NextRequest) {
     const hasMore = rows.length > limit;
     const items = hasMore ? rows.slice(0, limit) : rows;
     const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
-    return NextResponse.json({ items, total, page, limit, hasMore, nextCursor });
+    return screenPatchstackResponse((NextResponse.json({ items, total, page, limit, hasMore, nextCursor })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
@@ -229,8 +237,14 @@ export async function GET(req: NextRequest) {
 // other types default to DRAFT. Payload is Zod-validated against the chosen
 // type's schema if provided.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const authorId = session.user.id;
     // Rehost any base64 data: image fields to a hosted URL before validation
@@ -247,13 +261,13 @@ export async function POST(req: NextRequest) {
     // structured `fieldErrors` so clients can render per-field messages.
     const parsed = contentCreateSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "Invalid request body",
           fieldErrors: parsed.error.flatten().fieldErrors,
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
     const {
       type,
@@ -291,7 +305,7 @@ export async function POST(req: NextRequest) {
             ? "schedule"
             : "create articles",
       );
-      if (block) return block;
+      if (block) return screenPatchstackResponse((block), req, psProtection);
     }
 
     // Authoritative tenant resolution: NEVER trust client-supplied body.tenantId
@@ -308,31 +322,31 @@ export async function POST(req: NextRequest) {
     let cleanSlug: string | null = null;
     if (slug && slug.trim()) {
       cleanSlug = sanitizeSlug(slug);
-      if (!cleanSlug) return NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 });
+      if (!cleanSlug) return screenPatchstackResponse((NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 })), req, psProtection);
       const existing = await prisma.content.findFirst({
         where: { slug: cleanSlug, tenantId: resolvedTenantId },
         select: { id: true },
       });
-      if (existing) return NextResponse.json({ error: "Slug already exists" }, { status: 400 });
+      if (existing) return screenPatchstackResponse((NextResponse.json({ error: "Slug already exists" }, { status: 400 })), req, psProtection);
     } else if (type !== ContentType.BREAKING_NEWS) {
-      return NextResponse.json({ error: "Slug is required for this content type" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Slug is required for this content type" }, { status: 400 })), req, psProtection);
     }
 
     // Validate payload shape against per-type Zod schema (if payload supplied).
     if (payload !== undefined && payload !== null) {
       const validation = safeValidatePayload(type as ContentType, payload);
       if (!validation.success) {
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           error: "Invalid payload shape",
           fieldErrors: validation.error.flatten().fieldErrors,
-        }, { status: 400 });
+        }, { status: 400 })), req, psProtection);
       }
     }
 
     // Scheduling: future scheduledAt + status=SCHEDULED keeps content hidden until cron flips it.
     const scheduledDate = scheduledAt ? new Date(scheduledAt) : null;
     if (scheduledDate && isNaN(scheduledDate.getTime())) {
-      return NextResponse.json({ error: "Invalid scheduledAt date" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid scheduledAt date" }, { status: 400 })), req, psProtection);
     }
 
     // Per-type default status & RBAC status check.
@@ -340,13 +354,13 @@ export async function POST(req: NextRequest) {
     if (scheduledDate && scheduledDate.getTime() > Date.now()) {
       finalStatus = "SCHEDULED";
     } else if (finalStatus === "SCHEDULED" && (!scheduledDate || scheduledDate.getTime() <= Date.now())) {
-      return NextResponse.json({ error: "SCHEDULED status requires a future scheduledAt date" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "SCHEDULED status requires a future scheduledAt date" }, { status: 400 })), req, psProtection);
     }
     if (!canSetStatus(session.user.role, finalStatus)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: `Role ${session.user.role} cannot set status ${finalStatus}` },
         { status: 403 },
-      );
+      )), req, psProtection);
     }
 
     const resolvedDeskId = await resolveDeskId({
@@ -434,8 +448,8 @@ export async function POST(req: NextRequest) {
 
     if (finalStatus === "PUBLISHED") pingWebRevalidate([], tenantSlug);
 
-    return NextResponse.json(content, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(content, { status: 201 })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

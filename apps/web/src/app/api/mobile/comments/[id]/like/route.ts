@@ -1,14 +1,22 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, Prisma } from "@rayalaseema/db";
 import { blockedResponse, getAppUser, unauthorizedResponse, assertMobileApiAllowed } from "@/lib/mobile-auth";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const notAllowed = await assertMobileApiAllowed();
-  if (notAllowed) return notAllowed;
+  if (notAllowed) return screenPatchstackResponse((notAllowed), req, psProtection);
   const me = await getAppUser(req);
-  if (!me) return unauthorizedResponse();
-  if (me.blocked) return blockedResponse();
+  if (!me) return screenPatchstackResponse((unauthorizedResponse()), req, psProtection);
+  if (me.blocked) return screenPatchstackResponse((blockedResponse()), req, psProtection);
 
   const reqTenant = await resolveRequestTenant();
   const { id } = await params;
@@ -16,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     where: { id, content: getTenantContentWhere(reqTenant) },
     select: { id: true },
   });
-  if (!owned) return NextResponse.json({ error: "comment not found" }, { status: 404 });
+  if (!owned) return screenPatchstackResponse((NextResponse.json({ error: "comment not found" }, { status: 404 })), req, psProtection);
   const key = { commentId_userId: { commentId: id, userId: me.id } };
 
   let result: { liked: boolean; likeCount: number } | null;
@@ -35,18 +43,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         prisma.appCommentLike.findUnique({ where: key, select: { commentId: true } }),
         prisma.appComment.findUnique({ where: { id }, select: { likeCount: true } }),
       ]);
-      if (!comment) return NextResponse.json({ error: "comment not found" }, { status: 404 });
-      return NextResponse.json(
+      if (!comment) return screenPatchstackResponse((NextResponse.json({ error: "comment not found" }, { status: 404 })), req, psProtection);
+      return screenPatchstackResponse((NextResponse.json(
         { liked: !!like, likeCount: Math.max(comment.likeCount, 0) },
         { headers: { "Cache-Control": "no-store" } },
-      );
+      )), req, psProtection);
     }
     throw err;
   }
 
-  if (!result) return NextResponse.json({ error: "comment not found" }, { status: 404 });
+  if (!result) return screenPatchstackResponse((NextResponse.json({ error: "comment not found" }, { status: 404 })), req, psProtection);
 
-  return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+  return screenPatchstackResponse((NextResponse.json(result, { headers: { "Cache-Control": "no-store" } })), req, psProtection);
 }
 
 type LikeKey = { commentId_userId: { commentId: string; userId: string } };

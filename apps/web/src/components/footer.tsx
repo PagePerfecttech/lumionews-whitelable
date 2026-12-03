@@ -330,8 +330,8 @@ export function Footer({ config: initialConfig = {}, footerItems, megaColumns, t
           </p>
           <p>
             Developed by{" "}
-            {config.developer_url ? (
-              <a href={config.developer_url} target="_blank" rel="noopener noreferrer" style={{ color: "#ccc" }}>
+            {config.developer_url && /^(https?:\/\/|\/)/i.test(config.developer_url.trim()) ? (
+              <a href={config.developer_url.trim()} target="_blank" rel="noopener noreferrer" style={{ color: "#ccc" }}>
                 {config.developer_name || "LumioVex"}
               </a>
             ) : (

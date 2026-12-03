@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -6,9 +8,15 @@ import { resolveRequestTenant } from "@/lib/request-tenant";
 import { articleHref } from "@/lib/article-href";
 import { logAudit } from "@/lib/audit";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
@@ -39,20 +47,26 @@ export async function GET() {
       }),
     ]);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       configured: Boolean(creds),
       appId: creds?.appId ? `${creds.appId.slice(0, 8)}...` : null,
       recentArticles,
       history,
-    });
+    })), psRequest, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), psRequest, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
@@ -63,7 +77,7 @@ export async function POST(req: NextRequest) {
     const articleId = body.articleId ? String(body.articleId) : null;
 
     if (!title) {
-      return NextResponse.json({ error: "Notification title is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Notification title is required" }, { status: 400 })), req, psProtection);
     }
 
     const reqTenant = await resolveRequestTenant();
@@ -96,7 +110,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.ok) {
-      return NextResponse.json({ error: result.error || "Push delivery failed" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: result.error || "Push delivery failed" }, { status: 400 })), req, psProtection);
     }
 
     await logAudit({
@@ -108,8 +122,8 @@ export async function POST(req: NextRequest) {
       req,
     });
 
-    return NextResponse.json({ success: true, ...result });
+    return screenPatchstackResponse((NextResponse.json({ success: true, ...result })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

@@ -22,6 +22,6 @@ jobs:
           script: |
             export PATH="$HOME/.bun/bin:$PATH"
             cd /home/azureuser/app
-            DATABASE_URL="postgresql://reapp:RayalaseemaExpress2026!@localhost:5432/rayalaseema_express" \
+            DATABASE_URL="${{ secrets.DATABASE_URL }}" \
             SEO_HEALTH_WEBHOOK="${{ secrets.SEO_HEALTH_WEBHOOK }}" \
             bun packages/db/scripts/seo-daily-check.ts

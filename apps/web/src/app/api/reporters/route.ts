@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, reporterActionSchema } from "@rayalaseema/db";
 import { requireCan, isAuthError, apiError } from "@/lib/api-utils";
@@ -67,8 +69,14 @@ function profileData(d: Record<string, unknown>) {
 //     /reporters UI can continue to "fetch all and paginate client-side"
 //     until PR 12 (TanStack Query) flips it to true cursor mode.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireCan("user.manage");
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const url = new URL(req.url);
     const cursor = url.searchParams.get("cursor") || "";
@@ -76,10 +84,7 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") || "500"), 1), 500);
     const includeTotal = url.searchParams.get("includeTotal") === "1" || !cursor;
 
-    const where: any = { role: "REPORTER" as const };
-    if (session.user.tenantId) {
-      where.tenantId = session.user.tenantId;
-    }
+    const where: any = { role: "REPORTER" as const, tenantId: session.user.tenantId ?? null };
     // Stable ordering for cursor pagination - createdAt + id tiebreaker.
     const orderBy = [{ createdAt: "desc" as const }, { id: "desc" as const }];
     const include = {
@@ -94,7 +99,7 @@ export async function GET(req: NextRequest) {
     } as const;
 
     const decryptAll = (rows: any[]) =>
-      rows.map((j) => ({ ...j, reporterProfile: decryptProfileFields(j.reporterProfile) }));
+      rows.map(({ passwordHash: _passwordHash, ...j }) => ({ ...j, reporterProfile: decryptProfileFields(j.reporterProfile) }));
 
     // Cursor mode.
     if (cursor) {
@@ -110,7 +115,7 @@ export async function GET(req: NextRequest) {
       const hasMore = rows.length > limit;
       const items = decryptAll(hasMore ? rows.slice(0, limit) : rows);
       const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
-      return NextResponse.json({ items, hasMore, nextCursor, total, limit });
+      return screenPatchstackResponse((NextResponse.json({ items, hasMore, nextCursor, total, limit })), req, psProtection);
     }
 
     // Offset / default mode.
@@ -126,16 +131,22 @@ export async function GET(req: NextRequest) {
     const hasMore = rows.length > limit;
     const items = decryptAll(hasMore ? rows.slice(0, limit) : rows);
     const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
-    return NextResponse.json({ items, hasMore, nextCursor, total, page, limit });
+    return screenPatchstackResponse((NextResponse.json({ items, hasMore, nextCursor, total, page, limit })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
 // POST - create / update a journalist, approve/reject KYC, or reset a password
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireCan("user.manage");
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const rawBody = await req.json();
     // Discriminated-union validation: the `action` value picks which branch
@@ -144,13 +155,13 @@ export async function POST(req: NextRequest) {
     // keep their existing logic for backward compat.
     const parsed = reporterActionSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "Invalid request body",
           fieldErrors: parsed.error.flatten().fieldErrors,
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
     const body = parsed.data as any;
     const action = body.action as string;
@@ -159,14 +170,14 @@ export async function POST(req: NextRequest) {
     if (action === "create") {
       const d = (body.data || {}) as Record<string, unknown>;
       if (!d.name || !d.email || !d.password) {
-        return NextResponse.json({ error: "Name, email and password are required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Name, email and password are required" }, { status: 400 })), req, psProtection);
       }
       
       // Email format validation
       const email = String(d.email).trim().toLowerCase();
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
-        return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Invalid email format" }, { status: 400 })), req, psProtection);
       }
       
       // Phone validation (if provided)
@@ -174,12 +185,12 @@ export async function POST(req: NextRequest) {
         const phone = String(d.phone).trim();
         const phoneRegex = /^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/;
         if (!phoneRegex.test(phone)) {
-          return NextResponse.json({ error: "Invalid phone number format" }, { status: 400 });
+          return screenPatchstackResponse((NextResponse.json({ error: "Invalid phone number format" }, { status: 400 })), req, psProtection);
         }
       }
       
       const exists = await prisma.user.findUnique({ where: { email } });
-      if (exists) return NextResponse.json({ error: "Email already registered" }, { status: 400 });
+      if (exists) return screenPatchstackResponse((NextResponse.json({ error: "Email already registered" }, { status: 400 })), req, psProtection);
 
       // Single transaction: if the ReporterProfile insert fails (FK
       // violation, validation, etc.) the User insert rolls back too.
@@ -199,41 +210,41 @@ export async function POST(req: NextRequest) {
         await tx.reporterProfile.create({ data: { userId: created.id, ...profileData(d) } });
         return created;
       });
-      return NextResponse.json({ success: true, userId: user.id }, { status: 201 });
+      return screenPatchstackResponse((NextResponse.json({ success: true, userId: user.id }, { status: 201 })), req, psProtection);
     }
 
     // ---- update an existing journalist ----
     if (action === "update") {
       const userId = body.userId as string;
       const d = (body.data || {}) as Record<string, unknown>;
-      if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
+      if (!userId) return screenPatchstackResponse((NextResponse.json({ error: "userId required" }, { status: 400 })), req, psProtection);
       if (!d.name || !d.email) {
-        return NextResponse.json({ error: "Name and email are required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Name and email are required" }, { status: 400 })), req, psProtection);
       }
       const owner = await prisma.user.findFirst({
         where: { id: userId, role: "REPORTER", ...(session.user.tenantId ? { tenantId: session.user.tenantId } : {}) },
         select: { id: true },
       });
-      if (!owner) return NextResponse.json({ error: "Reporter not found" }, { status: 404 });
+      if (!owner) return screenPatchstackResponse((NextResponse.json({ error: "Reporter not found" }, { status: 404 })), req, psProtection);
 
       const email = String(d.email).trim().toLowerCase();
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(email)) {
-        return NextResponse.json({ error: "Invalid email format" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Invalid email format" }, { status: 400 })), req, psProtection);
       }
 
       if (d.phone) {
         const phone = String(d.phone).trim();
         const phoneRegex = /^[+]?[(]?[0-9]{1,4}[)]?[-\s.]?[(]?[0-9]{1,4}[)]?[-\s.]?[0-9]{1,9}$/;
         if (!phoneRegex.test(phone)) {
-          return NextResponse.json({ error: "Invalid phone number format" }, { status: 400 });
+          return screenPatchstackResponse((NextResponse.json({ error: "Invalid phone number format" }, { status: 400 })), req, psProtection);
         }
       }
 
       const dup = await prisma.user.findFirst({
         where: { email, NOT: { id: userId } },
       });
-      if (dup) return NextResponse.json({ error: "Email already in use by another account" }, { status: 400 });
+      if (dup) return screenPatchstackResponse((NextResponse.json({ error: "Email already in use by another account" }, { status: 400 })), req, psProtection);
 
       await prisma.user.update({
         where: { id: userId },
@@ -249,13 +260,13 @@ export async function POST(req: NextRequest) {
         update: profileData(d),
         create: { userId, ...profileData(d) },
       });
-      return NextResponse.json({ success: true });
+      return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
     }
 
     if (action === "delete") {
       const userIds = body.userIds as string[];
       if (!Array.isArray(userIds) || userIds.length === 0) {
-        return NextResponse.json({ error: "userIds required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "userIds required" }, { status: 400 })), req, psProtection);
       }
       const users = await prisma.user.findMany({
         where: { id: { in: userIds }, role: "REPORTER", ...(session.user.tenantId ? { tenantId: session.user.tenantId } : {}) },
@@ -292,12 +303,12 @@ export async function POST(req: NextRequest) {
       }
       // `deleted` retained in the response shape for any older client; the
       // value is the same idea (how many rows we acted on).
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         deactivated: deactivatable.length,
         deleted: deactivatable.length,
         skipped,
-      });
+      })), req, psProtection);
     }
 
     // ---- reactivate one or more journalists (undo a soft-delete) ----
@@ -306,7 +317,7 @@ export async function POST(req: NextRequest) {
     if (action === "activate") {
       const userIds = body.userIds as string[];
       if (!Array.isArray(userIds) || userIds.length === 0) {
-        return NextResponse.json({ error: "userIds required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "userIds required" }, { status: 400 })), req, psProtection);
       }
       const result = await prisma.user.updateMany({
         where: { id: { in: userIds }, role: "REPORTER", ...(session.user.tenantId ? { tenantId: session.user.tenantId } : {}) },
@@ -324,12 +335,12 @@ export async function POST(req: NextRequest) {
           }),
         ),
       );
-      return NextResponse.json({ success: true, activated: result.count });
+      return screenPatchstackResponse((NextResponse.json({ success: true, activated: result.count })), req, psProtection);
     }
 
     // ---- KYC + password actions (operate on a ReporterProfile) ----
     const { profileId, note } = body as { profileId?: string; note?: string };
-    if (!profileId) return NextResponse.json({ error: "profileId required" }, { status: 400 });
+    if (!profileId) return screenPatchstackResponse((NextResponse.json({ error: "profileId required" }, { status: 400 })), req, psProtection);
 
     const profileOwner = await prisma.reporterProfile.findFirst({
       where: {
@@ -339,7 +350,7 @@ export async function POST(req: NextRequest) {
       select: { id: true, userId: true, kycStatus: true },
     });
     if (!profileOwner) {
-      return NextResponse.json({ error: "Reporter profile not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Reporter profile not found" }, { status: 404 })), req, psProtection);
     }
 
     if (action === "verify") {
@@ -359,7 +370,7 @@ export async function POST(req: NextRequest) {
     } else if (action === "reject") {
       const trimmedNote = typeof note === "string" ? note.trim() : "";
       if (!trimmedNote) {
-        return NextResponse.json({ error: "Rejection reason is required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Rejection reason is required" }, { status: 400 })), req, psProtection);
       }
       const prior = profileOwner;
       await prisma.reporterProfile.update({
@@ -382,10 +393,10 @@ export async function POST(req: NextRequest) {
       const oneTime = (body as { oneTime?: unknown }).oneTime === true;
 
       if (customPassword && customPassword.length < 8) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: "Password must be at least 8 characters" },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
 
       const password = customPassword || generateTempPassword();
@@ -415,13 +426,13 @@ export async function POST(req: NextRequest) {
       // `tempPassword` kept for backward-compat with any older caller; the
       // new modal reads `password` (plus the oneTime echo so it can show the
       // right confirmation banner).
-      return NextResponse.json({ success: true, password, tempPassword: password, oneTime });
+      return screenPatchstackResponse((NextResponse.json({ success: true, password, tempPassword: password, oneTime })), req, psProtection);
     } else {
-      return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid action" }, { status: 400 })), req, psProtection);
     }
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

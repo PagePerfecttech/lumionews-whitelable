@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, seedEpaperTemplates } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -27,8 +29,14 @@ export const dynamic = "force-dynamic";
 // Operator then reviews the edition in the drag-swap editor and clicks
 // Publish (which calls the existing render endpoint to produce the final PDF).
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   // KYC gate - generating an edition is an editorial-publishing action.
   // ADMIN bypasses; everyone else must be VERIFIED. Returns 403 with
   // { kycRequired: true } which the client surfaces as a red toast.
@@ -37,20 +45,20 @@ export async function POST(req: NextRequest) {
       { id: session.user.id, role: session.user.role },
       "generate the edition",
     );
-    if (block) return block;
+    if (block) return screenPatchstackResponse((block), req, psProtection);
   }
   try {
     const body = await req.json().catch(() => ({}));
     const dateStr = (body?.date as string) || new Date().toISOString().slice(0, 10);
     const date = new Date(`${dateStr}T00:00:00.000Z`);
     if (isNaN(date.getTime())) {
-      return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid date" }, { status: 400 })), req, psProtection);
     }
     // No future-dated editions: an edition is filled from already-published
     // articles, so a future date would silently fill with today's news.
     const todayUtc = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`);
     if (date.getTime() > todayUtc.getTime()) {
-      return NextResponse.json({ error: "Cannot create a future-dated edition. Pick today or an earlier date." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Cannot create a future-dated edition. Pick today or an earlier date." }, { status: 400 })), req, psProtection);
     }
 
     // Content window for this edition: the cover date's calendar day in IST
@@ -91,7 +99,7 @@ export async function POST(req: NextRequest) {
       });
     }
     if (templates.length === 0) {
-      return NextResponse.json({ error: "No active templates found. Please seed templates first." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "No active templates found. Please seed templates first." }, { status: 400 })), req, psProtection);
     }
 
     const { volumeNumber, issueNumber } = await computeVolumeIssue(date, tenantId);
@@ -255,7 +263,7 @@ export async function POST(req: NextRequest) {
     // source block's new capacity (buildContinuations's refresh pass).
     if (pagesAdjusted > 0) await buildContinuations(edition.id);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       editionId: edition.id,
       date: dateStr,
       pageCount: pageNumber,
@@ -265,8 +273,8 @@ export async function POST(req: NextRequest) {
       continuationsCreated,
       pagesAdjusted,
       pages: summary,
-    });
+    })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

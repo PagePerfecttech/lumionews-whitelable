@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // /api/payments/[id]/pay - admin flips an APPROVED payment to PAID after the
 // real bank transfer has gone out. Captures the transactionId + paymentMethod
 // for the reporter to see ("Settled - paid on 2026-05-26 via UPI · txn123").
@@ -15,8 +17,14 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id: paymentId } = await params;
     const body = await req.json().catch(() => ({}));
@@ -24,10 +32,10 @@ export async function POST(
     const transactionId: string | undefined = body.transactionId?.toString().trim() || undefined;
 
     if (!paymentMethod || !VALID_METHODS.includes(paymentMethod)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: `paymentMethod required (one of: ${VALID_METHODS.join(", ")})` },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const userId = session.user.id;
@@ -73,11 +81,11 @@ export async function POST(
       return updated;
     });
 
-    return NextResponse.json(result);
+    return screenPatchstackResponse((NextResponse.json(result)), req, psProtection);
   } catch (error: any) {
     if (error?.status) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return screenPatchstackResponse((NextResponse.json({ error: error.message }, { status: error.status })), req, psProtection);
     }
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

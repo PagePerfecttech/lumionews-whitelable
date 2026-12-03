@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../patchstack.next";
 // Section sitemap - every non-dated URL on the site.
 //
 // Split out of the old flat sitemap.xml so the hub pages that actually carry
@@ -43,7 +45,13 @@ const TRUST_PAGES = [
   "privacy", "terms",
 ];
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const tWhere = getTenantContentWhere(reqTenant);
   const siteUrl = reqTenant.siteUrl;
@@ -185,12 +193,12 @@ export async function GET() {
 ${urls.join("\n")}
 </urlset>`;
 
-  return new Response(xml, {
+  return screenPatchstackResponse((new Response(xml, {
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       "X-Sitemap-Urls": String(urls.length),
     },
-  });
+  })), psRequest, psProtection);
 }

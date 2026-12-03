@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { rateLimit } from "@/lib/rate-limit";
@@ -11,18 +13,24 @@ import crypto from "crypto";
 // IP + UA get sha256'd into a single short hash so we can approximate uniques
 // without storing PII.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     // Rate limit to prevent analytics poisoning (10 requests per minute per IP)
     const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "epaper-track" });
-    if (limited) return limited;
+    if (limited) return screenPatchstackResponse((limited), req, psProtection);
 
     const reqTenant = await resolveRequestTenant();
     const isEpaperAllowed = await isFeatureAllowed("enableEpaper", reqTenant.slug || undefined);
-    if (!isEpaperAllowed) return NextResponse.json({ ok: false }, { status: 403 });
+    if (!isEpaperAllowed) return screenPatchstackResponse((NextResponse.json({ ok: false }, { status: 403 })), req, psProtection);
 
     const body = await req.json().catch(() => null);
     if (!body?.editionId || typeof body?.pageNumber !== "number") {
-      return NextResponse.json({ ok: false }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ ok: false }, { status: 400 })), req, psProtection);
     }
 
     // Validate input types and ranges
@@ -31,17 +39,17 @@ export async function POST(req: NextRequest) {
     const articleSlug = body.articleSlug ? String(body.articleSlug).trim().slice(0, 200) : null;
 
     if (!editionId || editionId.length > 100) {
-      return NextResponse.json({ ok: false }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ ok: false }, { status: 400 })), req, psProtection);
     }
     if (pageNumber > 1000) { // Sanity check - ePapers shouldn't exceed 1000 pages
-      return NextResponse.json({ ok: false }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ ok: false }, { status: 400 })), req, psProtection);
     }
 
     const edition = await prisma.epaperEdition.findFirst({
       where: { id: editionId, ...getTenantContentWhere(reqTenant) },
       select: { id: true },
     });
-    if (!edition) return NextResponse.json({ ok: false }, { status: 404 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ ok: false }, { status: 404 })), req, psProtection);
 
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "0.0.0.0";
     const ua = req.headers.get("user-agent") || "";
@@ -57,9 +65,9 @@ export async function POST(req: NextRequest) {
         ipHash,
       },
     });
-    return NextResponse.json({ ok: true });
+    return screenPatchstackResponse((NextResponse.json({ ok: true })), req, psProtection);
   } catch {
     // Swallow - never break the viewer over telemetry
-    return NextResponse.json({ ok: false });
+    return screenPatchstackResponse((NextResponse.json({ ok: false })), req, psProtection);
   }
 }

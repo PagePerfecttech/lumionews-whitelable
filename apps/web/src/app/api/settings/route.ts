@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@rayalaseema/db";
@@ -13,9 +15,15 @@ const SECRET_CONFIG_KEYS = new Set([
   "openai_api_key",
 ]);
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     const tenantId = session.user.tenantId;
     const configs = await prisma.siteConfig.findMany({
@@ -75,19 +83,31 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json(map);
+    return screenPatchstackResponse((NextResponse.json(map)), psRequest, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), psRequest, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
-  return PUT(req);
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  return screenPatchstackResponse((PUT(req)), req, psProtection);
 }
 
 export async function PUT(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
 
@@ -118,7 +138,14 @@ export async function PUT(req: NextRequest) {
 
     const { encryptSecret } = await import("@/lib/crypto/secrets");
 
+    const COLOR_CONFIG_KEYS = new Set(["brand_color", "primary_color", "theme_color", "accent_color", "brand_color_dark"]);
     for (const [key, value] of Object.entries(body)) {
+      if (!/^[a-zA-Z0-9_.-]{1,64}$/.test(key)) continue;
+      if (COLOR_CONFIG_KEYS.has(key) && value !== undefined && value !== null && String(value).trim() !== "") {
+        if (!/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(String(value).trim())) {
+          return screenPatchstackResponse((NextResponse.json({ error: `Invalid color value for ${key}` }, { status: 400 })), req, psProtection);
+        }
+      }
       if (SECRET_CONFIG_KEYS.has(key)) {
         const strVal = String(value ?? "");
         if (!strVal || strVal.startsWith("••••")) continue;
@@ -139,22 +166,11 @@ export async function PUT(req: NextRequest) {
       });
     }
 
-    // Sync BYOK Storage, Branding & API Keys to Tenant model (strictly prefer sessionTenantId)
-    const tenantSlug = req.headers.get("x-tenant-slug");
-    const tenantCustomDomain = req.headers.get("x-tenant-custom-domain");
-    let resolvedTenantSlug: string | null = tenantSlug;
+    // Sync BYOK Storage, Branding & API Keys to Tenant model (strictly bind to authenticated sessionTenantId)
+    let resolvedTenantSlug: string | null = null;
 
-    if (sessionTenantId || tenantSlug || tenantCustomDomain) {
-      const tenant = sessionTenantId
-        ? await prisma.tenant.findUnique({ where: { id: sessionTenantId } })
-        : await prisma.tenant.findFirst({
-          where: {
-            OR: [
-              ...(tenantSlug ? [{ slug: tenantSlug }] : []),
-              ...(tenantCustomDomain ? [{ customDomain: tenantCustomDomain }] : []),
-            ],
-          },
-        });
+    if (sessionTenantId) {
+      const tenant = await prisma.tenant.findUnique({ where: { id: sessionTenantId } });
 
       if (tenant) {
         resolvedTenantSlug = tenant.slug;
@@ -175,10 +191,10 @@ export async function PUT(req: NextRequest) {
           const rawDomain = String(body.custom_domain || "").trim();
           const cleanedDomain = rawDomain ? sanitizeCustomDomain(rawDomain) : null;
           if (rawDomain && !cleanedDomain) {
-            return NextResponse.json(
+            return screenPatchstackResponse((NextResponse.json(
               { error: "Invalid custom domain format. Enter a hostname like news.yourdomain.com." },
               { status: 400 },
-            );
+            )), req, psProtection);
           }
           if (cleanedDomain) {
             const conflict = await prisma.tenant.findFirst({
@@ -186,10 +202,10 @@ export async function PUT(req: NextRequest) {
               select: { id: true },
             });
             if (conflict) {
-              return NextResponse.json(
+              return screenPatchstackResponse((NextResponse.json(
                 { error: "This custom domain is already assigned to another publication." },
                 { status: 409 },
-              );
+              )), req, psProtection);
             }
           }
           if (cleanedDomain !== tenant.customDomain) {
@@ -261,8 +277,8 @@ export async function PUT(req: NextRequest) {
       );
     } catch { }
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

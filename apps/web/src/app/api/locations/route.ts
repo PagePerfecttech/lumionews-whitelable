@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { ALL_TELUGU_DISTRICTS } from "@rayalaseema/config";
@@ -11,8 +13,14 @@ export const dynamic = "force-dynamic";
 // Ensures all 59 districts of Andhra Pradesh (26) and Telangana (33) and real DB
 // constituencies are always present so location pickers and FK saves work reliably.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const { searchParams } = new URL(req.url);
@@ -86,15 +94,21 @@ export async function GET(req: NextRequest) {
       return a.nameEn.localeCompare(b.nameEn);
     });
 
-    return NextResponse.json(enrichedDistricts);
+    return screenPatchstackResponse((NextResponse.json(enrichedDistricts)), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -102,19 +116,23 @@ export async function POST(req: NextRequest) {
 
     if (action === "sync") {
       const stats = await ensureAllTeluguDistricts(true);
-      return NextResponse.json({ success: true, ...stats });
+      return screenPatchstackResponse((NextResponse.json({ success: true, ...stats })), req, psProtection);
+    }
+
+    if ((action === "toggle_district" || action === "add_constituency") && session.user.tenantId) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Global location changes require platform administrator privileges" }, { status: 403 })), req, psProtection);
     }
 
     if (action === "toggle_district") {
       const id = String(body.id || "");
       const active = Boolean(body.active);
-      if (!id) return NextResponse.json({ error: "District id required" }, { status: 400 });
+      if (!id) return screenPatchstackResponse((NextResponse.json({ error: "District id required" }, { status: 400 })), req, psProtection);
       const updated = await prisma.district.update({
         where: { id },
         data: { active },
         select: { id: true, active: true },
       });
-      return NextResponse.json({ success: true, district: updated });
+      return screenPatchstackResponse((NextResponse.json({ success: true, district: updated })), req, psProtection);
     }
 
     if (action === "add_constituency") {
@@ -122,17 +140,17 @@ export async function POST(req: NextRequest) {
       const name = String(body.name || "").trim();
       const nameEn = String(body.nameEn || "").trim() || name;
       if (!districtId || !name) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: "districtId and Telugu/display name are required" },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
       const district = await prisma.district.findUnique({
         where: { id: districtId },
         select: { id: true, slug: true },
       });
       if (!district) {
-        return NextResponse.json({ error: "District not found" }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ error: "District not found" }, { status: 404 })), req, psProtection);
       }
       const baseSlug = sanitizeSlug(`${district.slug}-${nameEn || name}`) || `${district.slug}-${Date.now()}`;
       const existing = await prisma.constituency.findUnique({ where: { slug: baseSlug }, select: { id: true } });
@@ -148,11 +166,11 @@ export async function POST(req: NextRequest) {
           active: true,
         },
       });
-      return NextResponse.json({ success: true, constituency: created }, { status: 201 });
+      return screenPatchstackResponse((NextResponse.json({ success: true, constituency: created }, { status: 201 })), req, psProtection);
     }
 
-    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unknown action" }, { status: 400 })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

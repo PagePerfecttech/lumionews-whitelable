@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@rayalaseema/db";
 import { expandDynamicBlocks } from "@/lib/visual-dynamic-blocks";
-import { sanitizeArticleHtml } from "@/lib/sanitize";
+import { sanitizeArticleHtml, sanitizeCss } from "@/lib/sanitize";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +45,7 @@ export default async function VisualPageRender({ params }: { params: Promise<{ s
       {/* Base card styling first, then the page's own CSS so the admin's
           Style-Manager edits override the defaults. */}
       {dynamicCss ? <style dangerouslySetInnerHTML={{ __html: dynamicCss }} /> : null}
-      {page.css ? <style dangerouslySetInnerHTML={{ __html: page.css }} /> : null}
+      {page.css ? <style dangerouslySetInnerHTML={{ __html: sanitizeCss(page.css) }} /> : null}
       <div dangerouslySetInnerHTML={{ __html: sanitizeArticleHtml(html) }} />
     </>
   );

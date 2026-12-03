@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // GET /api/og-photo/[slug] - the article's featured photo as a 1200x630 JPEG
 // for social link previews.
 //
@@ -15,6 +17,12 @@ import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenan
 export const runtime = "nodejs";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { slug } = await params;
   const reqTenant = await resolveRequestTenant();
   const tWhere = getTenantContentWhere(reqTenant);
@@ -25,7 +33,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
 
   const siteUrl = reqTenant.siteUrl;
   if (!article?.featuredImage) {
-    return NextResponse.redirect(`${siteUrl}/api/og/${slug}`, 302);
+    return screenPatchstackResponse((NextResponse.redirect(`${siteUrl}/api/og/${slug}`, 302)), _req, psProtection);
   }
 
   try {
@@ -42,7 +50,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
       .jpeg({ quality: 80, mozjpeg: true })
       .toBuffer();
 
-    return new NextResponse(new Uint8Array(jpeg), {
+    return screenPatchstackResponse((new NextResponse(new Uint8Array(jpeg), {
       headers: {
         "Content-Type": "image/jpeg",
         // 7 days at the CDN - same policy as the text card. A changed
@@ -51,10 +59,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ slu
         "Cache-Control": "public, max-age=604800, s-maxage=604800, immutable",
         Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       },
-    });
+    })), _req, psProtection);
   } catch {
     // Any conversion/fetch failure degrades to the branded text card rather
     // than a broken preview.
-    return NextResponse.redirect(`${siteUrl}/api/og/${slug}`, 302);
+    return screenPatchstackResponse((NextResponse.redirect(`${siteUrl}/api/og/${slug}`, 302)), _req, psProtection);
   }
 }

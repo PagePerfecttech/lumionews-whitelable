@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 // Self-update endpoint used by /profile/<section> edit pages.
 //
 // Any authenticated user (ADMIN / EDITOR / SUB_EDITOR / USER) can PUT their
@@ -10,7 +12,7 @@
 // also rewrites the ReporterProfile row.
 
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { requireAuth, isAuthError } from "@/lib/api-utils";
 import { prisma } from "@rayalaseema/db";
 import { z } from "zod";
 
@@ -64,32 +66,37 @@ const profileUpdateSchema = z
   .strict();
 
 export async function PUT(req: Request) {
-  const session = await auth();
-  const userId = (session?.user as any)?.id as string | undefined;
-  const role = (session?.user as any)?.role as string | undefined;
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const authResult = await requireAuth();
+  if (isAuthError(authResult)) return screenPatchstackResponse((authResult), req, psProtection);
+  const userId = authResult.user.id;
+  const role = authResult.user.role;
+  const tenantId = authResult.user.tenantId ?? null;
   if (role === "REPORTER") {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: "Reporters update profile via /api/reporter/profile" },
       { status: 400 },
-    );
+    )), req, psProtection);
   }
 
   let body: unknown;
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Invalid JSON" }, { status: 400 })), req, psProtection);
   }
 
   const parsed = profileUpdateSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: "Invalid input", details: parsed.error.issues },
       { status: 400 },
-    );
+    )), req, psProtection);
   }
 
   const { assignedCategoryIds, ...rest } = parsed.data;
@@ -111,7 +118,7 @@ export async function PUT(req: Request) {
       // Validate the IDs exist - silently drop unknowns rather than 400 so
       // a stale client doesn't fail the whole save over one deleted row.
       const valid = await tx.category.findMany({
-        where: { id: { in: assignedCategoryIds } },
+        where: { id: { in: assignedCategoryIds }, tenantId },
         select: { id: true },
       });
       const validIds = new Set(valid.map((c) => c.id));
@@ -128,5 +135,5 @@ export async function PUT(req: Request) {
     }
   });
 
-  return NextResponse.json({ ok: true });
+  return screenPatchstackResponse((NextResponse.json({ ok: true })), req, psProtection);
 }

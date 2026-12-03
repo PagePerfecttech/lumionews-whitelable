@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // Self-serve password change for any signed-in admin-app user. Used by:
 //   - /change-password page (forced when User.mustChangePassword is true)
 //   - "Change password" link in user profile / settings (future)
@@ -32,37 +34,43 @@ const bodySchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const blocked = await rateLimit(req, {
     maxRequests: 10,
     windowMs: 15 * 60 * 1000,
     prefix: "change_password",
   });
-  if (blocked) return blocked;
+  if (blocked) return screenPatchstackResponse((blocked), req, psProtection);
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const raw = await req.json();
     const parsed = bodySchema.safeParse(raw);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Invalid request body", fieldErrors: parsed.error.flatten().fieldErrors },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
     const { currentPassword, newPassword } = parsed.data;
 
     if (currentPassword === newPassword) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "New password must be different from your current password", fieldErrors: { newPassword: ["Must differ from current password"] } },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
       select: { id: true, passwordHash: true },
     });
-    if (!user) return NextResponse.json({ error: "Account not found" }, { status: 404 });
+    if (!user) return screenPatchstackResponse((NextResponse.json({ error: "Account not found" }, { status: 404 })), req, psProtection);
 
     const ok = await compare(currentPassword, user.passwordHash);
     if (!ok) {
@@ -74,10 +82,10 @@ export async function POST(req: NextRequest) {
         actor: session.user,
         req,
       });
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Current password is incorrect", fieldErrors: { currentPassword: ["Incorrect password"] } },
         { status: 403 },
-      );
+      )), req, psProtection);
     }
 
     const newHash = await hash(newPassword, 12);
@@ -94,8 +102,8 @@ export async function POST(req: NextRequest) {
       req,
     });
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

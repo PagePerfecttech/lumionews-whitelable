@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // Per-month article sitemap shard, served publicly at /sitemap-YYYY-MM.xml.
 //
 // The public path is a literal file name, not this route's path - next.config
@@ -16,10 +18,16 @@ import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenan
 export const dynamic = "force-dynamic";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ month: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { month } = await params;
 
   if (!MONTH_PATTERN.test(month)) {
-    return new Response("Not found", { status: 404 });
+    return screenPatchstackResponse((new Response("Not found", { status: 404 })), _req, psProtection);
   }
 
   const reqTenant = await resolveRequestTenant();
@@ -81,7 +89,7 @@ ${urls.join("\n")}
   const closed = month < currentMonth();
   const maxAge = closed ? 86400 : 300;
 
-  return new Response(xml, {
+  return screenPatchstackResponse((new Response(xml, {
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": `public, max-age=${maxAge}, s-maxage=${maxAge}`,
@@ -89,5 +97,5 @@ ${urls.join("\n")}
       "X-Sitemap-Shard": month,
       "X-Sitemap-Urls": String(urls.length),
     },
-  });
+  })), _req, psProtection);
 }

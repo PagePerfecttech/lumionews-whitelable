@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
@@ -5,6 +7,7 @@ import { processImageBuffer } from "@/lib/image-process";
 import { queueMirror, type MirrorRole } from "@/lib/sharepoint";
 import { isSuperAdminAuthenticated } from "@/lib/superadmin-guard";
 import { saveBrandingAssetToServer } from "@/lib/local-branding-storage";
+import { detectImageFormat, sanitizeSvgBuffer } from "@/lib/image-sniff";
 
 const VALID_ROLES = new Set<MirrorRole>(["cover", "body", "gallery", "thumb", "video"]);
 
@@ -24,18 +27,24 @@ const BRANDING_EXT_BY_TYPE: Record<string, string> = {
 };
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const isSuper = await isSuperAdminAuthenticated(req);
   let sessionUser: any = null;
   if (!isSuper) {
     const session = await requireAuth();
-    if (isAuthError(session)) return session;
+    if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
     sessionUser = session.user;
   }
 
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File;
-    if (!file) return NextResponse.json({ error: "No file provided" }, { status: 400 });
+    if (!file) return screenPatchstackResponse((NextResponse.json({ error: "No file provided" }, { status: 400 })), req, psProtection);
 
     const purpose = String(formData.get("purpose") || "").trim().toLowerCase();
     const roleRaw = String(formData.get("role") || "body").trim().toLowerCase();
@@ -48,7 +57,7 @@ export async function POST(req: NextRequest) {
       roleRaw === "favicon";
 
     if (file.size > 5 * 1024 * 1024) {
-      return NextResponse.json({ error: "File too large (max 5MB)" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "File too large (max 5MB)" }, { status: 400 })), req, psProtection);
     }
 
     const userTenantId = (sessionUser?.tenantId as string | null | undefined) ?? null;
@@ -56,19 +65,22 @@ export async function POST(req: NextRequest) {
 
     // 1. Branding assets (logos & favicons) -> Server Local Storage
     if (isBranding) {
-      const extFromMime = BRANDING_EXT_BY_TYPE[file.type];
-      const extFromName = file.name.split(".").pop()?.toLowerCase() || "";
-      const ext = extFromMime || (["png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "svg"].includes(extFromName) ? extFromName : "");
-      if (!ext) {
-        return NextResponse.json(
-          { error: "Only PNG, JPEG, WebP, GIF, AVIF, ICO, or SVG allowed for logos/favicons" },
+      let buf: Buffer = Buffer.from(await file.arrayBuffer());
+      const sniffed = detectImageFormat(buf);
+      if (!sniffed) {
+        return screenPatchstackResponse((NextResponse.json(
+          { error: "File contents do not match a valid PNG, JPEG, WebP, GIF, AVIF, ICO, or SVG image" },
           { status: 400 }
-        );
+        )), req, psProtection);
       }
+      if (sniffed.mime === "image/svg+xml") {
+        buf = sanitizeSvgBuffer(buf);
+      }
+      const ext = sniffed.ext;
 
-      const buf = Buffer.from(await file.arrayBuffer());
-      let tenantKey = tenantSlug || "platform";
-      if (userTenantId && !tenantSlug) {
+      // Never trust x-tenant-slug from a tenant admin; only superadmins can specify tenantSlug directly
+      let tenantKey = isSuper && tenantSlug ? tenantSlug : "platform";
+      if (userTenantId) {
         const { prisma } = await import("@rayalaseema/db");
         const t = await prisma.tenant.findUnique({ where: { id: userTenantId }, select: { slug: true } });
         if (t?.slug) tenantKey = t.slug;
@@ -81,33 +93,34 @@ export async function POST(req: NextRequest) {
         assetType,
       });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         url: saved.url,
         storage: "server-local",
         size: buf.length,
-      });
+      })), req, psProtection);
     }
 
     // 2. Media content (articles, galleries, ads, ePaper) -> Cloudflare R2
-    if (!EXT_BY_TYPE[file.type]) {
-      return NextResponse.json({ error: "Only JPEG, PNG, WebP, GIF, AVIF allowed" }, { status: 400 });
-    }
-
-    const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
-    if (!blobConfigured() && !tenantOverrides?.endpoint) {
-      return NextResponse.json({ error: "Cloudflare R2 storage not configured" }, { status: 503 });
-    }
-
     const inBuf: Buffer = Buffer.from(await file.arrayBuffer());
+    const sniffedMedia = detectImageFormat(inBuf);
+    if (!sniffedMedia || !EXT_BY_TYPE[sniffedMedia.mime]) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid image payload; only JPEG, PNG, WebP, GIF, AVIF allowed" }, { status: 400 })), req, psProtection);
+    }
+
+    const effectiveTenantScope = userTenantId || (isSuper ? tenantSlug : null) || null;
+    const tenantOverrides = await resolveTenantStorageOverrides(effectiveTenantScope);
+    if (!blobConfigured() && !tenantOverrides?.endpoint) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Cloudflare R2 storage not configured" }, { status: 503 })), req, psProtection);
+    }
 
     // Strip EXIF (GPS / camera body / original photographer) + stamp our
     // copyright + force orientation upright. GIFs skip processing - sharp
-    // would collapse the animation to a single frame.
+    // would collapse the animation to a single frame. Fail-closed on corrupt raster payloads.
     let outBuf: Buffer = inBuf;
-    let outCt: string = file.type;
-    let outExt: string = EXT_BY_TYPE[file.type];
+    let outCt: string = sniffedMedia.mime;
+    let outExt: string = EXT_BY_TYPE[sniffedMedia.mime];
     let origWidth = 0;
-    if (file.type !== "image/gif") {
+    if (sniffedMedia.mime !== "image/gif") {
       try {
         const p = await processImageBuffer(inBuf);
         outBuf = p.buffer;
@@ -115,7 +128,8 @@ export async function POST(req: NextRequest) {
         outExt = p.ext;
         origWidth = p.origWidth;
       } catch (e) {
-        console.warn("[upload] processImageBuffer failed, uploading raw:", e);
+        console.warn("[upload] processImageBuffer rejected payload:", e);
+        return screenPatchstackResponse((NextResponse.json({ error: "Image could not be processed or is corrupted" }, { status: 400 })), req, psProtection);
       }
     }
 
@@ -140,7 +154,7 @@ export async function POST(req: NextRequest) {
     // Low-resolution warning (don't block) - a small image looks blurry shown
     // large. 800px is the floor for a featured/hero image.
     const lowRes = origWidth > 0 && origWidth < 800;
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       url,
       storage: "cloudflare-r2",
       size: outBuf.length,
@@ -148,8 +162,8 @@ export async function POST(req: NextRequest) {
       ...(lowRes
         ? { warning: `This image is only ${origWidth}px wide and may look blurry when published. Use an image at least 800px wide, or click Upscale to enlarge it.` }
         : {}),
-    });
+    })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

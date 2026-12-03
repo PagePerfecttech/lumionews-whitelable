@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -6,15 +8,21 @@ import { createSnapshot } from "@/lib/epaper/snapshots";
 // DELETE /api/epaper/pages/[id]
 // Removes the page and closes the gap in pageNumber sequence.
 export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const page = await prisma.epaperPage.findFirst({
       where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
     });
-    if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+    if (!page) return screenPatchstackResponse((NextResponse.json({ error: "Page not found" }, { status: 404 })), _, psProtection);
 
     await createSnapshot(page.editionId, "manual", { note: `Auto: before delete page ${page.pageNumber}`, snappedById: session.user.id });
 
@@ -38,24 +46,30 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
       where: { id: page.editionId },
       data: { pageCount: { decrement: 1 }, status: "draft" },
     });
-    return NextResponse.json({ ok: true });
+    return screenPatchstackResponse((NextResponse.json({ ok: true })), _, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), _, psProtection);
   }
 }
 
 // POST /api/epaper/pages/[id]/duplicate
 // Inserts a copy of the page directly AFTER itself.
 export async function POST(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const src = await prisma.epaperPage.findFirst({
       where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
     });
-    if (!src) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+    if (!src) return screenPatchstackResponse((NextResponse.json({ error: "Page not found" }, { status: 404 })), _, psProtection);
 
     await createSnapshot(src.editionId, "manual", { note: `Auto: before duplicate page ${src.pageNumber}`, snappedById: session.user.id });
 
@@ -86,9 +100,9 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ id: s
       where: { id: src.editionId },
       data: { pageCount: { increment: 1 }, status: "draft" },
     });
-    return NextResponse.json(copy, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(copy, { status: 201 })), _, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), _, psProtection);
   }
 }
 
@@ -100,8 +114,14 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ id: s
 // (Layout-editing PATCH lives on /api/epaper/page/[id] - that's the
 // authoritative editor write path. This route handles the structural ops.)
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const body = await req.json();
@@ -109,20 +129,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const page = await prisma.epaperPage.findFirst({
       where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
     });
-    if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+    if (!page) return screenPatchstackResponse((NextResponse.json({ error: "Page not found" }, { status: 404 })), req, psProtection);
 
     if (typeof body.label === "string" && body.label.trim()) {
       const updated = await prisma.epaperPage.update({
         where: { id }, data: { label: body.label.trim() },
       });
-      return NextResponse.json(updated);
+      return screenPatchstackResponse((NextResponse.json(updated)), req, psProtection);
     }
 
     if (typeof body.moveTo === "number") {
       const target = Math.max(1, Math.floor(body.moveTo));
       const total = await prisma.epaperPage.count({ where: { editionId: page.editionId } });
       const dest = Math.min(target, total);
-      if (dest === page.pageNumber) return NextResponse.json(page);
+      if (dest === page.pageNumber) return screenPatchstackResponse((NextResponse.json(page)), req, psProtection);
 
       await createSnapshot(page.editionId, "manual", { note: `Auto: before move page ${page.pageNumber} → ${dest}`, snappedById: session.user.id });
 
@@ -157,11 +177,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
       const moved = await prisma.epaperPage.update({ where: { id }, data: { pageNumber: dest } });
       await prisma.epaperEdition.update({ where: { id: page.editionId }, data: { status: "draft" } });
-      return NextResponse.json(moved);
+      return screenPatchstackResponse((NextResponse.json(moved)), req, psProtection);
     }
 
-    return NextResponse.json({ error: "Provide label or moveTo" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Provide label or moveTo" }, { status: 400 })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

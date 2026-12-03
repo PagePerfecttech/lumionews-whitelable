@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // GET /api/images/search?q=...&provider=pexels|google
 //
 // Free image search for the editor's "Find image" panel. Two providers:
@@ -68,14 +70,20 @@ async function searchGoogle(query: string): Promise<Hit[]> {
 }
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim();
     const provider = (searchParams.get("provider") || "pexels").toLowerCase();
-    if (!q) return NextResponse.json({ error: "Query required" }, { status: 400 });
-    if (q.length > 200) return NextResponse.json({ error: "Query too long" }, { status: 400 });
+    if (!q) return screenPatchstackResponse((NextResponse.json({ error: "Query required" }, { status: 400 })), req, psProtection);
+    if (q.length > 200) return screenPatchstackResponse((NextResponse.json({ error: "Query too long" }, { status: 400 })), req, psProtection);
 
     let results: Hit[] = [];
     if (provider === "google") {
@@ -83,15 +91,15 @@ export async function GET(req: NextRequest) {
     } else {
       results = await searchPexels(q);
     }
-    return NextResponse.json({ provider, results });
+    return screenPatchstackResponse((NextResponse.json({ provider, results })), req, psProtection);
   } catch (e: any) {
     // Surface key-missing errors at 503 so the UI can prompt for env setup.
     if (/not configured/i.test(e?.message || "")) {
-      return NextResponse.json({ error: e.message }, { status: 503 });
+      return screenPatchstackResponse((NextResponse.json({ error: e.message }, { status: 503 })), req, psProtection);
     }
     // Image search upstream errors are not sensitive - surface the message so
     // the admin can see "API not enabled / wrong cx / image search off" etc.
     console.error("[images/search]", e);
-    return NextResponse.json({ error: e?.message || "Image search failed" }, { status: 502 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Image search failed" }, { status: 502 })), req, psProtection);
   }
 }

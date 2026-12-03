@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -10,8 +12,14 @@ import { pingWebRevalidate } from "@/lib/revalidate-web";
  * Idempotently restores any missing standard news categories for the signed-in tenant (or platform default).
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const tenantId: string | null = session.user.tenantId ?? null;
@@ -30,12 +38,12 @@ export async function POST(req: NextRequest) {
     const slugForTag = tenant?.slug ?? req.headers.get("x-tenant-slug");
     pingWebRevalidate([], slugForTag, [categoriesTag(slugForTag)]);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       created,
       total: categoryIds.length,
-    });
+    })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

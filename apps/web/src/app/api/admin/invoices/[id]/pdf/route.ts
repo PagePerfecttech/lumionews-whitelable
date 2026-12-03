@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
@@ -9,8 +11,14 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const session = await requireAuth(["ADMIN"], { allowSuspendedTenant: true });
+  if (isAuthError(session)) return screenPatchstackResponse((session), _req, psProtection);
 
   const { id } = await params;
   const tenantId = (session.user as any)?.tenantId as string | undefined;
@@ -22,7 +30,7 @@ export async function GET(
   });
 
   if (!invoice || (role !== "SUPER_ADMIN" && invoice.tenantId !== tenantId)) {
-    return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Invoice not found" }, { status: 404 })), _req, psProtection);
   }
 
   const pdfDoc = await PDFDocument.create();
@@ -66,12 +74,12 @@ export async function GET(
   }
 
   const pdfBytes = await pdfDoc.save();
-  return new NextResponse(new Uint8Array(pdfBytes), {
+  return screenPatchstackResponse((new NextResponse(new Uint8Array(pdfBytes), {
     status: 200,
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `attachment; filename="invoice-${invoice.invoiceNumber}.pdf"`,
       "Cache-Control": "private, no-store",
     },
-  });
+  })), _req, psProtection);
 }

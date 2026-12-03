@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireSuperAdmin } from "@/lib/superadmin-guard";
@@ -19,8 +21,14 @@ function makeSlug(input: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const tenants = await prisma.tenant.findMany({
@@ -64,18 +72,24 @@ export async function GET(req: NextRequest) {
       take: 20,
     });
 
-    return NextResponse.json({ success: true, tenants: mapped, recentLogs });
+    return screenPatchstackResponse((NextResponse.json({ success: true, tenants: mapped, recentLogs })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Failed to load syndicate targets" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const body = await req.json();
@@ -90,10 +104,10 @@ export async function POST(req: NextRequest) {
     const targetMode = body.tenantIds;
 
     if (!title || title.length < 4) {
-      return NextResponse.json({ success: false, error: "Headline is required (min 4 chars)" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Headline is required (min 4 chars)" }, { status: 400 })), req, psProtection);
     }
     if (!articleBody || articleBody.length < 10) {
-      return NextResponse.json({ success: false, error: "Article body is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Article body is required" }, { status: 400 })), req, psProtection);
     }
 
     const whereTenant =
@@ -104,7 +118,7 @@ export async function POST(req: NextRequest) {
         : null;
 
     if (!whereTenant) {
-      return NextResponse.json({ success: false, error: "Select at least one target tenant" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Select at least one target tenant" }, { status: 400 })), req, psProtection);
     }
 
     const tenants = await prisma.tenant.findMany({
@@ -119,7 +133,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (tenants.length === 0) {
-      return NextResponse.json({ success: false, error: "No matching tenants found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "No matching tenants found" }, { status: 404 })), req, psProtection);
     }
 
     const results: Array<{
@@ -264,16 +278,16 @@ export async function POST(req: NextRequest) {
       })
       .catch(() => {});
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       publishedCount: results.length,
       results,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[SuperAdmin Syndicate Error]:", err);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Failed to publish syndicated news" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }

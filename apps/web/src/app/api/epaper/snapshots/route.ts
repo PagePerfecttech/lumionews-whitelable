@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -6,17 +8,23 @@ import { createSnapshot } from "@/lib/epaper/snapshots";
 // GET /api/epaper/snapshots?editionId=...
 // Lists snapshots for the editor's History panel, newest first.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const editionId = req.nextUrl.searchParams.get("editionId");
-    if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+    if (!editionId) return screenPatchstackResponse((NextResponse.json({ error: "editionId required" }, { status: 400 })), req, psProtection);
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const edition = await prisma.epaperEdition.findFirst({
       where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
       select: { id: true },
     });
-    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
     const rows = await prisma.epaperEditionSnapshot.findMany({
       where: { editionId },
       orderBy: { createdAt: "desc" },
@@ -29,9 +37,9 @@ export async function GET(req: NextRequest) {
       },
       take: 100,
     });
-    return NextResponse.json({ snapshots: rows });
+    return screenPatchstackResponse((NextResponse.json({ snapshots: rows })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }
 
@@ -39,24 +47,30 @@ export async function GET(req: NextRequest) {
 // Body: { editionId, note? }
 // Manual snapshot from the History panel's "Snapshot now" button.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
     const editionId = body?.editionId as string;
-    if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+    if (!editionId) return screenPatchstackResponse((NextResponse.json({ error: "editionId required" }, { status: 400 })), req, psProtection);
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const edition = await prisma.epaperEdition.findFirst({
       where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
       select: { id: true },
     });
-    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
     const snap = await createSnapshot(editionId, "manual", {
       note: body.note,
       snappedById: session.user.id,
     });
-    return NextResponse.json(snap, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(snap, { status: 201 })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

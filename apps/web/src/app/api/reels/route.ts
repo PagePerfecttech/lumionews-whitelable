@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, Prisma } from "@rayalaseema/db";
 
@@ -12,6 +14,12 @@ import { prisma, Prisma } from "@rayalaseema/db";
 //      expo-video can't play it. videoId is the discriminator: clips hosted on
 //      our own Blob storage never carry one.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { searchParams } = new URL(req.url);
   const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "10") || 10, 1), 50);
   const offset = Math.max(parseInt(searchParams.get("offset") || "0") || 0, 0);
@@ -57,7 +65,7 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  return NextResponse.json({ reels, total, limit, offset }, {
+  return screenPatchstackResponse((NextResponse.json({ reels, total, limit, offset }, {
     headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=30" },
-  });
+  })), req, psProtection);
 }

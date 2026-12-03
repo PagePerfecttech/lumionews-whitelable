@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -37,8 +39,14 @@ function verifyMagicBytes(buffer: Buffer, ext: string): boolean {
  * Automatically marks the edition as "ready" and "PUBLISHED" for immediate live viewing on /epaper.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
     const session = await requireAuth(["ADMIN", "EDITOR"]);
-    if (isAuthError(session)) return session;
+    if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
     const headerTenantSlug = req.headers.get("x-tenant-slug");
     const userTenantId = (session.user as any).tenantId as string | undefined;
@@ -50,14 +58,14 @@ export async function POST(req: NextRequest) {
 
     const isEpaperAllowed = await isFeatureAllowed("enableEpaper", resolvedFeatureSlug);
     if (!isEpaperAllowed) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
             {
                 success: false,
                 error: "Digital ePaper publishing is not enabled on your current subscription plan. Upgrade to Website Pro (₹599/mo).",
                 code: "FEATURE_LOCKED",
             },
             { status: 403 }
-        );
+        )), req, psProtection);
     }
 
     try {
@@ -96,33 +104,33 @@ export async function POST(req: NextRequest) {
                 for (let i = 0; i < pageFiles.length; i++) {
                     const file = pageFiles[i];
                     if (file.size > MAX_PAGE_SIZE) {
-                        return NextResponse.json(
+                        return screenPatchstackResponse((NextResponse.json(
                             { error: `Page file ${file.name} exceeds max allowed size of 25MB` },
                             { status: 400 }
-                        );
+                        )), req, psProtection);
                     }
                     const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
                     if (!ALLOWED_EXT.has(ext)) {
-                        return NextResponse.json(
+                        return screenPatchstackResponse((NextResponse.json(
                             { error: `File type .${ext} is not allowed. Only JPEG, PNG, WebP, and PDF are supported.` },
                             { status: 400 }
-                        );
+                        )), req, psProtection);
                     }
                     if (file.type && !ALLOWED_MIME.has(file.type)) {
-                        return NextResponse.json(
+                        return screenPatchstackResponse((NextResponse.json(
                             { error: `Invalid MIME type ${file.type} for file ${file.name}.` },
                             { status: 400 }
-                        );
+                        )), req, psProtection);
                     }
 
                     const buf = Buffer.from(await file.arrayBuffer());
 
                     // Verify magic bytes to prevent MIME spoofing
                     if (!verifyMagicBytes(buf, ext)) {
-                        return NextResponse.json(
+                        return screenPatchstackResponse((NextResponse.json(
                             { error: `File signature mismatch for ${file.name}. The file extension (${ext}) does not match its actual content. Possible file spoofing detected.` },
                             { status: 400 }
-                        );
+                        )), req, psProtection);
                     }
 
                     const uploadedUrl = await uploadBuffer(buf, ext, file.type || "image/jpeg", tenantOverrides);
@@ -144,17 +152,17 @@ export async function POST(req: NextRequest) {
         }
 
         if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-            return NextResponse.json(
+            return screenPatchstackResponse((NextResponse.json(
                 { error: "Valid date in YYYY-MM-DD format is required." },
                 { status: 400 }
-            );
+            )), req, psProtection);
         }
 
         if (pages.length === 0) {
-            return NextResponse.json(
+            return screenPatchstackResponse((NextResponse.json(
                 { error: "At least one page image or PDF URL must be provided." },
                 { status: 400 }
-            );
+            )), req, psProtection);
         }
 
         const editionDate = new Date(`${dateStr}T00:00:00.000Z`);
@@ -238,7 +246,7 @@ export async function POST(req: NextRequest) {
         });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: `E-Paper edition (${pages.length} pages) published successfully!`,
         editionId: edition.id,
@@ -246,13 +254,13 @@ export async function POST(req: NextRequest) {
         edition: editionKey,
         pageCount: pages.length,
         viewUrl: `/epaper?date=${dateStr}&edition=${editionKey}`,
-    });
+    })), req, psProtection);
 } catch (err: any) {
     console.error("[Upload E-Paper Edition Error]:", err);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
         { error: err?.message || "Failed to upload and publish e-paper edition." },
         { status: 500 }
-    );
+    )), req, psProtection);
 }
 }
 

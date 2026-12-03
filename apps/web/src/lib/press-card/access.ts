@@ -18,17 +18,20 @@ export type AccessInput = {
   tokenCardId: string | null;
   holderId: string | null;
   role: string | undefined;
+  staffTenantId?: string | null;
+  cardTenantId?: string | null;
 };
 
 export type AccessDecision = { allowed: boolean; staff: boolean; reason?: string };
 
 export function decideAccess(input: AccessInput): AccessDecision {
-  const { cardId, cardUserId, liveStatus, tokenCardId, holderId, role } = input;
+  const { cardId, cardUserId, liveStatus, tokenCardId, holderId, role, staffTenantId, cardTenantId } = input;
 
   if (tokenCardId && tokenCardId === cardId) return { allowed: true, staff: false };
 
   const isStaff = role === "ADMIN" || role === "EDITOR";
-  if (isStaff) return { allowed: true, staff: true };
+  const sameTenant = staffTenantId === undefined || (staffTenantId ?? null) === (cardTenantId ?? null);
+  if (isStaff && sameTenant) return { allowed: true, staff: true };
 
   const isHolder = !!holderId && holderId === cardUserId;
   if (isHolder) {

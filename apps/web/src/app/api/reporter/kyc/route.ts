@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getReporterId } from "@/lib/reporter-auth";
@@ -21,9 +23,15 @@ import { encrypt } from "@/lib/crypto/kyc";
 // through the separate `/api/reporter/profile/request-change` flow which
 // preserves the audit trail.
 export async function PATCH(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reporterId = await getReporterId(req);
   if (!reporterId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   try {
     const body = await req.json();
@@ -45,10 +53,10 @@ export async function PATCH(req: NextRequest) {
     if (!panCardUrl) missing.push("PAN card photo");
     if (!photoUrl) missing.push("Passport-size photo");
     if (missing.length) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: `Missing: ${missing.join(", ")}` },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const profile = await prisma.reporterProfile.findUnique({
@@ -56,13 +64,13 @@ export async function PATCH(req: NextRequest) {
       select: { id: true, kycStatus: true },
     });
     if (!profile) {
-      return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Profile not found" }, { status: 404 })), req, psProtection);
     }
     if (profile.kycStatus === "VERIFIED") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Your KYC is already verified. Use Profile to request changes." },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     await prisma.reporterProfile.update({
@@ -83,8 +91,8 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({ success: true, kycStatus: "SUBMITTED" });
+    return screenPatchstackResponse((NextResponse.json({ success: true, kycStatus: "SUBMITTED" })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Failed to submit KYC" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Failed to submit KYC" }, { status: 500 })), req, psProtection);
   }
 }

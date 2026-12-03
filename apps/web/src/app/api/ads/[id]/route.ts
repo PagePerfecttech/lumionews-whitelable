@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -5,11 +7,17 @@ import { getAdsByPosition } from "@/lib/db-queries";
 
 // GET /api/ads/[id] - serves public slot ads by position name or returns ad by id
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { id } = await params;
   const path = new URL(req.url).searchParams.get("path");
   const ads = await getAdsByPosition(id, path);
   const ad = ads[0] ?? null;
-  return NextResponse.json(
+  return screenPatchstackResponse((NextResponse.json(
     { ad },
     {
       headers: {
@@ -17,7 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       },
     },
-  );
+  )), req, psProtection);
 }
 
 async function updateAd(req: NextRequest, params: Promise<{ id: string }>) {
@@ -58,16 +66,34 @@ async function updateAd(req: NextRequest, params: Promise<{ id: string }>) {
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return updateAd(req, params);
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  return screenPatchstackResponse((updateAd(req, params)), req, psProtection);
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  return updateAd(req, params);
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  return screenPatchstackResponse((updateAd(req, params)), req, psProtection);
 }
 
 export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -75,10 +101,10 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
       where: { id, ...(tenantId ? { tenantId } : {}) },
       select: { id: true },
     });
-    if (!owner) return NextResponse.json({ error: "Ad not found" }, { status: 404 });
+    if (!owner) return screenPatchstackResponse((NextResponse.json({ error: "Ad not found" }, { status: 404 })), _, psProtection);
     await prisma.ad.delete({ where: { id } });
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), _, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), _, psProtection);
   }
 }

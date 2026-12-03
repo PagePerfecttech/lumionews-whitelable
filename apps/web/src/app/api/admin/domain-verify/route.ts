@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
@@ -10,13 +12,19 @@ export const dynamic = "force-dynamic";
  * Verifies DNS propagation for a tenant's custom domain and updates `Tenant.customDomainVerified`.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const tenantId = (session.user as any)?.tenantId as string | null | undefined;
     if (!tenantId) {
-      return NextResponse.json({ success: false, error: "Tenant context required." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant context required." }, { status: 400 })), req, psProtection);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -25,15 +33,15 @@ export async function POST(req: NextRequest) {
       select: { id: true, slug: true, customDomain: true },
     });
     if (!tenant) {
-      return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 })), req, psProtection);
     }
 
     const targetDomain = sanitizeCustomDomain(body.domain || tenant.customDomain);
     if (!targetDomain) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Please enter a valid custom domain (e.g. yournews.in)." },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     // Check domain uniqueness so Tenant A cannot claim Tenant B's domain
@@ -42,10 +50,10 @@ export async function POST(req: NextRequest) {
       select: { slug: true },
     });
     if (ownerConflict) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "This custom domain is already registered to another publication." },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     const dnsResult = await verifyDomainDns(targetDomain);
@@ -61,15 +69,15 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       ...dnsResult,
       cloudflare: cfResult,
-    });
+    })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Domain verification failed." },
       { status: 500 },
-    );
+    )), req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -9,15 +11,21 @@ import { createSnapshot } from "@/lib/epaper/snapshots";
 // after the insertion point get their pageNumber bumped by 1 (temp-negative
 // scratch trick keeps the [editionId,pageNumber] unique constraint happy).
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
     const { editionId, templateSlug, insertAfter, label, blank } = body as {
       editionId: string; templateSlug?: string; insertAfter?: number | null; label?: string; blank?: boolean;
     };
     if (!editionId) {
-      return NextResponse.json({ error: "editionId required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "editionId required" }, { status: 400 })), req, psProtection);
     }
     const userRole = (session.user as any)?.role;
     const userTenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -26,22 +34,22 @@ export async function POST(req: NextRequest) {
       select: { id: true, tenantId: true },
     });
     if (!editionCheck) {
-      return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
     }
     if (userRole !== "SUPER_ADMIN" && editionCheck.tenantId !== userTenantId) {
-      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 })), req, psProtection);
     }
     let template: { slug: string; layout: unknown; defaultLabel?: string | null; name: string } | null = null;
     if (blank) {
       template = { slug: "blank", layout: { blocks: [] }, defaultLabel: "Blank page", name: "Blank page" };
     } else {
-      if (!templateSlug) return NextResponse.json({ error: "templateSlug or blank:true required" }, { status: 400 });
+      if (!templateSlug) return screenPatchstackResponse((NextResponse.json({ error: "templateSlug or blank:true required" }, { status: 400 })), req, psProtection);
       template = await prisma.epaperTemplate.findFirst({
         where: { slug: templateSlug, tenantId: editionCheck.tenantId ?? null },
       }) || await prisma.epaperTemplate.findFirst({
         where: { slug: templateSlug, tenantId: null },
       });
-      if (!template) return NextResponse.json({ error: "Template not found" }, { status: 404 });
+      if (!template) return screenPatchstackResponse((NextResponse.json({ error: "Template not found" }, { status: 404 })), req, psProtection);
     }
 
     await createSnapshot(editionId, "manual", { note: "Auto: before page insert", snappedById: session.user.id });
@@ -77,9 +85,9 @@ export async function POST(req: NextRequest) {
       where: { id: editionId },
       data: { pageCount: { increment: 1 }, status: "draft" },
     });
-    return NextResponse.json(page, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(page, { status: 201 })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }
 
@@ -87,24 +95,30 @@ export async function POST(req: NextRequest) {
 // Body: { editionId, order: pageId[] }
 // Bulk-reorder: array order becomes the new pageNumber sequence (1..N).
 export async function PATCH(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
     const { editionId, order } = body as { editionId: string; order: string[] };
     if (!editionId || !Array.isArray(order) || order.length === 0) {
-      return NextResponse.json({ error: "editionId + order required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "editionId + order required" }, { status: 400 })), req, psProtection);
     }
 
     const editionCheck = await prisma.epaperEdition.findUnique({
       where: { id: editionId },
       select: { id: true, tenantId: true },
     });
-    if (!editionCheck) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (!editionCheck) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
     const userRole = (session.user as any)?.role;
     const userTenantId = (session.user as any)?.tenantId ?? null;
     if (userRole !== "SUPER_ADMIN" && editionCheck.tenantId !== userTenantId) {
-      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 })), req, psProtection);
     }
 
     await createSnapshot(editionId, "manual", { note: "Auto: before page reorder", snappedById: session.user.id });
@@ -116,8 +130,8 @@ export async function PATCH(req: NextRequest) {
     for (let i = 0; i < order.length; i++) {
       await prisma.epaperPage.update({ where: { id: order[i] }, data: { pageNumber: i + 1 } });
     }
-    return NextResponse.json({ ok: true });
+    return screenPatchstackResponse((NextResponse.json({ ok: true })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

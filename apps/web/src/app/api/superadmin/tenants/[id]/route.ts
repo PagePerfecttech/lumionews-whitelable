@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireSuperAdmin } from "@/lib/superadmin-guard";
@@ -10,14 +12,20 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const { id } = await context.params;
     const tenant = await prisma.tenant.findUnique({ where: { id } });
     if (!tenant) {
-      return NextResponse.json({ success: false, error: "Publisher not found." }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Publisher not found." }, { status: 404 })), req, psProtection);
     }
 
     const [users, recentContent, invoices, mediaAgg, auditLogs, reporterCount] = await Promise.all([
@@ -71,7 +79,7 @@ export async function GET(
 
     const meta = getPlanMeta(tenant.planId);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       detail: {
         tenant: {
@@ -120,9 +128,9 @@ export async function GET(
           user: l.actor ?? (l.actorEmail ? { name: "System", email: l.actorEmail } : null),
         })),
       },
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[SuperAdmin Tenant Detail GET Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }

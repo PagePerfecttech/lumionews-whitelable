@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextResponse } from "next/server";
 import { getCachedSiteConfig } from "@/lib/cache-utils";
 import { resolveRequestTenant } from "@/lib/request-tenant";
@@ -55,7 +57,13 @@ const PUBLIC_SITE_CONFIG_KEYS = new Set([
 ]);
 
 // GET /api/config - fetch public-safe site config (tenant-scoped)
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const configs = await getCachedSiteConfig(reqTenant.tenantId, reqTenant.slug);
   const configMap: Record<string, string> = {};
@@ -67,10 +75,10 @@ export async function GET() {
   if (reqTenant.pathPrefix) {
     configMap.tenant_prefix = reqTenant.pathPrefix;
   }
-  return NextResponse.json(configMap, {
+  return screenPatchstackResponse((NextResponse.json(configMap, {
     headers: {
       "Cache-Control": "public, s-maxage=300, stale-while-revalidate=60",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), psRequest, psProtection);
 }

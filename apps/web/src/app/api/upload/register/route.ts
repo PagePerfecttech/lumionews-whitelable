@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
 import { resolveRequestTenant } from "@/lib/request-tenant";
@@ -106,6 +108,12 @@ export async function decodeAndValidateImage(
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   // IP rate limiting: 10 uploads per 15 minutes per IP
   const limited = await checkRateLimit(req, {
     max: 10,
@@ -113,43 +121,43 @@ export async function POST(req: NextRequest) {
     prefix: "upload-register",
     failMode: "fail-closed",
   });
-  if (limited) return limited;
+  if (limited) return screenPatchstackResponse((limited), req, psProtection);
 
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
-    if (!file) return NextResponse.json({ error: "No file provided" }, { status: 400 });
+    if (!file) return screenPatchstackResponse((NextResponse.json({ error: "No file provided" }, { status: 400 })), req, psProtection);
     if (!EXT_BY_TYPE[file.type]) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Only JPEG, PNG, WebP, GIF, AVIF allowed" },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
     if (file.size > 5 * 1024 * 1024) {
-      return NextResponse.json({ error: "File too large (max 5MB)" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "File too large (max 5MB)" }, { status: 400 })), req, psProtection);
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const decodeResult = await decodeAndValidateImage(buffer, file.type);
     if (!decodeResult.valid) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: decodeResult.error || "Corrupted file content or mismatched file type signature" },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const reqTenant = await resolveRequestTenant();
     const tenantOverrides = await resolveTenantStorageOverrides(reqTenant.tenantId || reqTenant.slug || null);
     if (!blobConfigured() && !tenantOverrides) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "AZURE_STORAGE_CONNECTION_STRING not configured" },
         { status: 503 },
-      );
+      )), req, psProtection);
     }
 
     const url = await uploadBuffer(buffer, EXT_BY_TYPE[file.type], file.type, tenantOverrides);
-    return NextResponse.json({ url, size: file.size });
+    return screenPatchstackResponse((NextResponse.json({ url, size: file.size })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Upload failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Upload failed" }, { status: 500 })), req, psProtection);
   }
 }

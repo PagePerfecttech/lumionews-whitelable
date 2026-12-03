@@ -579,7 +579,7 @@ function getSsoSecret(): string | null {
   );
 }
 
-export function signMasterSsoToken(input: { email: string; name?: string }): string {
+export function signMasterSsoToken(input: { email: string; name?: string; tenantSlug?: string }): string {
   const secret = getSsoSecret();
   if (!secret) {
     throw new Error("SAAS_CLIENT_SECRET or NEXTAUTH_SECRET is not configured");
@@ -588,6 +588,8 @@ export function signMasterSsoToken(input: { email: string; name?: string }): str
     iss: "saas_master_hub",
     email: input.email,
     name: input.name || "SaaS Super Admin",
+    tenantSlug: input.tenantSlug || null,
+    jti: crypto.randomBytes(16).toString("hex"),
     exp: Date.now() + 5 * 60 * 1000,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -599,6 +601,9 @@ export async function verifyMasterSsoToken(token: string): Promise<{
   valid: boolean;
   email?: string;
   name?: string;
+  tenantSlug?: string | null;
+  jti?: string;
+  exp?: number;
   error?: string;
 }> {
   const secret = getSsoSecret();
@@ -618,10 +623,11 @@ export async function verifyMasterSsoToken(token: string): Promise<{
       .update(payloadB64)
       .digest("hex");
 
-    const validSig = crypto.timingSafeEqual(
-      Buffer.from(signature, "hex"),
-      Buffer.from(expectedSignature, "hex")
-    );
+    const expectedBuf = Buffer.from(expectedSignature, "hex");
+    const actualBuf = Buffer.from(signature, "hex");
+    const validSig =
+      actualBuf.length === expectedBuf.length &&
+      crypto.timingSafeEqual(actualBuf, expectedBuf);
 
     if (!validSig) {
       return { valid: false, error: "Invalid cryptographic signature" };
@@ -642,6 +648,9 @@ export async function verifyMasterSsoToken(token: string): Promise<{
       valid: true,
       email: payload.email || "superadmin@lumio.network",
       name: payload.name || "SaaS Super Admin",
+      tenantSlug: typeof payload.tenantSlug === "string" ? payload.tenantSlug : null,
+      jti: typeof payload.jti === "string" ? payload.jti : undefined,
+      exp: typeof payload.exp === "number" ? payload.exp : undefined,
     };
   } catch (err: any) {
     return { valid: false, error: err?.message || "Token verification failed" };

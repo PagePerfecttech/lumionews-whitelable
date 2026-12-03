@@ -17,10 +17,17 @@
 
 import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
+import { computeEffectiveTenantStatus } from "@/lib/saas-license";
 
 export type SessionState =
   | { status: "gone" }
-  | { status: "ok"; mustChangePassword: boolean; role: string; tenantId: string | null };
+  | {
+    status: "ok";
+    mustChangePassword: boolean;
+    role: string;
+    tenantId: string | null;
+    tenantSuspended: boolean;
+  };
 
 export const validateActiveSession = cache(
   async (userId: string | undefined | null): Promise<SessionState> => {
@@ -28,14 +35,26 @@ export const validateActiveSession = cache(
     try {
       const u = await prisma.user.findUnique({
         where: { id: userId },
-        select: { active: true, mustChangePassword: true, role: true, tenantId: true },
+        select: {
+          active: true,
+          mustChangePassword: true,
+          role: true,
+          tenantId: true,
+          tenant: {
+            select: { status: true, validUntil: true },
+          },
+        },
       });
       if (!u || !u.active) return { status: "gone" };
+      const tenantSuspended = Boolean(
+        u.tenant && computeEffectiveTenantStatus(u.tenant.status, u.tenant.validUntil) === "SUSPENDED",
+      );
       return {
         status: "ok",
         mustChangePassword: u.mustChangePassword,
         role: u.role,
         tenantId: u.tenantId ?? null,
+        tenantSuspended,
       };
     } catch (err) {
       console.error("[session-guard] DB lookup failed, rejecting session:", err);

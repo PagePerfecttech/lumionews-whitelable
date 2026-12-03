@@ -1,11 +1,29 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { getExternalOrigin } from "@/lib/request-origin";
 import { encode } from "next-auth/jwt";
 import { prisma } from "@rayalaseema/db";
 import { verifyMasterSsoToken } from "@/lib/saas-license";
 import { resolveAuthSecret } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
+
+const gSso = globalThis as { __spentSsoNonces?: Map<string, number> };
+if (!gSso.__spentSsoNonces) gSso.__spentSsoNonces = new Map();
+
+function consumeSsoNonce(jti: string | undefined, exp: number | undefined): boolean {
+  if (!jti) return false;
+  const now = Date.now();
+  const store = gSso.__spentSsoNonces!;
+  for (const [k, v] of store.entries()) {
+    if (v <= now) store.delete(k);
+  }
+  if (store.has(jti)) return false;
+  store.set(jti, exp && exp > now ? exp : now + 5 * 60 * 1000);
+  return true;
+}
 
 /**
  * GET /api/auth/master-sso?token=...&redirect=/admin
@@ -14,43 +32,75 @@ export const dynamic = "force-dynamic";
  * and redirects straight to the client's CMS dashboard.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const blocked = await rateLimit(req, {
+    maxRequests: 15,
+    windowMs: 15 * 60 * 1000,
+    prefix: "master_sso",
+    failMode: "fail-closed",
+  });
+  if (blocked) return screenPatchstackResponse((blocked), req, psProtection);
+
   const { searchParams } = req.nextUrl;
   const origin = getExternalOrigin(req);
   const token = searchParams.get("token");
-  const targetRedirect = searchParams.get("redirect") || "/admin";
+  const rawRedirect = searchParams.get("redirect") || "/admin";
+  const targetRedirect =
+    rawRedirect.startsWith("/admin") &&
+    !rawRedirect.startsWith("//") &&
+    !rawRedirect.includes("\\")
+      ? rawRedirect
+      : "/admin";
 
   if (!token) {
-    return NextResponse.redirect(
+    return screenPatchstackResponse((NextResponse.redirect(
       new URL("/admin/login?error=Missing+SSO+token", origin)
-    );
+    )), req, psProtection);
   }
 
   const verification = await verifyMasterSsoToken(token);
   if (!verification.valid) {
     console.warn("[Master SSO] Token verification rejected:", verification.error);
-    return NextResponse.redirect(
+    return screenPatchstackResponse((NextResponse.redirect(
       new URL(`/admin/login?error=${encodeURIComponent(verification.error || "Invalid SSO token")}`, origin)
-    );
+    )), req, psProtection);
+  }
+
+  if (!consumeSsoNonce(verification.jti, verification.exp)) {
+    return screenPatchstackResponse((NextResponse.redirect(
+      new URL("/admin/login?error=SSO+token+already+used+or+missing+nonce", origin)
+    )), req, psProtection);
   }
 
   try {
     const reqTenantSlug = searchParams.get("tenant") || req.headers.get("x-tenant-slug");
+    if (verification.tenantSlug && verification.tenantSlug !== reqTenantSlug) {
+      return screenPatchstackResponse((NextResponse.redirect(
+        new URL("/admin/login?error=SSO+tenant+mismatch", origin)
+      )), req, psProtection);
+    }
+
     const targetTenant = reqTenantSlug
       ? await prisma.tenant.findUnique({ where: { slug: reqTenantSlug }, select: { id: true, slug: true } })
       : null;
 
     if (reqTenantSlug && !targetTenant) {
-      return NextResponse.redirect(
+      return screenPatchstackResponse((NextResponse.redirect(
         new URL("/admin/login?error=Tenant+not+found+for+SSO", origin)
-      );
+      )), req, psProtection);
     }
 
-    // Find an active ADMIN user scoped strictly to targetTenant when specified
+    // Find an active ADMIN user scoped strictly to targetTenant (or platform-null if no tenant)
     let targetUser = await prisma.user.findFirst({
       where: {
         role: "ADMIN",
         active: true,
-        ...(targetTenant ? { tenantId: targetTenant.id } : {}),
+        tenantId: targetTenant ? targetTenant.id : null,
       },
       orderBy: { createdAt: "asc" },
     });
@@ -126,12 +176,12 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    return response;
+    return screenPatchstackResponse((response), req, psProtection);
   } catch (err: any) {
     console.error("[Master SSO Error]:", err?.message);
-    return NextResponse.redirect(
+    return screenPatchstackResponse((NextResponse.redirect(
       new URL("/admin/login?error=Internal+SSO+dispatch+error", origin)
-    );
+    )), req, psProtection);
   }
 }
 

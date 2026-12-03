@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { SuperAdminConsole } from "@/components/superadmin/superadmin-console";
 import type { LeadRecord, PlatformMetrics, TenantRecord } from "@/components/superadmin/types";
 import { prisma } from "@rayalaseema/db";
 import { getPlanMeta, normalizeTenantFeatures } from "@/lib/saas-license";
+import { isSuperAdminAuthenticated } from "@/lib/superadmin-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,9 @@ export const metadata: Metadata = {
 };
 
 export default async function SuperAdminPage() {
+  if (!(await isSuperAdminAuthenticated())) {
+    redirect("/superadmin/login");
+  }
   const tenantsList: TenantRecord[] = [];
   let leadsList: LeadRecord[] = [];
   let platformMetrics: PlatformMetrics = {

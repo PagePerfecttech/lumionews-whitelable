@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // POST /api/content/suggest-tags - article-aware tag suggestions for the
 // editor, driven by entity NER against the APPROVED tag gazetteer.
 //
@@ -23,15 +25,21 @@ interface SuggestionResult {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json().catch(() => null);
     const title = typeof body?.title === "string" ? body.title : "";
     const articleBody = typeof body?.body === "string" ? body.body : "";
 
     if (!title.trim() && !articleBody.trim()) {
-      return NextResponse.json({ suggestions: [] });
+      return screenPatchstackResponse((NextResponse.json({ suggestions: [] })), req, psProtection);
     }
 
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -39,7 +47,7 @@ export async function POST(req: NextRequest) {
     const mentions = detectEntities({ title, body: articleBody, gazetteer });
 
     if (mentions.length === 0) {
-      return NextResponse.json({ suggestions: [] });
+      return screenPatchstackResponse((NextResponse.json({ suggestions: [] })), req, psProtection);
     }
 
     // detectEntities only returns tagId - map back to Tag rows for the name
@@ -60,8 +68,8 @@ export async function POST(req: NextRequest) {
         autoApply: isAutoApply(m, m.matchedTerm.length),
       }));
 
-    return NextResponse.json({ suggestions });
+    return screenPatchstackResponse((NextResponse.json({ suggestions })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { computePanchangam, getFestivals, computeMuhurthams } from "@/lib/panchang";
@@ -10,7 +12,13 @@ import { resolveRequestTenant } from "@/lib/request-tenant";
 
 export const revalidate = 3600; // recompute hourly
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const [reqTenant, now] = await Promise.all([
       resolveRequestTenant(),
@@ -31,7 +39,7 @@ export async function GET() {
       if (s?.value) brandLabel = `${s.value} పంచాంగం`;
     } catch { }
 
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       {
         today,
         festivals: { thisMonth: festivals, nextMonth: [] },
@@ -41,9 +49,9 @@ export async function GET() {
         tenant: reqTenant.slug,
       },
       { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
-    );
+    )), psRequest, psProtection);
   } catch (e: any) {
     console.error("Panchangam error:", e?.message);
-    return NextResponse.json({ today: {}, festivals: { thisMonth: [] }, muhurthams: [], monthName: "" });
+    return screenPatchstackResponse((NextResponse.json({ today: {}, festivals: { thisMonth: [] }, muhurthams: [], monthName: "" })), psRequest, psProtection);
   }
 }

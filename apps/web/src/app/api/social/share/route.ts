@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -17,12 +19,19 @@ async function getTenantSocialConfig(tenantId: string | null): Promise<Record<st
     where: tenantId ? { tenantId } : { tenantId: null },
   });
   const config: Record<string, string> = {};
-  dbConfigs.forEach((c) => (config[c.key] = c.value));
+  const prefix = tenantId ? `${tenantId}:` : "";
+  for (const c of dbConfigs) {
+    const cleanKey = prefix && c.key.startsWith(prefix) ? c.key.slice(prefix.length) : c.key;
+    config[cleanKey] = c.value;
+  }
+  config.__isPlatform = tenantId ? "" : "1";
   return config;
 }
 
 function cfg(config: Record<string, string>, dbKey: string, envKey: string): string {
-  return config[dbKey] || process.env[envKey] || "";
+  if (config[dbKey]) return config[dbKey];
+  if (config.__isPlatform === "1") return process.env[envKey] || "";
+  return "";
 }
 
 function getBrandHashtags(article: any, ctx: SocialCtx): string {
@@ -231,8 +240,14 @@ async function postPinterest(article: any, ctx: SocialCtx) {
 
 // Main handler
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const reqTenant = await resolveRequestTenant();
@@ -268,9 +283,9 @@ export async function POST(req: NextRequest) {
       })
     );
 
-    return NextResponse.json(results);
+    return screenPatchstackResponse((NextResponse.json(results)), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../patchstack.next";
 // /ads.txt - IAB Tech Lab Authorized Digital Sellers spec.
 // Used by AdSense for site ownership verification and by all programmatic
 // buyers to confirm that this site is authorized to sell ads via the listed
@@ -13,7 +15,13 @@ import { resolveRequestTenant } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const config = await getSiteConfig(reqTenant.slug || undefined);
   const adsenseId = (config.google_adsense_id || config.google_adsense_client || "").trim();
@@ -30,7 +38,7 @@ export async function GET() {
   // entries from SiteConfig keys (ads_txt_extra) when needed.
 
   const body = lines.join("\n") + "\n";
-  return new Response(body, {
+  return screenPatchstackResponse((new Response(body, {
     status: 200,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
@@ -38,5 +46,5 @@ export async function GET() {
       "Cache-Control": "public, max-age=86400, s-maxage=86400",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), psRequest, psProtection);
 }

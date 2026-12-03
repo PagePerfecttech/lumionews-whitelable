@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // /api/articles/[id]/pib-approve - Spec #1 A1C (#189) compat shim.
 // Calls the canonical /api/content/[id]/pib-approve handler logic against
 // the Content table where type=ARTICLE.
@@ -7,23 +9,30 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { logAudit } from "@/lib/audit";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const body = await req.json();
     const ref = ((body?.pibReferenceNumber as string) || "").trim();
-    if (!ref) return NextResponse.json({ error: "pibReferenceNumber required" }, { status: 400 });
+    if (!ref) return screenPatchstackResponse((NextResponse.json({ error: "pibReferenceNumber required" }, { status: 400 })), req, psProtection);
 
-    const article = await prisma.content.findUnique({
-      where: { id },
+    const tenantId = session.user.tenantId ?? null;
+    const article = await prisma.content.findFirst({
+      where: { id, tenantId },
       select: { id: true, type: true, needsPibApproval: true, pibApprovedAt: true },
     });
     if (!article || article.type !== "ARTICLE") {
-      return NextResponse.json({ error: "Article not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Article not found" }, { status: 404 })), req, psProtection);
     }
     if (!article.needsPibApproval) {
-      return NextResponse.json({ error: "Article not flagged for PIB approval" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Article not flagged for PIB approval" }, { status: 400 })), req, psProtection);
     }
 
     const updated = await prisma.content.update({
@@ -43,8 +52,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       req,
     });
 
-    return NextResponse.json({ ok: true, article: updated });
+    return screenPatchstackResponse((NextResponse.json({ ok: true, article: updated })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

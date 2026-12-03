@@ -1,10 +1,19 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, AdPosition } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
+import { sanitizeAdHtml, safeHref } from "@/lib/sanitize";
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const page = parseInt(req.nextUrl.searchParams.get("page") || "1");
     const limit = parseInt(req.nextUrl.searchParams.get("limit") || "50");
@@ -22,15 +31,21 @@ export async function GET(req: NextRequest) {
       }),
       prisma.ad.count({ where }),
     ]);
-    return NextResponse.json({ ads, total, page: Math.max(1, page), limit: validLimit });
+    return screenPatchstackResponse((NextResponse.json({ ads, total, page: Math.max(1, page), limit: validLimit })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const b = await req.json();
     // One creative can be placed in many slots at once. Accept `positions`
@@ -43,14 +58,20 @@ export async function POST(req: NextRequest) {
         ? [b.position]
         : [];
     if (positions.length === 0) {
-      return NextResponse.json({ error: "At least one slot position is required." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "At least one slot position is required." }, { status: 400 })), req, psProtection);
+    }
+    if (b.linkUrl && !safeHref(b.linkUrl)) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid ad linkUrl protocol" }, { status: 400 })), req, psProtection);
+    }
+    if (b.imageUrl && !safeHref(b.imageUrl)) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid ad imageUrl protocol" }, { status: 400 })), req, psProtection);
     }
     const shared = {
       name: b.name,
       targetPath: b.targetPath?.trim() || null,
-      imageUrl: b.imageUrl,
-      linkUrl: b.linkUrl,
-      htmlContent: b.htmlContent,
+      imageUrl: b.imageUrl ? safeHref(b.imageUrl) || null : null,
+      linkUrl: b.linkUrl ? safeHref(b.linkUrl) || null : null,
+      htmlContent: typeof b.htmlContent === "string" ? sanitizeAdHtml(b.htmlContent) : b.htmlContent,
       bgColor: b.bgColor,
       textColor: b.textColor,
       active: b.active ?? true,
@@ -61,8 +82,8 @@ export async function POST(req: NextRequest) {
     const created = await prisma.$transaction(
       positions.map((position) => prisma.ad.create({ data: { ...shared, position: position as AdPosition } })),
     );
-    return NextResponse.json(created, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(created, { status: 201 })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 // Page Builder (Spec #2) - publish draft.
 //
 //   POST /api/page-builder/templates/[id]/publish   { editNote? }
@@ -16,8 +18,14 @@ import { prisma, layoutSchema, Prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
@@ -27,15 +35,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const tpl = await prisma.template.findFirst({
       where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
     });
-    if (!tpl) return NextResponse.json({ error: "Template not found" }, { status: 404 });
+    if (!tpl) return screenPatchstackResponse((NextResponse.json({ error: "Template not found" }, { status: 404 })), req, psProtection);
 
     const candidate = tpl.draftLayout ?? tpl.layout;
     const parsed = layoutSchema.safeParse(candidate);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Cannot publish - layout is invalid", details: parsed.error.flatten() },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const now = new Date();
@@ -59,8 +67,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
     });
 
-    return NextResponse.json({ ok: true, publishedAt: updated.publishedAt });
+    return screenPatchstackResponse((NextResponse.json({ ok: true, publishedAt: updated.publishedAt })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

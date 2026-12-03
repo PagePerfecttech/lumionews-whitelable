@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // /api/reporter/earnings - payment-centric view of the signed-in reporter's
 // articles. Returns four buckets the mobile + web Earnings screens render
 // as tabs, plus a per-category breakdown for the "what's my best category"
@@ -63,9 +65,15 @@ function emptyPayload(extras: object) {
 }
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reporterId = await getReporterId(req);
   if (!reporterId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   try {
     const jp = await prisma.reporterProfile.findUnique({
@@ -73,9 +81,9 @@ export async function GET(req: NextRequest) {
       select: { kycStatus: true },
     });
     if (!jp || jp.kycStatus !== "VERIFIED") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         emptyPayload({ locked: true, kycStatus: jp?.kycStatus || "PENDING" }),
-      );
+      )), req, psProtection);
     }
 
     const payments = await prisma.contentPayment.findMany({
@@ -167,7 +175,7 @@ export async function GET(req: NextRequest) {
     }
     const byCategory = [...byCategoryMap.values()].sort((a, b) => b.total - a.total);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       totals: {
         pending: pending.reduce((s, r) => s + r.amount, 0),
         approved: approved.reduce((s, r) => s + r.amount, 0),
@@ -179,8 +187,8 @@ export async function GET(req: NextRequest) {
       settled,
       cancelled,
       byCategory,
-    });
+    })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Failed to load earnings" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Failed to load earnings" }, { status: 500 })), req, psProtection);
   }
 }

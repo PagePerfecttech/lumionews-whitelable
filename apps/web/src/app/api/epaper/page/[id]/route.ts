@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -30,8 +32,14 @@ interface Block {
 // On a successful write the response always includes the NEW `version` so the
 // client can keep tracking it.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const body = await req.json();
@@ -40,19 +48,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       where: { id },
       include: { edition: { select: { tenantId: true } } },
     });
-    if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+    if (!page) return screenPatchstackResponse((NextResponse.json({ error: "Page not found" }, { status: 404 })), req, psProtection);
 
     const userRole = (session.user as any)?.role;
     const userTenantId = (session.user as any)?.tenantId ?? null;
     if (userRole !== "SUPER_ADMIN" && page.edition.tenantId !== userTenantId) {
-      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 })), req, psProtection);
     }
 
     // Optimistic concurrency check. If the client passes `expectedVersion` and
     // it doesn't match the current row, refuse the write - somebody else has
     // edited the page since this client last read it.
     if (typeof body?.expectedVersion === "number" && body.expectedVersion !== page.version) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "Conflict",
           code: "STALE_VERSION",
@@ -60,7 +68,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           currentVersion: page.version,
         },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     const layout = (page.layout as unknown as { coordSystem?: string; masterSlug?: string; columns?: number; blocks: Block[] }) ?? { blocks: [] };
@@ -85,15 +93,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     } else if (body?.setArticle) {
       const { blockId, articleId } = body.setArticle as { blockId: string; articleId: string | null };
       const b = layout.blocks.find((x) => x.id === blockId);
-      if (!b) return NextResponse.json({ error: "Block not found" }, { status: 404 });
+      if (!b) return screenPatchstackResponse((NextResponse.json({ error: "Block not found" }, { status: 404 })), req, psProtection);
       b.articleId = articleId || undefined;
     } else if (body?.setLocked) {
       const { blockId, locked } = body.setLocked as { blockId: string; locked: boolean };
       const b = layout.blocks.find((x) => x.id === blockId);
-      if (!b) return NextResponse.json({ error: "Block not found" }, { status: 404 });
+      if (!b) return screenPatchstackResponse((NextResponse.json({ error: "Block not found" }, { status: 404 })), req, psProtection);
       b.locked = !!locked;
     } else if (!hasColumns) {
-      return NextResponse.json({ error: "Provide blocks | setArticle | setLocked | columns" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Provide blocks | setArticle | setLocked | columns" }, { status: 400 })), req, psProtection);
     }
 
     // ATOMIC version-gated update: only succeeds if version still matches.
@@ -115,7 +123,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (updated.count === 0) {
       // Version mismatch - fetch current version for client
       const current = await prisma.epaperPage.findUnique({ where: { id } });
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "Conflict",
           code: "STALE_VERSION",
@@ -123,33 +131,39 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           currentVersion: current?.version,
         },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     // Fetch updated page to return new version
     const result = await prisma.epaperPage.findUnique({ where: { id } });
-    return NextResponse.json(result);
+    return screenPatchstackResponse((NextResponse.json(result)), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }
 
 // GET /api/epaper/page/[id] - full page with resolved article titles for the editor
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const page = await prisma.epaperPage.findUnique({
       where: { id },
       include: { edition: { select: { tenantId: true } } },
     });
-    if (!page) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+    if (!page) return screenPatchstackResponse((NextResponse.json({ error: "Page not found" }, { status: 404 })), _, psProtection);
 
     const userRole = (session.user as any)?.role;
     const userTenantId = (session.user as any)?.tenantId ?? null;
     if (userRole !== "SUPER_ADMIN" && page.edition.tenantId !== userTenantId) {
-      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 })), _, psProtection);
     }
 
     const layout = (page.layout as unknown as { blocks: Block[] }) ?? { blocks: [] };
@@ -165,8 +179,8 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
         })
       : [];
 
-    return NextResponse.json({ page, articles });
+    return screenPatchstackResponse((NextResponse.json({ page, articles })), _, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), _, psProtection);
   }
 }

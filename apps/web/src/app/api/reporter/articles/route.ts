@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getReporterContext } from "@/lib/reporter-auth";
@@ -7,10 +9,16 @@ import { pickLeastLoadedReviewer } from "@/lib/reviewer-assignment";
 
 // Articles for the reporter (Expo) app - scoped to ONE reporter + tenant.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const ctx = await getReporterContext(req);
     if (!ctx) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
     }
     const { userId: reporterId, tenantId } = ctx;
     const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
@@ -55,16 +63,22 @@ export async function GET(req: NextRequest) {
       payment: payments[0] ?? null,
     }));
 
-    return NextResponse.json({ articles, total });
+    return screenPatchstackResponse((NextResponse.json({ articles, total })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Failed to load articles" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Failed to load articles" }, { status: 500 })), req, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const ctx = await getReporterContext(req);
   if (!ctx) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   const { userId: reporterId, tenantId } = ctx;
   try {
@@ -72,10 +86,10 @@ export async function POST(req: NextRequest) {
     const { title, slug, summary, body: articleBody, categoryId, featuredImage, status } = body;
 
     if (!title || !String(title).trim()) {
-      return NextResponse.json({ error: "Title is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Title is required" }, { status: 400 })), req, psProtection);
     }
     if (!categoryId) {
-      return NextResponse.json({ error: "Category is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Category is required" }, { status: 400 })), req, psProtection);
     }
 
     // Sanitize the slug; if it's taken in this tenant, suffix a timestamp
@@ -92,14 +106,14 @@ export async function POST(req: NextRequest) {
       select: { kycStatus: true },
     });
     if (!jp || jp.kycStatus !== "VERIFIED") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "KYC not verified. You can create articles once admin verifies your documents.",
           code: "KYC_NOT_VERIFIED",
           kycStatus: jp?.kycStatus || "PENDING",
         },
         { status: 403 },
-      );
+      )), req, psProtection);
     }
 
     // Auto-pick desk scoped to this tenant
@@ -135,8 +149,8 @@ export async function POST(req: NextRequest) {
       select: { id: true, title: true, slug: true, status: true, createdAt: true },
     });
 
-    return NextResponse.json(article, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(article, { status: 201 })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Failed to create article" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Failed to create article" }, { status: 500 })), req, psProtection);
   }
 }

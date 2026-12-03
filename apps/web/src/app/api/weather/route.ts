@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { resolveRequestTenant } from "@/lib/request-tenant";
@@ -17,12 +19,18 @@ const DEFAULT_DISTRICTS = [
 const tenantWeatherCache = new Map<string, { data: any; time: number }>();
 const CACHE_TTL = 10 * 60 * 1000;
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const cacheKey = reqTenant.tenantId || reqTenant.slug || "platform";
   const cached = tenantWeatherCache.get(cacheKey);
   if (cached && Date.now() - cached.time < CACHE_TTL) {
-    return NextResponse.json(cached.data);
+    return screenPatchstackResponse((NextResponse.json(cached.data)), psRequest, psProtection);
   }
 
   try {
@@ -66,12 +74,12 @@ export async function GET() {
     const payload = { districts: results, updatedAt: new Date().toISOString() };
     tenantWeatherCache.set(cacheKey, { data: payload, time: Date.now() });
 
-    return NextResponse.json(payload, {
+    return screenPatchstackResponse((NextResponse.json(payload, {
       headers: { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=300" },
-    });
+    })), psRequest, psProtection);
   } catch (err: any) {
     // Return stale cache if available
-    if (cached) return NextResponse.json(cached.data);
-    return NextResponse.json({ error: "Weather unavailable" }, { status: 500 });
+    if (cached) return screenPatchstackResponse((NextResponse.json(cached.data)), psRequest, psProtection);
+    return screenPatchstackResponse((NextResponse.json({ error: "Weather unavailable" }, { status: 500 })), psRequest, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { auth } from "@/lib/auth";
@@ -18,37 +20,43 @@ export const dynamic = "force-dynamic";
  * and returns the parsed metadata and list of items to import.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const session = await auth();
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized. Please login to CMS." }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized. Please login to CMS." }, { status: 401 })), req, psProtection);
     }
 
     const url = req.nextUrl.searchParams.get("url")?.trim();
     if (!url) {
-      return NextResponse.json({ error: "YouTube URL is required." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "YouTube URL is required." }, { status: 400 })), req, psProtection);
     }
 
     if (isYouTubeVideo(url)) {
       const item = await fetchSingleVideoPreview(url);
       if (!item) {
-        return NextResponse.json({ error: "Unable to inspect video. Please verify the URL." }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Unable to inspect video. Please verify the URL." }, { status: 400 })), req, psProtection);
       }
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         kind: "video",
         item,
-      });
+      })), req, psProtection);
     }
 
     if (isYouTubeChannel(url)) {
       const channel = await fetchChannelVideosAndShorts(url);
       if (!channel || channel.items.length === 0) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: "No public videos or shorts found for this channel. Please verify the channel handle/URL." },
           { status: 404 }
-        );
+        )), req, psProtection);
       }
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         kind: "channel",
         channelTitle: channel.channelTitle,
         channelAvatar: channel.channelAvatar,
@@ -57,16 +65,16 @@ export async function GET(req: NextRequest) {
         total: channel.items.length,
         videoCount: channel.items.filter((i) => !i.isShort).length,
         shortsCount: channel.items.filter((i) => i.isShort).length,
-      });
+      })), req, psProtection);
     }
 
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: "Invalid YouTube link. Please provide a video, shorts, or channel URL (e.g. @ChannelName)." },
       { status: 400 }
-    );
+    )), req, psProtection);
   } catch (err: any) {
     console.error("[api/youtube/import] GET error:", err);
-    return NextResponse.json({ error: err.message || "Failed to inspect YouTube URL" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: err.message || "Failed to inspect YouTube URL" }, { status: 500 })), req, psProtection);
   }
 }
 
@@ -75,10 +83,16 @@ export async function GET(req: NextRequest) {
  * Imports a single video OR a batch of channel videos/shorts into the CMS.
  */
 export async function POST(req: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const session = await auth();
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized. Please login to CMS." }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized. Please login to CMS." }, { status: 401 })), req, psProtection);
     }
     const role = (session.user as any).role as string | undefined;
     const tenantId: string | null = (session.user as any).tenantId ?? null;
@@ -179,27 +193,27 @@ export async function POST(req: Request) {
         importedCount++;
       }
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         importedCount,
         skippedCount,
         total: toImport.length,
         createdIds,
         message: `Import complete: ${importedCount} items imported${skippedCount > 0 ? `, ${skippedCount} already existed` : ""}.`,
-      });
+      })), req, psProtection);
     }
 
     // --- SINGLE VIDEO IMPORT MODE ---
     if (!url || typeof url !== "string") {
-      return NextResponse.json({ error: "YouTube URL or items array is required." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "YouTube URL or items array is required." }, { status: 400 })), req, psProtection);
     }
 
     const videoId = extractVideoId(url);
     if (!videoId) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Invalid YouTube URL. Please provide a valid YouTube video or Shorts link." },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     const isShort = url.includes("/shorts/");
@@ -239,12 +253,12 @@ export async function POST(req: Request) {
     });
 
     if (existing) {
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "This video has already been imported.",
         contentId: existing.id,
         editUrl: `/admin/content/${existing.id}`,
-      });
+      })), req, psProtection);
     }
 
     const resolvedType = isShort ? "REEL" : type === "ARTICLE" ? "ARTICLE" : "VIDEO";
@@ -275,19 +289,19 @@ export async function POST(req: Request) {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       message: "YouTube video imported successfully!",
       contentId: content.id,
       title: content.title,
       thumbnail: thumbUrl,
       editUrl: `/admin/content/${content.id}`,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[api/youtube/import] POST error:", err);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: err?.message || "Failed to import YouTube video." },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }

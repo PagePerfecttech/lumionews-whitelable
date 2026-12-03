@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // POST /api/images/quick-fix { url, op, contentId?, role? }
 //
 // Sharp-backed image edits that don't need AI. The editor reaches for
@@ -100,29 +102,35 @@ async function applyOp(input: Buffer, op: QuickOp): Promise<Buffer> {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   const userTenantId = (session.user as any)?.tenantId as string | undefined;
   const tenantSlug = req.headers.get("x-tenant-slug");
   const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
   if (!blobConfigured() && !tenantOverrides) {
-    return NextResponse.json({ error: "Image storage isn't set up." }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Image storage isn't set up." }, { status: 503 })), req, psProtection);
   }
 
   try {
     const { url, op, contentId, role } = await req.json();
     if (!url || typeof url !== "string") {
-      return NextResponse.json({ error: "url required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "url required" }, { status: 400 })), req, psProtection);
     }
     if (!ALL_OPS.includes(op as QuickOp)) {
-      return NextResponse.json({ error: `op must be one of ${ALL_OPS.join(", ")}` }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: `op must be one of ${ALL_OPS.join(", ")}` }, { status: 400 })), req, psProtection);
     }
 
     // Same SSRF guard as /api/images/process - block 127.0.0.1, cloud
     // metadata, DNS rebinds, etc.
     const safety = await isUrlSafeToFetch(url);
     if (!safety.safe) {
-      return NextResponse.json({ error: "Refusing to fetch that URL." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Refusing to fetch that URL." }, { status: 400 })), req, psProtection);
     }
 
     // Pull source. 20 MB cap so a runaway request can't OOM the box.
@@ -131,15 +139,15 @@ export async function POST(req: NextRequest) {
       signal: AbortSignal.timeout(15000),
     });
     if (!src.ok) {
-      return NextResponse.json({ error: "Couldn't load the current image." }, { status: 502 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Couldn't load the current image." }, { status: 502 })), req, psProtection);
     }
     const ct = (src.headers.get("content-type") || "").split(";")[0].toLowerCase();
     if (!ct.startsWith("image/")) {
-      return NextResponse.json({ error: "The current file isn't an image." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "The current file isn't an image." }, { status: 400 })), req, psProtection);
     }
     const inBuf = Buffer.from(await src.arrayBuffer());
     if (inBuf.length === 0 || inBuf.length > 20 * 1024 * 1024) {
-      return NextResponse.json({ error: "Image too big (>20 MB)." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Image too big (>20 MB)." }, { status: 400 })), req, psProtection);
     }
 
     // Run the op then the canonical pipeline. The pipeline re-applies
@@ -163,9 +171,9 @@ export async function POST(req: NextRequest) {
       tenantId: userTenantId ?? null,
     }).catch((e) => console.warn("[images/quick-fix] sp mirror enqueue failed:", e));
 
-    return NextResponse.json({ url: hosted, op, bytes: processed.buffer.length });
+    return screenPatchstackResponse((NextResponse.json({ url: hosted, op, bytes: processed.buffer.length })), req, psProtection);
   } catch (e: any) {
     console.error("[images/quick-fix]", e);
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

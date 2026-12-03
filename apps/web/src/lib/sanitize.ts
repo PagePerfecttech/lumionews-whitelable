@@ -1,4 +1,5 @@
 import sanitizeHtml from "sanitize-html";
+export { safeHref, escapeHtml, sanitizeCss } from "./url-safety";
 
 // Centralised HTML sanitiser for any user-authored content we render via
 // `dangerouslySetInnerHTML`. Two presets:
@@ -77,7 +78,8 @@ const AD_OPTIONS: sanitizeHtml.IOptions = {
     "*": ["class"],
   },
   allowedSchemes: ["http", "https"],
-  allowedSchemesAppliedToAttributes: ["href", "src", "srcset"],
+  allowedSchemesAppliedToAttributes: ["href", "src", "srcset", "poster"],
+  allowProtocolRelative: false,
   // Allow inline `style` but constrain it - only width/height/display/etc.,
   // never URL-bearing properties (background-image) or javascript expressions.
   allowedStyles: {

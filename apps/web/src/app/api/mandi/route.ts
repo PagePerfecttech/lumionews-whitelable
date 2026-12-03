@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { auth } from "@/lib/auth";
@@ -6,7 +8,13 @@ import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenan
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const session = await auth();
     if (session?.user) {
@@ -16,7 +24,7 @@ export async function GET() {
         orderBy: [{ date: "desc" }, { commodity: "asc" }],
         take: 250,
       });
-      return NextResponse.json(prices);
+      return screenPatchstackResponse((NextResponse.json(prices)), psRequest, psProtection);
     }
 
     const reqTenant = await resolveRequestTenant();
@@ -27,20 +35,26 @@ export async function GET() {
       take: 20,
     });
 
-    return NextResponse.json(prices, {
+    return screenPatchstackResponse((NextResponse.json(prices, {
       headers: {
         "Cache-Control": "public, s-maxage=300, stale-while-revalidate=60",
         Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       },
-    });
+    })), psRequest, psProtection);
   } catch {
-    return NextResponse.json([]);
+    return screenPatchstackResponse((NextResponse.json([])), psRequest, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const b = await req.json();
@@ -53,13 +67,13 @@ export async function POST(req: NextRequest) {
     const unit = typeof b?.unit === "string" && b.unit.trim() ? b.unit.trim() : "క్వింటల్";
 
     if (!commodity || !commodityEn || !market || !marketEn) {
-      return NextResponse.json({ error: "Commodity and market names are required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Commodity and market names are required" }, { status: 400 })), req, psProtection);
     }
     if (!Number.isFinite(price) || price <= 0) {
-      return NextResponse.json({ error: "Price must be a positive number" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Price must be a positive number" }, { status: 400 })), req, psProtection);
     }
     if (!Number.isFinite(change)) {
-      return NextResponse.json({ error: "Invalid change value" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid change value" }, { status: 400 })), req, psProtection);
     }
 
     const created = await prisma.mandiPrice.create({
@@ -75,8 +89,8 @@ export async function POST(req: NextRequest) {
         tenantId,
       },
     });
-    return NextResponse.json(created, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(created, { status: 201 })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

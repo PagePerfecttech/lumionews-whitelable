@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { hash } from "bcryptjs";
@@ -21,8 +23,14 @@ export const dynamic = "force-dynamic";
  * Lists all registered tenant publications, their stats, storage, and API settings.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     let tenants = await prisma.tenant.findMany({
@@ -54,7 +62,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       tenants: tenants.map((t) => ({
         id: t.id,
@@ -90,10 +98,10 @@ export async function GET(req: NextRequest) {
         razorpayKeySecret: maskSecret(t.razorpayKeySecret),
         createdAt: t.createdAt.toISOString(),
       })),
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[Superadmin Tenants GET Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }
 
@@ -102,8 +110,14 @@ export async function GET(req: NextRequest) {
  * Handles tenant onboarding, status toggling, and API/Storage Vault updates.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const body = await req.json();
@@ -113,7 +127,7 @@ export async function POST(req: NextRequest) {
     if (action === "toggle-status" && id) {
       const existing = await prisma.tenant.findUnique({ where: { id } });
       if (!existing) {
-        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 })), req, psProtection);
       }
 
       const nextStatus = existing.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
@@ -130,18 +144,18 @@ export async function POST(req: NextRequest) {
         details: { slug: existing.slug, nextStatus },
       });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         tenant: updated,
         message: `Tenant status updated to ${nextStatus}.`,
-      });
+      })), req, psProtection);
     }
 
     // 1b. Update Plan & Module Features for a Tenant
     if (action === "update-plan" && id) {
       const existing = await prisma.tenant.findUnique({ where: { id } });
       if (!existing) {
-        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 })), req, psProtection);
       }
       const nextPlanMeta = getPlanMeta(body.planId || existing.planId);
       const nextFeatures =
@@ -157,18 +171,18 @@ export async function POST(req: NextRequest) {
           ...(body.status ? { status: body.status } : {}),
         },
       });
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         tenant: updated,
         message: `Updated ${existing.name} to ${nextPlanMeta.name}.`,
-      });
+      })), req, psProtection);
     }
 
     // 1c. Edit Publisher Details
     if (action === "update-tenant" && id) {
       const existing = await prisma.tenant.findUnique({ where: { id } });
       if (!existing) {
-        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 })), req, psProtection);
       }
       const { name: nextName, ownerName: nextOwnerName, ownerEmail: nextOwnerEmail, ownerPhone: nextOwnerPhone, customDomain: nextDomain, validUntil: nextValidUntil } = body;
       const updated = await prisma.tenant.update({
@@ -182,26 +196,26 @@ export async function POST(req: NextRequest) {
           ...(nextValidUntil !== undefined ? { validUntil: nextValidUntil ? new Date(nextValidUntil) : null } : {}),
         },
       });
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         tenant: updated,
         message: `Updated details for ${updated.name}.`,
-      });
+      })), req, psProtection);
     }
 
     // 1d. Reset / Change Client Admin Password
     if (action === "reset-client-password" && id) {
       const tenant = await prisma.tenant.findUnique({ where: { id } });
       if (!tenant) {
-        return NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant not found." }, { status: 404 })), req, psProtection);
       }
 
       const rawPassword = typeof body.newPassword === "string" ? body.newPassword.trim() : "";
       if (rawPassword && rawPassword.length < 8) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, error: "Password must be at least 8 characters." },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
 
       const nextPassword = rawPassword || randomBytes(6).toString("base64url");
@@ -248,7 +262,7 @@ export async function POST(req: NextRequest) {
         details: { email: adminUser.email, forceChange },
       });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         credentials: {
           email: adminUser.email,
@@ -257,7 +271,7 @@ export async function POST(req: NextRequest) {
           mustChangePassword: forceChange,
         },
         message: `Password updated for ${adminUser.email}.`,
-      });
+      })), req, psProtection);
     }
 
     // 2. Update API & Storage Vault for a Tenant
@@ -310,31 +324,38 @@ export async function POST(req: NextRequest) {
         data: updateData,
       });
 
-      return NextResponse.json({
+      const maskedUpdated = {
+        ...updated,
+        r2SecretAccessKey: updated.r2SecretAccessKey ? "••••••••" : null,
+        aiApiKey: updated.aiApiKey ? "••••••••" : null,
+        razorpayKeySecret: updated.razorpayKeySecret ? "••••••••" : null,
+        onesignalApiKey: updated.onesignalApiKey ? "••••••••" : null,
+      };
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
-        tenant: updated,
+        tenant: maskedUpdated,
         message: `API & Storage credentials for ${updated.name} updated successfully!`,
-      });
+      })), req, psProtection);
     }
 
     // 3. Otherwise onboard a new publication
     const { name, slug, customDomain, ownerName, ownerEmail, ownerPhone, planId } = body;
 
     if (!name || !slug) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Publication Name and Path Slug are required." },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     const cleanSlug = slug.toLowerCase().replace(/[^a-z0-9-]/g, "");
 
     const existingSlug = await prisma.tenant.findUnique({ where: { slug: cleanSlug } });
     if (existingSlug) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: `Slug '${cleanSlug}' is already taken.` },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     const planMeta = getPlanMeta(planId);
@@ -405,14 +426,14 @@ export async function POST(req: NextRequest) {
       console.warn("[Superadmin Tenants] Starter seed warning:", err?.message),
     );
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       tenant: created,
       credentials,
       message: `Publication ${name} onboarded successfully at newslinks.in/${cleanSlug}`,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[Superadmin Tenants POST Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }

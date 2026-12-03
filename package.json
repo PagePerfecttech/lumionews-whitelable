@@ -7,7 +7,7 @@
   ],
   "scripts": {
     "dev": "turbo dev",
-    "build": "npm --prefix apps/web run build",
+    "build": "patchstack-connect scan && patchstack-connect map --upload && npm --prefix apps/web run build && patchstack-connect mark-build",
     "build:turbo": "turbo build",
     "start": "npm --prefix apps/web run start",
     "start:bun": "bun --cwd apps/web run start",
@@ -22,7 +22,8 @@
     "setup:local": "bun install && bun run db:push && cd packages/db && bunx tsx scripts/setup-local.ts",
     "test:e2e": "playwright test",
     "test:e2e:report": "playwright show-report",
-    "clean": "turbo clean"
+    "clean": "turbo clean",
+    "postinstall": "patchstack-connect scan"
   },
   "devDependencies": {
     "turbo": "^2.4.0"
@@ -34,5 +35,8 @@
   "overrides": {
     "react": "19.1.0",
     "react-dom": "19.1.0"
+  },
+  "dependencies": {
+    "@patchstack/connect": "^0.5.86"
   }
 }

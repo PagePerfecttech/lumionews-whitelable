@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -17,24 +19,30 @@ import { isFeatureAllowed } from "@/lib/saas-license";
 // Tracking issue: #72.
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
     const editionId = body?.editionId as string;
-    if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+    if (!editionId) return screenPatchstackResponse((NextResponse.json({ error: "editionId required" }, { status: 400 })), req, psProtection);
 
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const edition = await prisma.epaperEdition.findFirst({
       where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
     });
-    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
-    if (!edition.pdfUrl) return NextResponse.json({ error: "Render the edition first (no pdfUrl yet)" }, { status: 400 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
+    if (!edition.pdfUrl) return screenPatchstackResponse((NextResponse.json({ error: "Render the edition first (no pdfUrl yet)" }, { status: 400 })), req, psProtection);
 
     const reqTenant = await resolveRequestTenant();
     const tenantSlug = reqTenant.slug || (edition.tenantId ? (await prisma.tenant.findUnique({ where: { id: edition.tenantId }, select: { slug: true } }))?.slug : undefined);
     if (!(await isFeatureAllowed("enableEpaper", tenantSlug))) {
-      return NextResponse.json({ error: "Digital ePaper publishing is not enabled on your current plan.", code: "FEATURE_LOCKED" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Digital ePaper publishing is not enabled on your current plan.", code: "FEATURE_LOCKED" }, { status: 403 })), req, psProtection);
     }
 
     // Step 1: flip workflow + active. Web /epaper picks the newest active+ready
@@ -125,6 +133,6 @@ export async function POST(req: NextRequest) {
       skippedReason.whatsapp = "Set TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + TWILIO_WHATSAPP_FROM + TWILIO_WHATSAPP_TO (comma-list)";
     }
 
-    return NextResponse.json({ ok: true, dispatched, skippedReason, errors, pdfUrl: edition.pdfUrl });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ ok: true, dispatched, skippedReason, errors, pdfUrl: edition.pdfUrl })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

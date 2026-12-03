@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
@@ -15,13 +17,19 @@ export const dynamic = "force-dynamic";
 //
 // Public - readers search the archive. KILLED editions excluded.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const isEpaperAllowed = await isFeatureAllowed("enableEpaper", reqTenant.slug || undefined);
   if (!isEpaperAllowed) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { hits: [] },
       { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } },
-    );
+    )), req, psProtection);
   }
   const tenantWhere = getTenantContentWhere(reqTenant);
 
@@ -29,10 +37,10 @@ export async function GET(req: NextRequest) {
   const q = (sp.get("q") || "").trim();
   const limit = Math.max(5, Math.min(100, parseInt(sp.get("limit") || "30", 10)));
   if (!q || q.length < 2) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { hits: [] },
       { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } },
-    );
+    )), req, psProtection);
   }
 
   const articles = await prisma.content.findMany({
@@ -126,5 +134,5 @@ export async function GET(req: NextRequest) {
   const hits = [...dedupedArticleHits, ...ocrHits].slice(0, limit);
   const res = NextResponse.json({ hits, total: hits.length, q });
   res.headers.set("Vary", "Host, x-tenant-slug");
-  return res;
+  return screenPatchstackResponse((res), req, psProtection);
 }

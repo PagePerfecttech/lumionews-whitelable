@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getSetupStatus,
@@ -22,9 +24,28 @@ export const dynamic = "force-dynamic";
  * Supports optional ?dbUrl=... query parameter to test custom cloud database.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
+    const primaryStatus = await getSetupStatus();
+    if (primaryStatus.setupComplete || primaryStatus.hasAdmin) {
+      return screenPatchstackResponse((NextResponse.json({
+        success: true,
+        status: {
+          setupComplete: true,
+          hasAdmin: true,
+          databaseConnected: true,
+        },
+        branding: { siteTitle: "", logoUrl: "", brandColor: "" },
+      })), req, psProtection);
+    }
+
     const dbUrlParam = req.nextUrl.searchParams.get("dbUrl")?.trim() || undefined;
-    const status = await getSetupStatus(dbUrlParam);
+    const status = dbUrlParam ? await getSetupStatus(dbUrlParam) : primaryStatus;
     const r2Config = getR2Config();
     const isR2 = isR2Configured();
     const isAzure = isAzureConfigured();
@@ -102,7 +123,7 @@ export async function GET(req: NextRequest) {
     // Security Hardening: Once setup is completed, redact internal database hostnames,
     // bucket names, and environment variable details from unauthenticated inspection.
     if (status.setupComplete || status.hasAdmin) {
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         status: {
           setupComplete: true,
@@ -110,18 +131,18 @@ export async function GET(req: NextRequest) {
           databaseConnected: true,
         },
         branding,
-      });
+      })), req, psProtection);
     }
 
-    return NextResponse.json({ success: true, status: enhancedStatus, branding });
+    return screenPatchstackResponse((NextResponse.json({ success: true, status: enhancedStatus, branding })), req, psProtection);
   } catch (error: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       {
         success: false,
         error: error?.message || "Failed to determine setup status",
       },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }
 
@@ -171,31 +192,37 @@ const completeSetupSchema = z.object({
  * Executes database initialization, logo upload, seed metadata, and complete system setup.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     // 0. Global Lock: reject setup actions and uploads if an admin account already exists
     // or if the configured database cannot be verified (fail closed).
     const currentStatus = await getSetupStatus();
     if (currentStatus.hasAdmin) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           success: false,
           error: "Setup is permanently locked. An administrator account already exists.",
         },
         { status: 403 }
-      );
+      )), req, psProtection);
     }
     const hasConfiguredDb = Boolean(
       process.env.DATABASE_URL?.trim() &&
       process.env.DATABASE_URL.trim() !== "postgresql://build:build@localhost:5432/build"
     );
     if (hasConfiguredDb && (!currentStatus.databaseConnected || currentStatus.error)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           success: false,
           error: "Database is temporarily unavailable; refusing setup until administrator state can be verified.",
         },
         { status: 503 }
-      );
+      )), req, psProtection);
     }
 
     const contentType = req.headers.get("content-type") || "";
@@ -205,7 +232,7 @@ export async function POST(req: NextRequest) {
       const formData = await req.formData();
       const file = formData.get("file") as File | null;
       if (!file) {
-        return NextResponse.json({ success: false, error: "No file was uploaded." }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "No file was uploaded." }, { status: 400 })), req, psProtection);
       }
 
       const bytes = await file.arrayBuffer();
@@ -217,32 +244,32 @@ export async function POST(req: NextRequest) {
       const allowedMimes = ["image/png", "image/jpeg", "image/webp", "image/avif"];
       const allowedExts = ["png", "jpg", "jpeg", "webp", "avif"];
       if (!allowedMimes.includes(mime) || !allowedExts.includes(ext)) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, error: "Only image files (PNG, JPEG, WebP, AVIF) are allowed." },
           { status: 400 }
-        );
+        )), req, psProtection);
       }
 
       if (buffer.length > 5 * 1024 * 1024) {
-        return NextResponse.json({ success: false, error: "File exceeds 5MB limit." }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "File exceeds 5MB limit." }, { status: 400 })), req, psProtection);
       }
 
       if (isR2Configured()) {
         const url = await uploadBufferToR2(buffer, ext, mime, "branding");
-        return NextResponse.json({ success: true, url, provider: "Cloudflare R2" });
+        return screenPatchstackResponse((NextResponse.json({ success: true, url, provider: "Cloudflare R2" })), req, psProtection);
       } else if (isAzureConfigured()) {
         const { uploadBuffer } = await import("@/lib/blob");
         const url = await uploadBuffer(buffer, ext, mime);
-        return NextResponse.json({ success: true, url, provider: "Azure Blob" });
+        return screenPatchstackResponse((NextResponse.json({ success: true, url, provider: "Azure Blob" })), req, psProtection);
       } else {
         const base64 = buffer.toString("base64");
         const dataUrl = `data:${mime};base64,${base64}`;
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           success: true,
           url: dataUrl,
           provider: "Local/Embedded",
           notice: "R2 is not configured yet; saved as embedded data URL.",
-        });
+        })), req, psProtection);
       }
     }
 
@@ -254,7 +281,7 @@ export async function POST(req: NextRequest) {
     if (action === "test-connection") {
       const testUrl = dbUrl;
       if (!testUrl) {
-        return NextResponse.json({ success: false, error: "Database URL is required." }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "Database URL is required." }, { status: 400 })), req, psProtection);
       }
       try {
         const { PrismaClient } = await import("@prisma/client");
@@ -263,35 +290,35 @@ export async function POST(req: NextRequest) {
         });
         await tempPrisma.$queryRaw`SELECT 1`;
         await tempPrisma.$disconnect();
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           success: true,
           message: "Database connection successful! Credentials are valid.",
-        });
+        })), req, psProtection);
       } catch (err: any) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           {
             success: false,
             error: "Connection failed: " + (err?.message || "Could not connect to database."),
           },
           { status: 400 }
-        );
+        )), req, psProtection);
       }
     }
 
     if (action === "init-db") {
       const result = await applyBaselineSchema(dbUrl);
       await seedInitialMetadata(dbUrl);
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "Database schema and metadata initialized successfully.",
         statementsExecuted: result.statementsExecuted,
-      });
+      })), req, psProtection);
     }
 
     if (action === "complete") {
       const parsed = completeSetupSchema.safeParse(body?.data);
       if (!parsed.success) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           {
             success: false,
             error:
@@ -300,30 +327,30 @@ export async function POST(req: NextRequest) {
             issues: parsed.error.issues,
           },
           { status: 400 }
-        );
+        )), req, psProtection);
       }
 
       const result = await completeSetup(parsed.data, dbUrl);
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "Setup completed successfully! You can now log in.",
         adminEmail: result.adminEmail,
         adminName: result.adminName,
-      });
+      })), req, psProtection);
     }
 
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: "Invalid action specified." },
       { status: 400 }
-    );
+    )), req, psProtection);
   } catch (error: any) {
     console.error("[Setup API Error]:", error);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       {
         success: false,
         error: error?.message || "Internal server error during setup.",
       },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }

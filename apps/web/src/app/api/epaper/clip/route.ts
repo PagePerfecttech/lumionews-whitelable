@@ -1,43 +1,59 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { isStorageConfigured, isR2Configured, uploadBufferToR2 } from "@rayalaseema/config";
 import { resolveTenantStorageOverrides, uploadBuffer } from "@/lib/blob";
 import { resolveRequestTenant } from "@/lib/request-tenant";
 import { isFeatureAllowed } from "@/lib/saas-license";
+import { rateLimit } from "@/lib/rate-limit";
+import { detectImageFormat } from "@/lib/image-sniff";
 
 // POST /api/epaper/clip - receives a cropped PNG/JPEG/WebP, stores it, returns shareable URL.
 // Public: any reader can clip an e-paper region.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const limited = await rateLimit(req, { maxRequests: 20, windowMs: 60_000, prefix: "epaper-clip", failMode: "fail-closed" });
+  if (limited) return screenPatchstackResponse((limited), req, psProtection);
+
   const reqTenant = await resolveRequestTenant();
   const isEpaperAllowed = await isFeatureAllowed("enableEpaper", reqTenant.slug || undefined);
   if (!isEpaperAllowed) {
-    return NextResponse.json({ error: "ePaper feature disabled" }, { status: 403 });
+    return screenPatchstackResponse((NextResponse.json({ error: "ePaper feature disabled" }, { status: 403 })), req, psProtection);
   }
   const tenantOverrides = await resolveTenantStorageOverrides(reqTenant.tenantId);
   if (!isStorageConfigured() && !tenantOverrides) {
-    return NextResponse.json({ error: "Storage not configured" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Storage not configured" }, { status: 503 })), req, psProtection);
   }
   try {
     const form = await req.formData();
     const file = form.get("clip") as File;
-    if (!file) return NextResponse.json({ error: "No clip provided" }, { status: 400 });
+    if (!file) return screenPatchstackResponse((NextResponse.json({ error: "No clip provided" }, { status: 400 })), req, psProtection);
     if (file.size > 6 * 1024 * 1024) {
-      return NextResponse.json({ error: "Clip too large" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Clip too large" }, { status: 400 })), req, psProtection);
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
-    // Respect the uploaded format - the viewer sends JPEG (much smaller/faster
-    // than PNG for newspaper crops); older clients may still send PNG.
-    const type = file.type === "image/jpeg" ? "image/jpeg" : file.type === "image/webp" ? "image/webp" : "image/png";
-    const ext = type === "image/jpeg" ? "jpg" : type === "image/webp" ? "webp" : "png";
+    const sniffed = detectImageFormat(buffer);
+    if (!sniffed || !["image/jpeg", "image/webp", "image/png"].includes(sniffed.mime)) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid clip image format" }, { status: 400 })), req, psProtection);
+    }
+    const type = sniffed.mime;
+    const ext = sniffed.ext;
 
     if (tenantOverrides || isR2Configured()) {
       const url = await uploadBufferToR2(buffer, ext, type, "clips", tenantOverrides);
-      return NextResponse.json({ url });
+      return screenPatchstackResponse((NextResponse.json({ url })), req, psProtection);
     }
 
     const url = await uploadBuffer(buffer, ext, type, tenantOverrides);
-    return NextResponse.json({ url });
+    return screenPatchstackResponse((NextResponse.json({ url })), req, psProtection);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("[epaper/clip] Error:", error);
+    return screenPatchstackResponse((NextResponse.json({ error: "Failed to save clip" }, { status: 500 })), req, psProtection);
   }
 }

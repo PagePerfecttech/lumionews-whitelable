@@ -1,10 +1,18 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, deskUpdateSchema } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const tenantWhere = session.user.tenantId ? { tenantId: session.user.tenantId } : { tenantId: null };
@@ -12,31 +20,37 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
       where: { id, ...tenantWhere },
       include: { _count: { select: { contents: true } } },
     });
-    if (!desk) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.json(desk);
+    if (!desk) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _, psProtection);
+    return screenPatchstackResponse((NextResponse.json(desk)), _, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), _, psProtection);
   }
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const tenantWhere = session.user.tenantId ? { tenantId: session.user.tenantId } : { tenantId: null };
     const existing = await prisma.desk.findFirst({ where: { id, ...tenantWhere }, select: { id: true } });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!existing) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     const rawBody = await req.json();
     const parsed = deskUpdateSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "Invalid request body",
           fieldErrors: parsed.error.flatten().fieldErrors,
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
     const body = parsed.data as Record<string, any>;
     const data: any = {};
@@ -48,26 +62,32 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       if (data[fk] === "") data[fk] = null;
     }
     const desk = await prisma.desk.update({ where: { id }, data });
-    return NextResponse.json(desk);
+    return screenPatchstackResponse((NextResponse.json(desk)), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }
 
 export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const tenantWhere = session.user.tenantId ? { tenantId: session.user.tenantId } : { tenantId: null };
     const existing = await prisma.desk.findFirst({ where: { id, ...tenantWhere }, select: { id: true } });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!existing) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _, psProtection);
     // Detach content rows pointing at this desk so the FK doesn't block deletion.
     // (Rows fall back to their auto-resolved desk on next save.)
     await prisma.content.updateMany({ where: { deskId: id, ...tenantWhere }, data: { deskId: null } });
     await prisma.desk.delete({ where: { id } });
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), _, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), _, psProtection);
   }
 }

@@ -145,7 +145,12 @@ interface RenderInput {
 const FONTS_HREF = TELUGU_FONTS_HREF;
 
 function esc(s: string | null | undefined): string {
-  return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return (s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 // Body-text variant of esc that also injects soft hyphens into long Telugu

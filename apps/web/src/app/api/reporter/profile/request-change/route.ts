@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { KycStatus } from "@rayalaseema/db";
@@ -26,10 +28,16 @@ import {
 //   earnings until admin verifies. The previous status is saved on the
 //   request so we can restore it if admin rejects.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const reporterId = await getReporterId(req);
     if (!reporterId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
     }
 
     const body = await req.json();
@@ -37,28 +45,28 @@ export async function POST(req: NextRequest) {
     const value: unknown = body?.value;
 
     if (!field || typeof field !== "string") {
-      return NextResponse.json({ error: "field is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "field is required" }, { status: 400 })), req, psProtection);
     }
     if (LOCKED_FIELDS.has(field)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "This field cannot be changed from the app. Please contact admin." },
         { status: 403 }
-      );
+      )), req, psProtection);
     }
     if (!isValidField(field)) {
-      return NextResponse.json({ error: "Unknown field" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unknown field" }, { status: 400 })), req, psProtection);
     }
     const def = PROFILE_FIELDS[field];
 
     const err = def.validate(value);
-    if (err) return NextResponse.json({ error: err }, { status: 400 });
+    if (err) return screenPatchstackResponse((NextResponse.json({ error: err }, { status: 400 })), req, psProtection);
 
     const user = await prisma.user.findUnique({
       where: { id: reporterId },
       include: { reporterProfile: true },
     });
     if (!user || !user.reporterProfile) {
-      return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Profile not found" }, { status: 404 })), req, psProtection);
     }
     const profile = user.reporterProfile;
 
@@ -72,7 +80,7 @@ export async function POST(req: NextRequest) {
     const oldStored = valueToStorage(def, currentValue);
 
     if (newStored === oldStored) {
-      return NextResponse.json({ error: "New value is the same as current value" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "New value is the same as current value" }, { status: 400 })), req, psProtection);
     }
 
     // Atomically replace any pending request for the same field, create the
@@ -105,13 +113,13 @@ export async function POST(req: NextRequest) {
       return created;
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       request: result,
       kycPaused: newKyc === KycStatus.SUBMITTED,
-    });
+    })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e.message }, { status: 500 })), req, psProtection);
   }
 }
 
@@ -119,21 +127,27 @@ export async function POST(req: NextRequest) {
 // pending request. If it was KYC-critical and we paused the reporter's
 // KYC, restore the previous status.
 export async function DELETE(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const reporterId = await getReporterId(req);
     if (!reporterId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
     }
 
     const field = new URL(req.url).searchParams.get("field");
-    if (!field) return NextResponse.json({ error: "field is required" }, { status: 400 });
+    if (!field) return screenPatchstackResponse((NextResponse.json({ error: "field is required" }, { status: 400 })), req, psProtection);
 
     const user = await prisma.user.findUnique({
       where: { id: reporterId },
       include: { reporterProfile: true },
     });
     if (!user?.reporterProfile) {
-      return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Profile not found" }, { status: 404 })), req, psProtection);
     }
     const profile = user.reporterProfile;
 
@@ -141,7 +155,7 @@ export async function DELETE(req: NextRequest) {
       where: { reporterProfileId: profile.id, field, status: "PENDING" },
     });
     if (!pending) {
-      return NextResponse.json({ error: "No pending request for that field" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "No pending request for that field" }, { status: 404 })), req, psProtection);
     }
 
     await prisma.$transaction(async (tx) => {
@@ -154,8 +168,8 @@ export async function DELETE(req: NextRequest) {
       }
     });
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e.message }, { status: 500 })), req, psProtection);
   }
 }

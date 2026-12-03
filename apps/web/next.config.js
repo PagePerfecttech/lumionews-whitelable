@@ -29,6 +29,22 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
   },
+  {
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://checkout.razorpay.com https://cdn.onesignal.com https://onesignal.com https://cdn.patchstack.com https://*.patchstack.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https:",
+      "media-src 'self' blob: https:",
+      "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://api.razorpay.com https://checkout.razorpay.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com",
+      "connect-src 'self' https: wss:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors 'self'",
+    ].join("; "),
+  },
 ];
 
 const nextConfig = {
@@ -123,11 +139,13 @@ const nextConfig = {
         }
       });
     const frameAncestors = ["'self'", ...Array.from(new Set(adminOrigins))].join(" ");
+    const baseCsp = securityHeaders.find((h) => h.key === "Content-Security-Policy")?.value || "";
+    const previewCsp = baseCsp.replace("frame-ancestors 'self'", `frame-ancestors ${frameAncestors}`);
     const previewHeaders = [
-      ...securityHeaders.filter((h) => h.key !== "X-Frame-Options"),
+      ...securityHeaders.filter((h) => h.key !== "X-Frame-Options" && h.key !== "Content-Security-Policy"),
       {
         key: "Content-Security-Policy",
-        value: `frame-ancestors ${frameAncestors}`,
+        value: previewCsp || `frame-ancestors ${frameAncestors}`,
       },
     ];
     return [

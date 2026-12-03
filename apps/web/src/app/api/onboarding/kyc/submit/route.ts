@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // Full KYC submit. The form auto-saves every field via PATCH, then hits
 // this endpoint when the user clicks "Submit for review". We validate
 // the required-fields rule here so partial saves stay possible without
@@ -23,24 +25,30 @@ const UPI_RE = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 const PIN_RE = /^\d{6}$/;
 const DOB_RE = /^\d{4}-\d{2}-\d{2}/;
 
-export async function POST() {
+export async function POST(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     const profile = await prisma.reporterProfile.findUnique({
       where: { userId: session.user.id },
     });
     if (!profile) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "No profile draft to submit - fill in your details first." },
         { status: 404 },
-      );
+      )), psRequest, psProtection);
     }
     if (profile.kycStatus === "VERIFIED") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "KYC is already verified." },
         { status: 409 },
-      );
+      )), psRequest, psProtection);
     }
 
     // Decrypt the encrypted PII fields BEFORE validating their format -
@@ -71,10 +79,10 @@ export async function POST() {
     if (!profile.bankIfsc || !IFSC_RE.test(profile.bankIfsc)) missing.push("IFSC (e.g. SBIN0001234)");
     if (!profile.bankBranch?.trim()) missing.push("Bank branch");
     if (missing.length) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: `Missing or invalid: ${missing.join(", ")}` },
         { status: 400 },
-      );
+      )), psRequest, psProtection);
     }
 
     await prisma.reporterProfile.update({
@@ -88,8 +96,8 @@ export async function POST() {
       meta: { userId: session.user.id, from: profile.kycStatus, to: "SUBMITTED" },
       actor: session.user,
     });
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), psRequest, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), psRequest, psProtection);
   }
 }

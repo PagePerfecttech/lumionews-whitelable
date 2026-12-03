@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // Page Builder (Spec #2) - templates collection endpoint.
 //
 //   GET  → list templates with active-assignment URLs + version count
@@ -24,9 +26,15 @@ function slugify(s: string): string {
     .slice(0, 80);
 }
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const rows = await prisma.template.findMany({
@@ -53,20 +61,26 @@ export async function GET() {
       createdAt: t.createdAt,
       updatedAt: t.updatedAt,
     }));
-    return NextResponse.json(list);
+    return screenPatchstackResponse((NextResponse.json(list)), psRequest, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), psRequest, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const body = await req.json();
     const name = (body.name || "").trim();
-    if (!name) return NextResponse.json({ error: "Name is required" }, { status: 400 });
+    if (!name) return screenPatchstackResponse((NextResponse.json({ error: "Name is required" }, { status: 400 })), req, psProtection);
 
     const slug = (body.slug ? String(body.slug) : slugify(name)) || `template-${Date.now()}`;
 
@@ -75,10 +89,10 @@ export async function POST(req: NextRequest) {
       select: { id: true },
     });
     if (existing) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: `Slug "${slug}" is already in use` },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     let layout: unknown = EMPTY_LAYOUT;
@@ -88,7 +102,7 @@ export async function POST(req: NextRequest) {
         select: { layout: true, draftLayout: true },
       });
       if (!src) {
-        return NextResponse.json({ error: "Template to clone not found" }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Template to clone not found" }, { status: 404 })), req, psProtection);
       }
       layout = src.draftLayout ?? src.layout;
     } else if (body.preset) {
@@ -110,8 +124,8 @@ export async function POST(req: NextRequest) {
         tenantId,
       },
     });
-    return NextResponse.json(t, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(t, { status: 201 })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
