@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { hash } from "bcryptjs";
 import { randomBytes } from "node:crypto";
@@ -12,27 +14,33 @@ import { logSuperAdminAction } from "@/lib/superadmin-audit";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const { leadId, slug, planId } = await req.json();
     if (!leadId || !slug) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "leadId and slug are required." },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const lead = await prisma.lead.findUnique({ where: { id: leadId } });
     if (!lead) {
-      return NextResponse.json({ success: false, error: "Lead not found." }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Lead not found." }, { status: 404 })), req, psProtection);
     }
     if (lead.convertedTenantId || lead.status === "CONVERTED") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "This lead has already been converted to a publisher." },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     const cleanSlug = String(slug).toLowerCase().trim().replace(/[^a-z0-9-]/g, "");
@@ -44,16 +52,16 @@ export async function POST(req: NextRequest) {
     ]);
 
     if (existingTenant) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: `Slug '${cleanSlug}' is already taken.` },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
     if (existingUser) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: `Email '${cleanEmail}' already belongs to another user.` },
         { status: 409 },
-      );
+      )), req, psProtection);
     }
 
     const planMeta = getPlanMeta(planId || "pro");
@@ -110,14 +118,14 @@ export async function POST(req: NextRequest) {
       details: { slug: tenant.slug, planId: planMeta.id },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       tenant,
       credentials: { email: cleanEmail, tempPassword, loginCode: userCode },
       message: `Converted ${lead.organization} into /${tenant.slug}.`,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[Lead Convert Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }

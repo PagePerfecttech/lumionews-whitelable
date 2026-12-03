@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
@@ -220,8 +222,15 @@ async function fetchNewsData(
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
+  const tenantId: string | null = (session.user as any).tenantId ?? null;
 
   const body = await req.json().catch(() => ({}));
   const {
@@ -256,7 +265,10 @@ export async function POST(req: NextRequest) {
   let activeKey = NEWSDATA_KEY;
   if (!activeKey) {
     try {
-      const row = await prisma.siteConfig.findUnique({ where: { key: "news_api_key" } });
+      const keyName = tenantId ? `${tenantId}:news_api_key` : "news_api_key";
+      const row = await prisma.siteConfig.findFirst({
+        where: { ...(tenantId ? { tenantId } : {}), key: { in: [keyName, "news_api_key"] } },
+      });
       if (row?.value) activeKey = row.value;
     } catch {}
   }
@@ -267,7 +279,7 @@ export async function POST(req: NextRequest) {
     try {
       const rows = await prisma.content.findMany({
         select: { sourceUrl: true },
-        where: { sourceUrl: { not: null } },
+        where: { sourceUrl: { not: null }, ...(tenantId ? { tenantId } : {}) },
         take: 5000,
       });
       existingSourceSet = new Set(rows.map((r) => r.sourceUrl).filter(Boolean) as string[]);
@@ -324,7 +336,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({ preview: previews, totalCategories: previews.length });
+    return screenPatchstackResponse((NextResponse.json({ preview: previews, totalCategories: previews.length })), req, psProtection);
   }
 
   // Phase 2 - Curated Import: Import selected articles into CMS as drafts.
@@ -333,9 +345,9 @@ export async function POST(req: NextRequest) {
   let existingSlugs: Set<string>;
   let existingSourceSet: Set<unknown>;
   try {
-    ({ admin, categoryMap, existingSlugs, existingSourceSet } = await loadImportPrelude());
+    ({ admin, categoryMap, existingSlugs, existingSourceSet } = await loadImportPrelude(tenantId));
   } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Prelude load failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e.message || "Prelude load failed" }, { status: 500 })), req, psProtection);
   }
 
   const results: { category: string; fetched: number; published: number; blocked?: number; error?: string }[] = [];
@@ -378,7 +390,8 @@ export async function POST(req: NextRequest) {
             existingSourceSet,
             existingSlugs,
             admin.id,
-            !!forceReimport
+            !!forceReimport,
+            tenantId
           );
           if (ok) {
             published++;
@@ -402,12 +415,12 @@ export async function POST(req: NextRequest) {
       results.push({ category: catSlug, fetched: list.length, published, blocked: blocked || undefined, error: blockedNote });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       totalPublished,
       results,
       message: `Imported ${totalPublished} of ${pickedArticles.length} selected article${pickedArticles.length === 1 ? "" : "s"} as drafts`,
-    });
+    })), req, psProtection);
   }
 
   // Phase 3 - Bulk legacy mode
@@ -454,7 +467,8 @@ export async function POST(req: NextRequest) {
             existingSourceSet,
             existingSlugs,
             admin.id,
-            !!forceReimport
+            !!forceReimport,
+            tenantId
           );
           if (ok) {
             published++;
@@ -475,10 +489,10 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({
+  return screenPatchstackResponse((NextResponse.json({
     success: true,
     totalPublished,
     results,
     message: `Published ${totalPublished} articles across categories`,
-  });
+  })), req, psProtection);
 }

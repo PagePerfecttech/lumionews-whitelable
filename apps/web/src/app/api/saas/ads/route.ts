@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
 import {
@@ -9,6 +11,7 @@ import {
 } from "@/lib/saas-ads";
 import { sanitizeHubUrl, verifyHubSignature } from "@/lib/saas-license";
 import { isSuperAdminAuthenticated } from "@/lib/superadmin-guard";
+import { sanitizeAdHtml, safeHref } from "@/lib/sanitize";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +28,7 @@ async function authorizeSaaSAdmin(req: NextRequest) {
   if (signature && timestamp) {
     const rawBody = await req.clone().text().catch(() => "");
     if (verifyHubSignature(rawBody, signature, timestamp)) {
-      return { authorized: true, source: "HUB_HMAC" };
+      return { authorized: true as const, source: "HUB_HMAC" as const };
     }
   }
 
@@ -33,21 +36,21 @@ async function authorizeSaaSAdmin(req: NextRequest) {
   const configuredSecret = process.env.SAAS_CLIENT_SECRET?.trim();
   const incomingSecret = req.headers.get("x-saas-secret")?.trim();
   if (configuredSecret && incomingSecret && configuredSecret === incomingSecret) {
-    return { authorized: true, source: "SECRET_KEY" };
+    return { authorized: true as const, source: "SECRET_KEY" as const };
   }
 
   // Verify signed Super Admin session cookie (never trust Referer header)
   if (await isSuperAdminAuthenticated(req)) {
-    return { authorized: true, source: "SUPERADMIN_SESSION" };
+    return { authorized: true as const, source: "SUPERADMIN_SESSION" as const };
   }
 
   // Fallback to local session check (ADMIN role)
   const session = await requireAuth(["ADMIN"]);
   if (isAuthError(session)) {
-    return { authorized: false, response: session };
+    return { authorized: false as const, response: session };
   }
 
-  return { authorized: true, source: "SESSION_ADMIN", user: session.user };
+  return { authorized: true as const, source: "SESSION_ADMIN" as const, user: session.user };
 }
 
 /**
@@ -55,25 +58,31 @@ async function authorizeSaaSAdmin(req: NextRequest) {
  * Returns current SaaS network ads, smart fallback status, and revenue metrics.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await authorizeSaaSAdmin(req);
-  if (!auth.authorized) return auth.response;
+  if (!auth.authorized) return screenPatchstackResponse((auth.response), req, psProtection);
 
   try {
     const force = req.nextUrl.searchParams.get("force") === "true";
     const config = await getSaaSAdsConfig(force);
     const metrics = calculateSaaSRevenue(config);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       config,
       metrics,
       hubUrl: sanitizeHubUrl(process.env.SAAS_HUB_URL),
-    });
+    })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Failed to load SaaS ads" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }
 
@@ -82,8 +91,14 @@ export async function GET(req: NextRequest) {
  * Allows creating, editing, toggling, or syncing SaaS Network Ads & Revenue settings.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await authorizeSaaSAdmin(req);
-  if (!auth.authorized) return auth.response;
+  if (!auth.authorized) return screenPatchstackResponse((auth.response), req, psProtection);
 
   try {
     const body = await req.json();
@@ -101,27 +116,27 @@ export async function POST(req: NextRequest) {
         globalAdSense: body.globalAdSense || currentConfig.globalAdSense,
       });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "SaaS ads configuration updated",
         config: updated,
         metrics: calculateSaaSRevenue(updated),
-      });
+      })), req, psProtection);
     }
 
     if (action === "add_ad" || action === "create") {
       const adData = body?.ad as Partial<SaaSNetworkAd>;
       if (!adData || !adData.name || !adData.position) {
-        return NextResponse.json({ success: false, error: "Name and position are required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "Name and position are required" }, { status: 400 })), req, psProtection);
       }
 
       const newAd: SaaSNetworkAd = {
         id: `saas-net-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         name: adData.name.trim(),
         position: adData.position.trim(),
-        imageUrl: adData.imageUrl?.trim() || null,
-        linkUrl: adData.linkUrl?.trim() || null,
-        htmlContent: adData.htmlContent || null,
+        imageUrl: adData.imageUrl?.trim() ? safeHref(adData.imageUrl.trim()) || null : null,
+        linkUrl: adData.linkUrl?.trim() ? safeHref(adData.linkUrl.trim()) || null : null,
+        htmlContent: adData.htmlContent ? sanitizeAdHtml(adData.htmlContent) : null,
         bgColor: adData.bgColor || null,
         textColor: adData.textColor || null,
         active: adData.active !== undefined ? Boolean(adData.active) : true,
@@ -143,27 +158,37 @@ export async function POST(req: NextRequest) {
         ads: [newAd, ...currentConfig.ads],
       });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "SaaS Network Ad added successfully",
         ad: newAd,
         config: updated,
         metrics: calculateSaaSRevenue(updated),
-      });
+      })), req, psProtection);
     }
 
     if (action === "edit_ad") {
       const adId = body?.adId as string;
       const adData = body?.ad as Partial<SaaSNetworkAd>;
       if (!adId || !adData) {
-        return NextResponse.json({ success: false, error: "adId and ad updates are required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "adId and ad updates are required" }, { status: 400 })), req, psProtection);
       }
 
+      const sanitizedUpdate: Partial<SaaSNetworkAd> = { ...adData };
+      if (adData.imageUrl !== undefined) {
+        sanitizedUpdate.imageUrl = adData.imageUrl?.trim() ? safeHref(adData.imageUrl.trim()) || null : null;
+      }
+      if (adData.linkUrl !== undefined) {
+        sanitizedUpdate.linkUrl = adData.linkUrl?.trim() ? safeHref(adData.linkUrl.trim()) || null : null;
+      }
+      if (adData.htmlContent !== undefined) {
+        sanitizedUpdate.htmlContent = adData.htmlContent ? sanitizeAdHtml(adData.htmlContent) : null;
+      }
       const updatedAds = currentConfig.ads.map((ad) => {
         if (ad.id === adId) {
           return {
             ...ad,
-            ...adData,
+            ...sanitizedUpdate,
             updatedAt: new Date().toISOString(),
           };
         }
@@ -172,19 +197,19 @@ export async function POST(req: NextRequest) {
 
       const updated = await saveSaaSAdsConfig({ ads: updatedAds });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "SaaS Network Ad updated",
         config: updated,
         metrics: calculateSaaSRevenue(updated),
-      });
+      })), req, psProtection);
     }
 
     if (action === "toggle_active") {
       const adId = body?.adId as string;
       const active = Boolean(body?.active);
       if (!adId) {
-        return NextResponse.json({ success: false, error: "adId required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "adId required" }, { status: 400 })), req, psProtection);
       }
 
       const updatedAds = currentConfig.ads.map((ad) => {
@@ -195,29 +220,29 @@ export async function POST(req: NextRequest) {
       });
 
       const updated = await saveSaaSAdsConfig({ ads: updatedAds });
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: `Ad ${active ? "activated" : "deactivated"}`,
         config: updated,
         metrics: calculateSaaSRevenue(updated),
-      });
+      })), req, psProtection);
     }
 
     if (action === "delete_ad") {
       const adId = body?.adId as string;
       if (!adId) {
-        return NextResponse.json({ success: false, error: "adId required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: "adId required" }, { status: 400 })), req, psProtection);
       }
 
       const updatedAds = currentConfig.ads.filter((ad) => ad.id !== adId);
       const updated = await saveSaaSAdsConfig({ ads: updatedAds });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "SaaS Network Ad removed",
         config: updated,
         metrics: calculateSaaSRevenue(updated),
-      });
+      })), req, psProtection);
     }
 
     if (action === "sync_hub") {
@@ -242,12 +267,12 @@ export async function POST(req: NextRequest) {
               ads: hubData.ads,
               lastSyncedAt: new Date().toISOString(),
             });
-            return NextResponse.json({
+            return screenPatchstackResponse((NextResponse.json({
               success: true,
               message: `Synchronized ${hubData.ads.length} network ads from Central Hub`,
               config: updated,
               metrics: calculateSaaSRevenue(updated),
-            });
+            })), req, psProtection);
           }
         }
       } catch (err: any) {
@@ -255,19 +280,19 @@ export async function POST(req: NextRequest) {
       }
 
       // If hub is offline, return current config with note
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "Hub sync checked (cached network ads remain active)",
         config: currentConfig,
         metrics: calculateSaaSRevenue(currentConfig),
-      });
+      })), req, psProtection);
     }
 
-    return NextResponse.json({ success: false, error: "Unknown action" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: "Unknown action" }, { status: 400 })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Failed to process request" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }

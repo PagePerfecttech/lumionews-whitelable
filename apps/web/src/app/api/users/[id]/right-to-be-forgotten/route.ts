@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -19,18 +21,24 @@ import { createHash } from "node:crypto";
 //
 // Access: user can erase own account; ADMIN can erase anyone.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const role = (session.user as any).role;
     if (session.user.id !== id && role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden" }, { status: 403 })), req, psProtection);
     }
 
     const user = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, tenantId: true } });
     if (!user || (session.user.id !== id && user.tenantId !== (session.user.tenantId ?? null))) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "User not found" }, { status: 404 })), req, psProtection);
     }
 
     // Deterministic anonymous handle so audit-log entries from the same user
@@ -96,6 +104,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       req,
     });
 
-    return NextResponse.json({ ok: true, anonHandle, method: "anonymize" });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ ok: true, anonHandle, method: "anonymize" })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

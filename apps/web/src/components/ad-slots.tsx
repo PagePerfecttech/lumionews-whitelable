@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { safeHref } from "@/lib/url-safety";
 
 // ========== DB ADS (from admin panel) ==========
 
@@ -101,8 +102,9 @@ function DbAdRenderer({ ad }: { ad?: DbAd | null }) {
         style={{ maxWidth: "100%", height: "auto", display: "block", margin: "0 auto", borderRadius: 4 }}
       />
     );
-    return ad.linkUrl ? (
-      <a href={ad.linkUrl} target="_blank" rel="noopener noreferrer" onClick={handleClick}>
+    const clickUrl = safeHref(ad.linkUrl);
+    return clickUrl ? (
+      <a href={clickUrl} target="_blank" rel="noopener noreferrer sponsored" onClick={handleClick}>
         {img}
       </a>
     ) : (

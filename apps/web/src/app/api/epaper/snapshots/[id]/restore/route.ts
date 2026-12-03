@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -8,8 +10,14 @@ import { restoreSnapshot } from "@/lib/epaper/snapshots";
 // A "pre-restore" snapshot of the current state is written first so the
 // rollback itself is undoable.
 export async function POST(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -17,13 +25,13 @@ export async function POST(_: NextRequest, { params }: { params: Promise<{ id: s
       where: { id, edition: tenantId ? { tenantId } : { tenantId: null } },
       select: { id: true },
     });
-    if (!snap) return NextResponse.json({ error: "Snapshot not found" }, { status: 404 });
+    if (!snap) return screenPatchstackResponse((NextResponse.json({ error: "Snapshot not found" }, { status: 404 })), _, psProtection);
     await restoreSnapshot(id, session.user.id);
-    return NextResponse.json({ ok: true });
+    return screenPatchstackResponse((NextResponse.json({ ok: true })), _, psProtection);
   } catch (e: any) {
     if (e?.message?.includes("not found")) {
-      return NextResponse.json({ error: "Snapshot not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Snapshot not found" }, { status: 404 })), _, psProtection);
     }
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), _, psProtection);
   }
 }

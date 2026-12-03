@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { rateLimit } from "@/lib/rate-limit";
@@ -12,9 +14,15 @@ function sanitizeSearchInput(input: string): string {
 }
 
 export async function GET(req: NextRequest) {
-  const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "search" }); if (limited) return limited;
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const limited = await rateLimit(req, { maxRequests: 10, windowMs: 60_000, prefix: "search" }); if (limited) return screenPatchstackResponse((limited), req, psProtection);
   const q = req.nextUrl.searchParams.get("q")?.trim();
-  if (!q || q.length < 2) return NextResponse.json({ articles: [], total: 0 });
+  if (!q || q.length < 2) return screenPatchstackResponse((NextResponse.json({ articles: [], total: 0 })), req, psProtection);
 
   const reqTenant = await resolveRequestTenant();
   const tWhere = getTenantContentWhere(reqTenant);
@@ -50,10 +58,10 @@ export async function GET(req: NextRequest) {
     prisma.content.count({ where }),
   ]);
 
-  return NextResponse.json({ articles, total, page }, {
+  return screenPatchstackResponse((NextResponse.json({ articles, total, page }, {
     headers: {
       "Cache-Control": "public, s-maxage=60, stale-while-revalidate=30",
       Vary: "Host, x-tenant-slug",
     },
-  });
+  })), req, psProtection);
 }

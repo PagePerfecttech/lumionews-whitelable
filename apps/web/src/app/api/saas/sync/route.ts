@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getLicenseStatus,
@@ -16,6 +18,12 @@ export const dynamic = "force-dynamic";
  * toggle remote suspension / unlock, or apply plan feature changes.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const rawBody = await req.text();
     const signature = req.headers.get("x-signature");
@@ -25,10 +33,10 @@ export async function POST(req: NextRequest) {
     const isSignatureValid = verifyHubSignature(rawBody, signature, timestamp);
 
     if (!isSignatureValid) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Unauthorized: Invalid HMAC signature or expired timestamp" },
         { status: 401 }
-      );
+      )), req, psProtection);
     }
 
     const data = JSON.parse(rawBody);
@@ -67,19 +75,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       message: "License and network monetization synchronized successfully",
       status: updatedLicense.status,
       lockScope: updatedLicense.lockScope,
       validUntil: updatedLicense.validUntil,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[SaaS Sync Webhook Error]:", err?.message);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Internal server error" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }
 
@@ -88,11 +96,25 @@ export async function POST(req: NextRequest) {
  * Allows the admin panel or "Refresh Status" button to retrieve the current license state.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const { requireAuth, isAuthError } = await import("@/lib/api-utils");
+  const { isSuperAdminAuthenticated } = await import("@/lib/superadmin-guard");
+  const isSuper = await isSuperAdminAuthenticated(req);
+  if (!isSuper) {
+    const session = await requireAuth(["ADMIN"], { allowSuspendedTenant: true });
+    if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
+  }
+
   try {
     const force = req.nextUrl.searchParams.get("force") === "true";
     const license = await getLicenseStatus(force);
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       license: {
         isManaged: license.isManaged,
@@ -110,12 +132,12 @@ export async function GET(req: NextRequest) {
         lastSyncedAt: license.lastSyncedAt,
         hubUrl: license.hubUrl,
       },
-    });
+    })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Failed to retrieve license status" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }
 

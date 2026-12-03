@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getPatchstackProtection } from "./patchstack.next";
+import { validateCsrf } from "@/lib/csrf";
 import { getExternalOrigin } from "@/lib/request-origin";
 import { resolveTenantSlug } from "@/lib/tenant-resolver";
 import { SUPERADMIN_COOKIE_NAME, verifySuperAdminToken } from "@/lib/superadmin-auth";
@@ -144,6 +146,12 @@ async function getRedirectMap(origin: string, tenantSlug?: string | null): Promi
 const EPAPER_CLEAN = new Set(["/", "/search", "/corrections"]);
 
 export async function middleware(req: NextRequest) {
+  // #region patchstack-next
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && (await psProtection.fetchGuard()(req));
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const url = req.nextUrl;
   const { pathname, origin } = url;
   const externalOrigin = getExternalOrigin(req);
@@ -194,6 +202,8 @@ export async function middleware(req: NextRequest) {
   }
 
   if (pathname.startsWith("/api/superadmin") && pathname !== "/api/superadmin/auth") {
+    const csrfBlocked = validateCsrf(req);
+    if (csrfBlocked) return csrfBlocked;
     const token = req.cookies.get(SUPERADMIN_COOKIE_NAME)?.value;
     const isValid = await verifySuperAdminToken(token);
     if (!isValid) {
@@ -205,6 +215,8 @@ export async function middleware(req: NextRequest) {
   // Resolve tenant context cleanly for API routes while preventing fetch recursion on /api/saas/* & /api/redirects.
   if (pathname.startsWith("/api/")) {
     if (pathname.startsWith("/api/saas/") || pathname === "/api/redirects" || pathname === "/api/health") {
+      const saasCsrfBlocked = validateCsrf(req);
+      if (saasCsrfBlocked) return saasCsrfBlocked;
       return NextResponse.next({ request: { headers: sanitizedHeaders } });
     }
     const apiHeaders = new Headers(sanitizedHeaders);
@@ -220,6 +232,11 @@ export async function middleware(req: NextRequest) {
         apiTenantStatus = dynamicDomain.effectiveStatus ?? dynamicDomain.status;
       }
     }
+
+    const csrfBlocked = validateCsrf(req, {
+      additionalTrustedHosts: apiCustomDomain && apiTenantSlug ? [host] : undefined,
+    });
+    if (csrfBlocked) return csrfBlocked;
 
     if (!apiTenantSlug && !apiCustomDomain) {
       const referer = req.headers.get("referer");

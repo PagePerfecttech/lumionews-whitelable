@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -9,8 +11,14 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 // Every filter is OPTIONAL. The editor passes the slot's defaults but lets the
 // operator untick chips to widen - the API just honors whatever it gets.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const sp = req.nextUrl.searchParams;
 
@@ -89,7 +97,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       articles: filtered.map((a: any) => ({
         id: a.id, slug: a.slug, title: a.title,
         featuredImage: a.featuredImage,
@@ -100,8 +108,8 @@ export async function GET(req: NextRequest) {
       })),
       totalInWindow,
       windowDays,
-    });
+    })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

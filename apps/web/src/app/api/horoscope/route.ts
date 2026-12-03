@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getOfflineHoroscope } from "@/lib/horoscope-data";
@@ -23,6 +25,12 @@ const rashis = [
 ];
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const rashiParam = req.nextUrl.searchParams.get("rashi");
   const now = new Date();
 
@@ -60,7 +68,7 @@ export async function GET(req: NextRequest) {
   });
 
   if (rashiParam) {
-    return NextResponse.json(results.find((r) => r.id === rashiParam) || null);
+    return screenPatchstackResponse((NextResponse.json(results.find((r) => r.id === rashiParam) || null)), req, psProtection);
   }
 
   // Always label with TODAY's date (IST) - this is "నేటి రాశి ఫలాలు", so the
@@ -84,8 +92,8 @@ export async function GET(req: NextRequest) {
     if (s?.value) brandLabel = `${s.value} జ్యోతిష్యం`;
   } catch { }
 
-  return NextResponse.json(
+  return screenPatchstackResponse((NextResponse.json(
     { rashis: results, date: dateLabel, source: brandLabel, tenant: reqTenant.slug },
     { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
-  );
+  )), req, psProtection);
 }

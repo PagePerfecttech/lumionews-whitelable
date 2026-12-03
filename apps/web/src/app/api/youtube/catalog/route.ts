@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -7,8 +9,14 @@ import { outlier } from "@rayalaseema/youtube";
 // Channel catalog cards (ChannelVideo) joined with the latest run per video.
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await requireAuth();
-  if (isAuthError(auth)) return auth;
+  if (isAuthError(auth)) return screenPatchstackResponse((auth), req, psProtection);
   try {
     const q = req.nextUrl.searchParams;
     const tab = q.get("tab") === "shorts" ? "shorts" : "videos";
@@ -65,8 +73,8 @@ export async function GET(req: NextRequest) {
     else if (sort === "fastest") items.sort((a, b) => b.viewsPerHour - a.viewsPerHour);
     else if (sort === "opportunities") items.sort((a, b) => Math.min(a.scores.title ?? 100, a.scores.content ?? 100) - Math.min(b.scores.title ?? 100, b.scores.content ?? 100));
     const lastSync = videos.reduce<Date | null>((m, v) => (!m || v.syncedAt > m ? v.syncedAt : m), null);
-    return NextResponse.json({ items, total: items.length, lastSync: lastSync?.toISOString() ?? null });
+    return screenPatchstackResponse((NextResponse.json({ items, total: items.length, lastSync: lastSync?.toISOString() ?? null })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

@@ -11,6 +11,7 @@ import { cache } from "react";
 import { prisma } from "@rayalaseema/db";
 import { getSiteConfig } from "@/lib/db-queries";
 import { getTenantConfig } from "@rayalaseema/config";
+import { safeHref } from "@/lib/url-safety";
 
 const FOLLOW: { name: string; key: string }[] = [
   { name: "Facebook", key: "facebook_url" },
@@ -91,19 +92,29 @@ export async function ArticleFooterStack({
         {follows.length > 0 && (
           <p style={{ margin: 0 }}>
             ▸ Follow us on{" "}
-            {follows.map((f, i) => (
-              <span key={f.key}>
-                {i > 0 && (i === follows.length - 1 ? " & " : ", ")}
-                <a
-                  href={f.key === "whatsapp_number" ? `https://wa.me/${config[f.key]}` : config[f.key]}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: "var(--color-brand)", fontWeight: 700, textDecoration: "none" }}
-                >
-                  {f.name}
-                </a>
-              </span>
-            ))}
+            {follows
+              .map((f) => ({
+                ...f,
+                href: safeHref(
+                  f.key === "whatsapp_number"
+                    ? `https://wa.me/${String(config[f.key] || "").replace(/\D/g, "")}`
+                    : config[f.key]
+                ),
+              }))
+              .filter((f) => Boolean(f.href))
+              .map((f, i, arr) => (
+                <span key={f.key}>
+                  {i > 0 && (i === arr.length - 1 ? " & " : ", ")}
+                  <a
+                    href={f.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: "var(--color-brand)", fontWeight: 700, textDecoration: "none" }}
+                  >
+                    {f.name}
+                  </a>
+                </span>
+              ))}
             .
           </p>
         )}

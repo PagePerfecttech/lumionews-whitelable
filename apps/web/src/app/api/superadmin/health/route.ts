@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireSuperAdmin } from "@/lib/superadmin-guard";
@@ -5,8 +7,14 @@ import { requireSuperAdmin } from "@/lib/superadmin-guard";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   const started = Date.now();
   let dbConnected = false;
@@ -49,7 +57,7 @@ export async function GET(req: NextRequest) {
       .catch(() => []),
   ]);
 
-  return NextResponse.json({
+  return screenPatchstackResponse((NextResponse.json({
     success: true,
     health: {
       dbConnected,
@@ -83,5 +91,5 @@ export async function GET(req: NextRequest) {
       actorEmail: l.actor?.email || l.actorEmail || "",
       createdAt: l.createdAt.toISOString(),
     })),
-  });
+  })), req, psProtection);
 }

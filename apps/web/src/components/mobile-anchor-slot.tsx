@@ -19,6 +19,7 @@
 
 import { getAdsByPosition } from "@/lib/db-queries";
 import { DismissibleAnchor } from "@/components/dismissible-anchor";
+import { safeHref } from "@/lib/url-safety";
 
 export async function MobileAnchorSlot({
   config,
@@ -82,11 +83,12 @@ export async function MobileAnchorSlot({
           style={{ maxWidth: "100%", height: "auto", maxHeight: 90, display: "inline-block" }}
         />
       );
-      const wrapped = ad.linkUrl ? (
+      const clickUrl = safeHref(ad.linkUrl);
+      const wrapped = clickUrl ? (
         <a
-          href={ad.linkUrl}
-          target={ad.linkUrl.startsWith("http") ? "_blank" : undefined}
-          rel="noopener noreferrer"
+          href={clickUrl}
+          target={clickUrl.startsWith("http") ? "_blank" : undefined}
+          rel="noopener noreferrer sponsored"
         >
           {img}
         </a>

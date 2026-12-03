@@ -1,9 +1,12 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, deriveIndexTier } from "@rayalaseema/db";
 import { pingWebSub } from "@/lib/indexnow";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { buildSlugFromTitle, sanitizeSlug } from "@/lib/slug";
 import { uploadImageFromUrl } from "@/lib/blob";
+import { safeFetch } from "@/lib/ssrf-guard";
 
 const NEWSDATA_KEY = process.env.NEWSDATA_API_KEY;
 const AI_ENDPOINT = process.env.AZURE_OPENAI_ENDPOINT;
@@ -56,7 +59,7 @@ function matchCategory(title: string, description: string, keywords: string[]): 
 // Scrape source URL for full content
 async function scrapeSource(url: string): Promise<string> {
   try {
-    const res = await fetch(url, {
+    const res = await safeFetch(url, {
       headers: { "User-Agent": "Mozilla/5.0" },
       signal: AbortSignal.timeout(8000),
     });
@@ -109,9 +112,16 @@ Rules: Pure Telugu except proper nouns. 300-400 words body. Professional newspap
 
 // POST /api/auto-publish - fetch, translate, and publish articles for all categories
 export async function POST(req: NextRequest) {
-  const session = await requireAuth(["ADMIN"]); if (isAuthError(session)) return session;
-  if (!NEWSDATA_KEY) return NextResponse.json({ error: "NEWSDATA_API_KEY not configured" }, { status: 503 });
-  if (!AI_ENDPOINT || !AI_KEY) return NextResponse.json({ error: "AZURE_OPENAI not configured" }, { status: 503 });
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const session = await requireAuth(["ADMIN"]); if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
+  const tenantId: string | null = (session.user as any).tenantId ?? null;
+  if (!NEWSDATA_KEY) return screenPatchstackResponse((NextResponse.json({ error: "NEWSDATA_API_KEY not configured" }, { status: 503 })), req, psProtection);
+  if (!AI_ENDPOINT || !AI_KEY) return screenPatchstackResponse((NextResponse.json({ error: "AZURE_OPENAI not configured" }, { status: 503 })), req, psProtection);
   const { searchParams } = new URL(req.url);
   const dryRun = searchParams.get("dry") === "true";
   const maxPerCategory = parseInt(searchParams.get("max") || "3");
@@ -119,8 +129,8 @@ export async function POST(req: NextRequest) {
   const force = searchParams.get("force") === "true";
 
   const results: Record<string, unknown>[] = [];
-  const admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
-  if (!admin) return NextResponse.json({ error: "No admin user" }, { status: 400 });
+  const admin = await prisma.user.findFirst({ where: { role: "ADMIN", ...(tenantId ? { tenantId } : {}) } });
+  if (!admin) return screenPatchstackResponse((NextResponse.json({ error: "No admin user" }, { status: 400 })), req, psProtection);
 
   // Get categories (optionally filter by slug)
   const filterSlugs = searchParams.get("categories")?.split(",").filter(Boolean);
@@ -134,7 +144,7 @@ export async function POST(req: NextRequest) {
   // same table so the "enough already" gate doesn't double up.
   const categoryCounts = await prisma.content.groupBy({
     by: ["categoryId"],
-    where: { type: "ARTICLE", status: "PUBLISHED" },
+    where: { type: "ARTICLE", status: "PUBLISHED", ...(tenantId ? { tenantId } : {}) },
     _count: { id: true },
   });
   const existingCounts: Record<string, number> = {};
@@ -195,7 +205,7 @@ export async function POST(req: NextRequest) {
     // table (Spec #1 #109) so the same wire story can't get ingested twice.
     const sourceUrls = newsArticles.slice(0, needed).map((n: any) => n.link).filter(Boolean);
     const existingBySource = sourceUrls.length > 0 ? await prisma.content.findMany({
-      where: { sourceUrl: { in: sourceUrls } },
+      where: { sourceUrl: { in: sourceUrls }, ...(tenantId ? { tenantId } : {}) },
       select: { sourceUrl: true },
     }) : [];
     const existingSourceSet = new Set(existingBySource.map((a) => a.sourceUrl));
@@ -225,7 +235,7 @@ export async function POST(req: NextRequest) {
         const translated = await translateToTelugu(news.title, fullContent);
 
         // Re-host source image on Azure Blob (publishers block hotlinking)
-        const hostedImage = await uploadImageFromUrl(news.image_url);
+        const hostedImage = await uploadImageFromUrl(news.image_url, tenantId);
 
         // Create slug - sanitized + timestamp for uniqueness
         const slug = sanitizeSlug(`${buildSlugFromTitle(news.title)}-${Date.now()}`);
@@ -249,6 +259,7 @@ export async function POST(req: NextRequest) {
             featured: false,
             authorId: admin.id,
             categoryId: cat.id,
+            tenantId,
             publishedAt: articleStatus === "PUBLISHED" ? new Date() : null,
           },
         });
@@ -268,27 +279,34 @@ export async function POST(req: NextRequest) {
     void pingWebSub();
   }
 
-  return NextResponse.json({
+  return screenPatchstackResponse((NextResponse.json({
     total: results.filter((r) => r.status === articleStatus.toLowerCase()).length,
     results,
-  });
+  })), req, psProtection);
 }
 
 // GET - show status
-export async function GET() {
-  const session = await requireAuth(["ADMIN"]); if (isAuthError(session)) return session;
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const session = await requireAuth(["ADMIN"]); if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
+  const tenantId: string | null = (session.user as any).tenantId ?? null;
   const categories = await prisma.category.findMany({
     where: { active: true },
     orderBy: { sortOrder: "asc" },
-    include: { _count: { select: { contents: true } } },
+    include: { _count: { select: { contents: tenantId ? { where: { tenantId } } : true } } },
   });
 
-  return NextResponse.json(
+  return screenPatchstackResponse((NextResponse.json(
     categories.map((c) => ({
       name: c.nameEn,
       slug: c.slug,
       articles: c._count.contents,
       needsMore: c._count.contents < 3,
     }))
-  );
+  )), psRequest, psProtection);
 }

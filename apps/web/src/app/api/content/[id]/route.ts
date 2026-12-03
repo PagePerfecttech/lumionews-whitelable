@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // /api/content/[id] - single content row CRUD (Spec #1, issue #107).
 // Mirrors /api/articles/[id] behaviour: PUT snapshots a revision before
 // applying changes; DELETE is admin-only hard delete; PIB gate enforced
@@ -100,8 +102,14 @@ async function pingArticlePublish(contentId: string, slug: string) {
 // GET - single content row with relations the editor needs (category,
 // author, tags). Returns 404 if not found.
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const content = await prisma.content.findUnique({
@@ -115,24 +123,24 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
         additionalCategories: { select: { categoryId: true } },
       },
     });
-    if (!content) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!content) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _, psProtection);
     // Tenant isolation: tenant-scoped users cannot read another tenant's content.
     if (session.user.tenantId && content.tenantId !== session.user.tenantId) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _, psProtection);
     }
     // REPORTERs can only read their own rows. Return 404 (not 403) so they
     // can't probe for existence of admin drafts by id.
     if (session.user.role === "REPORTER" && content.authorId !== session.user.id) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _, psProtection);
     }
     // Flatten additionalCategories to a simple string[] for the editor.
     const { additionalCategories, ...rest } = content;
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       ...rest,
       additionalCategoryIds: additionalCategories.map((x) => x.categoryId),
-    });
+    })), _, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), _, psProtection);
   }
 }
 
@@ -140,8 +148,14 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
 // changes when content actually changes. Re-validates payload via Zod if
 // payload changed. Same PIB gate as articles.
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     // Rehost any base64 data: image fields to a hosted URL before validation
@@ -159,13 +173,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // schema so omitted fields are left alone.
     const parsed = contentUpdateSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "Invalid request body",
           fieldErrors: parsed.error.flatten().fieldErrors,
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
     // `body` retained as the alias for downstream code that still reads
     // raw fields (editNote, deskId-undefined check, etc.) without going
@@ -177,7 +191,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (body.title !== undefined && body.title !== null) {
       const titleStr = String(body.title).trim();
       if (titleStr.length > 300) {
-        return NextResponse.json({ error: "Title too long (max 300 characters)" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Title too long (max 300 characters)" }, { status: 400 })), req, psProtection);
       }
     }
     
@@ -208,7 +222,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         { id: session.user.id, role: session.user.role },
         "edit articles",
       );
-      if (block) return block;
+      if (block) return screenPatchstackResponse((block), req, psProtection);
     }
 
     if (session.user.tenantId) {
@@ -217,7 +231,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         select: { tenantId: true },
       });
       if (!ownerCheck || ownerCheck.tenantId !== session.user.tenantId) {
-        return NextResponse.json({ error: "Not found" }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
       }
     }
 
@@ -257,13 +271,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         needsPibApproval: true, pibApprovedAt: true, authorId: true, tenantId: true,
       },
     });
-    if (!current) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!current) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     if (session.user.tenantId && current.tenantId !== session.user.tenantId) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     }
     // REPORTERs may only edit their own rows.
     if (session.user.role === "REPORTER" && current.authorId !== session.user.id) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     }
 
     // Backend safety net for the auto-slug feature
@@ -278,12 +292,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // Sanitize slug if present in update payload & check collision strictly within tenant.
     if (data.slug !== undefined && data.slug !== null) {
       const clean = sanitizeSlug(String(data.slug));
-      if (!clean) return NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 });
+      if (!clean) return screenPatchstackResponse((NextResponse.json({ error: "Slug must contain at least one alphanumeric character" }, { status: 400 })), req, psProtection);
       const other = await prisma.content.findFirst({
         where: { slug: clean, tenantId: current.tenantId ?? null },
         select: { id: true },
       });
-      if (other && other.id !== id) return NextResponse.json({ error: "Slug already exists" }, { status: 400 });
+      if (other && other.id !== id) return screenPatchstackResponse((NextResponse.json({ error: "Slug already exists" }, { status: 400 })), req, psProtection);
       data.slug = clean;
     }
 
@@ -291,10 +305,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (data.payload !== undefined && data.payload !== null) {
       const validation = safeValidatePayload(current.type as ContentType, data.payload);
       if (!validation.success) {
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           error: "Invalid payload shape",
           fieldErrors: validation.error.flatten().fieldErrors,
-        }, { status: 400 });
+        }, { status: 400 })), req, psProtection);
       }
     }
 
@@ -330,7 +344,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (body.scheduledAt !== undefined) {
       const scheduledDate = body.scheduledAt ? new Date(body.scheduledAt) : null;
       if (scheduledDate && isNaN(scheduledDate.getTime())) {
-        return NextResponse.json({ error: "Invalid scheduledAt date" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Invalid scheduledAt date" }, { status: 400 })), req, psProtection);
       }
       data.scheduledAt = scheduledDate;
       if (scheduledDate && scheduledDate.getTime() > Date.now()) {
@@ -340,7 +354,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (data.status === "SCHEDULED") {
       const effectiveScheduled = data.scheduledAt ?? null;
       if (!effectiveScheduled || new Date(effectiveScheduled).getTime() <= Date.now()) {
-        return NextResponse.json({ error: "SCHEDULED status requires a future scheduledAt date" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "SCHEDULED status requires a future scheduledAt date" }, { status: 400 })), req, psProtection);
       }
     }
 
@@ -350,19 +364,19 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // Editor/Admin → SCHEDULED/PUBLISHED/ARCHIVED. The editor dropdown mirrors
     // this, but this is the gate that actually blocks a crafted request.
     if (data.status && data.status !== current.status && !canSetStatus(session.user.role, data.status)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Your role can't move this content to that status." },
         { status: 403 },
-      );
+      )), req, psProtection);
     }
 
     // PIB approval gate - same logic as articles. Flagged + not approved → block publish.
     if (data.status === "PUBLISHED") {
       if (current.needsPibApproval && !current.pibApprovedAt) {
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           error: "PIB approval required",
           detail: "This content was flagged for press-bureau review. An ADMIN must approve it via /api/content/[id]/pib-approve before publish.",
-        }, { status: 403 });
+        }, { status: 403 })), req, psProtection);
       }
       data.publishedAt = new Date();
 
@@ -563,9 +577,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       tagContentEntities(content.id).catch((e) => console.warn("[tag-ner] non-fatal:", e));
     }
 
-    return NextResponse.json(content);
+    return screenPatchstackResponse((NextResponse.json(content)), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
@@ -579,8 +593,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 //     row (cascade kills tags/revisions/payments per schema).
 // Soft-deleted rows stay in DB so admin can restore via POST /restore.
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     // KYC gate - same rule as create/edit. Unverified non-ADMINs can't
     // delete editorial content either; the row-level role checks below
@@ -590,7 +610,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
         { id: session.user.id, role: session.user.role },
         "delete articles",
       );
-      if (block) return block;
+      if (block) return screenPatchstackResponse((block), req, psProtection);
     }
 
     const { id } = await params;
@@ -601,9 +621,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       where: { id },
       select: { type: true, title: true, slug: true, status: true, authorId: true, deletedAt: true, tenantId: true },
     });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!existing) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     if (session.user.tenantId && existing.tenantId !== session.user.tenantId) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
     }
 
     const role = session.user.role;
@@ -614,18 +634,18 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       // are tied to it, so only an ADMIN can remove it - and only an ADMIN can
       // ever delete someone else's article.
       if (existing.authorId !== session.user.id) {
-        return NextResponse.json({ error: "You can only delete your own articles." }, { status: 403 });
+        return screenPatchstackResponse((NextResponse.json({ error: "You can only delete your own articles." }, { status: 403 })), req, psProtection);
       }
       if (existing.status !== "DRAFT" && existing.status !== "SUBMITTED") {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: `Article is ${existing.status} - only an admin can delete it from this point.` },
           { status: 403 },
-        );
+        )), req, psProtection);
       }
     }
 
     if (purge) {
-      if (role !== "ADMIN") return NextResponse.json({ error: "Only ADMIN may purge" }, { status: 403 });
+      if (role !== "ADMIN") return screenPatchstackResponse((NextResponse.json({ error: "Only ADMIN may purge" }, { status: 403 })), req, psProtection);
       await prisma.content.delete({ where: { id } });
       await logAudit({
         action: "content.purge",
@@ -635,10 +655,10 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
         actor: { id: session.user.id, email: session.user.email, role: (session.user as any).role },
         req,
       });
-      return NextResponse.json({ success: true, purged: true });
+      return screenPatchstackResponse((NextResponse.json({ success: true, purged: true })), req, psProtection);
     }
 
-    if (existing.deletedAt) return NextResponse.json({ success: true, alreadyDeleted: true });
+    if (existing.deletedAt) return screenPatchstackResponse((NextResponse.json({ success: true, alreadyDeleted: true })), req, psProtection);
 
     await prisma.content.update({
       where: { id },
@@ -654,8 +674,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
       req,
     });
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

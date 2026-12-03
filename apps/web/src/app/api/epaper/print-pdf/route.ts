@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
@@ -18,13 +20,19 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 // Tracking issue: #70.
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       error: "Print-ready PDF not yet enabled",
       detail: "Needs Ghostscript on the deploy host for RGB→CMYK + pdf-lib annotations for crop marks. See /api/epaper/print-pdf comment block.",
       issue: "#70",
-    }, { status: 503 });
-  } catch (e) { return apiError(e); }
+    }, { status: 503 })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

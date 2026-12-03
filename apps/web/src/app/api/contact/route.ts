@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@rayalaseema/db";
@@ -18,19 +20,25 @@ const contactSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const blocked = await rateLimit(req, {
       maxRequests: 5,
       windowMs: 15 * 60 * 1000,
       prefix: "saas_contact",
     });
-    if (blocked) return blocked;
+    if (blocked) return screenPatchstackResponse((blocked), req, psProtection);
 
     const raw = await req.json().catch(() => ({}));
     const parsed = contactSchema.safeParse(raw);
     if (!parsed.success) {
       const firstIssue = parsed.error.issues[0]?.message || "Invalid submission";
-      return NextResponse.json({ success: false, error: firstIssue }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: firstIssue }, { status: 400 })), req, psProtection);
     }
 
     const d = parsed.data;
@@ -51,16 +59,16 @@ export async function POST(req: NextRequest) {
       select: { id: true, createdAt: true },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       leadId: lead.id,
       message: "Thank you! Our team has received your enquiry and will reach out shortly.",
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[Contact API Error]:", err?.message);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: "Could not submit your enquiry. Please try again." },
       { status: 500 },
-    );
+    )), req, psProtection);
   }
 }

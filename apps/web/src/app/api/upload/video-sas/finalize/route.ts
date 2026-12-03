@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // POST /api/upload/video-sas/finalize { blobUrl, contentId?, role?, sizeBytes?, mimeType? }
 //
 // Companion to POST /api/upload/video-sas - that issues a short-lived
@@ -14,12 +16,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { queueMirror, type MirrorRole } from "@/lib/sharepoint";
+import { isUrlSafeToFetch } from "@/lib/ssrf-guard";
 
 const VALID_VIDEO_ROLES = new Set<MirrorRole>(["video", "thumb"]);
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const body = await req.json();
@@ -31,7 +40,19 @@ export async function POST(req: NextRequest) {
       mimeType?: string;
     };
     if (!blobUrl || typeof blobUrl !== "string") {
-      return NextResponse.json({ error: "blobUrl required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "blobUrl required" }, { status: 400 })), req, psProtection);
+    }
+    const urlCheck = await isUrlSafeToFetch(blobUrl);
+    if (!urlCheck.safe) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid or disallowed blobUrl" }, { status: 400 })), req, psProtection);
+    }
+    try {
+      const parsedBlob = new URL(blobUrl);
+      if (parsedBlob.protocol !== "https:" && process.env.NODE_ENV === "production") {
+        return screenPatchstackResponse((NextResponse.json({ error: "blobUrl must use HTTPS" }, { status: 400 })), req, psProtection);
+      }
+    } catch {
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid blobUrl" }, { status: 400 })), req, psProtection);
     }
     const safeRole: MirrorRole = VALID_VIDEO_ROLES.has(role as MirrorRole)
       ? (role as MirrorRole)
@@ -47,8 +68,8 @@ export async function POST(req: NextRequest) {
       tenantId: userTenantId,
     });
 
-    return NextResponse.json({ ok: true, mirrorId: result?.id || null });
+    return screenPatchstackResponse((NextResponse.json({ ok: true, mirrorId: result?.id || null })), req, psProtection);
   } catch (e: any) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

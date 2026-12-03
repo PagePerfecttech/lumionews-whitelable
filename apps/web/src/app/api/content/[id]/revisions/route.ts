@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -8,8 +10,14 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _req, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -17,9 +25,9 @@ export async function GET(
       where: { id, ...(tenantId ? { tenantId } : {}) },
       select: { id: true, authorId: true },
     });
-    if (!content) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!content) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _req, psProtection);
     if (session.user.role === "REPORTER" && content.authorId !== session.user.id) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), _req, psProtection);
     }
 
     const revisions = await prisma.contentRevision.findMany({
@@ -30,9 +38,9 @@ export async function GET(
         editedBy: { select: { id: true, name: true, role: true } },
       },
     });
-    return NextResponse.json({ revisions });
+    return screenPatchstackResponse((NextResponse.json({ revisions })), _req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), _req, psProtection);
   }
 }
 
@@ -41,14 +49,20 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const { revisionId } = (await req.json().catch(() => ({}))) as { revisionId?: string };
     if (!revisionId) {
-      return NextResponse.json({ error: "revisionId is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "revisionId is required" }, { status: 400 })), req, psProtection);
     }
 
     const [content, rev] = await Promise.all([
@@ -72,7 +86,7 @@ export async function POST(
       }),
     ]);
     if (!content || !rev) {
-      return NextResponse.json({ error: "Revision not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Revision not found" }, { status: 404 })), req, psProtection);
     }
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -113,8 +127,8 @@ export async function POST(
       req,
     });
 
-    return NextResponse.json({ success: true, content: updated });
+    return screenPatchstackResponse((NextResponse.json({ success: true, content: updated })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

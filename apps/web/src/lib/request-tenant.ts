@@ -122,6 +122,7 @@ export async function resolveRequestTenant(explicitSlug?: string | null): Promis
       const tenant = await prisma.tenant
         .findFirst({
           where: {
+            customDomainVerified: true,
             OR: [{ customDomain: cleanHost }, { customDomain: `www.${cleanHost}` }],
           },
           select: { id: true, slug: true, name: true, nameLocal: true, logoUrl: true, customDomain: true },

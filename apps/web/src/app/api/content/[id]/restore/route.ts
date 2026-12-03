@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // POST /api/content/[id]/restore - undo a soft-delete. Clears deletedAt +
 // deletedById. Only ADMIN / EDITOR may restore.
 import { NextRequest, NextResponse } from "next/server";
@@ -6,8 +8,14 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { logAudit } from "@/lib/audit";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -15,8 +23,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       where: { id, ...(tenantId ? { tenantId } : {}) },
       select: { type: true, title: true, slug: true, status: true, deletedAt: true },
     });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    if (!existing.deletedAt) return NextResponse.json({ success: true, alreadyActive: true });
+    if (!existing) return screenPatchstackResponse((NextResponse.json({ error: "Not found" }, { status: 404 })), req, psProtection);
+    if (!existing.deletedAt) return screenPatchstackResponse((NextResponse.json({ success: true, alreadyActive: true })), req, psProtection);
 
     await prisma.content.update({
       where: { id },
@@ -32,8 +40,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       req,
     });
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

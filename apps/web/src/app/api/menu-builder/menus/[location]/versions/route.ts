@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 // GET /api/menu-builder/menus/[location]/versions - version history list
 // (Spec #3 D2 #182). Each row = state of the menu BEFORE that publish.
 import { NextRequest, NextResponse } from "next/server";
@@ -11,16 +13,22 @@ function parseLocation(slug: string): MenuLocation | null {
 }
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ location: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { location: slug } = await params;
     const location = parseLocation(slug);
-    if (!location) return NextResponse.json({ error: "Invalid location" }, { status: 400 });
+    if (!location) return screenPatchstackResponse((NextResponse.json({ error: "Invalid location" }, { status: 400 })), _, psProtection);
 
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const menu = await prisma.menu.findFirst({ where: { location, tenantId }, select: { id: true } });
-    if (!menu) return NextResponse.json({ versions: [] });
+    if (!menu) return screenPatchstackResponse((NextResponse.json({ versions: [] })), _, psProtection);
 
     const versions = await prisma.menuVersion.findMany({
       where: { menuId: menu.id },
@@ -29,6 +37,6 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ locati
       take: 50,
     });
 
-    return NextResponse.json({ versions });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ versions })), _, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), _, psProtection); }
 }

@@ -14,6 +14,7 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { buildBreadcrumbListSchema, buildLiveBlogPostingSchema, stringifyJsonLd } from "@rayalaseema/seo-schema";
 import { resolveRequestTenant, getTenantContentWhere } from "@/lib/request-tenant";
+import { sanitizeArticleHtml } from "@/lib/sanitize";
 
 type Params = Promise<{ examyear: string }>;
 
@@ -124,7 +125,7 @@ export default async function ExamResultsPage({ params }: { params: Params }) {
           <img src={content.featuredImage} alt={content.title} style={{ width: "100%", borderRadius: 8, marginTop: 16 }} />
         )}
 
-        <div className="article-body" style={{ marginTop: 24, fontSize: 16, lineHeight: 1.85, color: "#333" }} dangerouslySetInnerHTML={{ __html: content.body || "" }} />
+        <div className="article-body" style={{ marginTop: 24, fontSize: 16, lineHeight: 1.85, color: "#333" }} dangerouslySetInnerHTML={{ __html: sanitizeArticleHtml(content.body || "") }} />
 
         {entries.length > 0 && (
           <section style={{ marginTop: 32 }}>
@@ -136,7 +137,7 @@ export default async function ExamResultsPage({ params }: { params: Params }) {
                     {new Date(e.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
                   </p>
                   {e.headline && <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 4 }}>{e.headline}</h3>}
-                  <div dangerouslySetInnerHTML={{ __html: e.html }} />
+                  <div dangerouslySetInnerHTML={{ __html: sanitizeArticleHtml(e.html || "") }} />
                   {e.image && <img src={e.image} alt={e.headline || "Result update"} style={{ width: "100%", borderRadius: 6, marginTop: 8 }} />}
                 </li>
               ))}

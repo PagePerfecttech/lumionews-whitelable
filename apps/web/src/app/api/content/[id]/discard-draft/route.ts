@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // POST /api/content/[id]/discard-draft
 //
 // Soft-deletes a *never-touched* placeholder draft when the editor is
@@ -16,15 +18,21 @@ import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _req, psProtection);
   const { id } = await params;
 
   const row = await prisma.content.findUnique({
     where: { id },
     select: { id: true, authorId: true, status: true, title: true, body: true, featuredImage: true, viewCount: true },
   });
-  if (!row) return NextResponse.json({ discarded: false, reason: "not_found" });
+  if (!row) return screenPatchstackResponse((NextResponse.json({ discarded: false, reason: "not_found" })), _req, psProtection);
 
   const pristine =
     row.authorId === session.user.id &&
@@ -34,8 +42,8 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     !row.featuredImage &&
     (row.viewCount ?? 0) === 0;
 
-  if (!pristine) return NextResponse.json({ discarded: false, reason: "not_pristine" });
+  if (!pristine) return screenPatchstackResponse((NextResponse.json({ discarded: false, reason: "not_pristine" })), _req, psProtection);
 
   await prisma.content.update({ where: { id }, data: { deletedAt: new Date() } });
-  return NextResponse.json({ discarded: true });
+  return screenPatchstackResponse((NextResponse.json({ discarded: true })), _req, psProtection);
 }

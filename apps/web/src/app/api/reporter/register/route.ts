@@ -1,15 +1,24 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { hash } from "bcryptjs";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { normalizeEmail } from "@/lib/email";
 import { encrypt } from "@/lib/crypto/kyc";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   // 5 registrations per IP per hour is plenty for a real user and tight
   // enough that scripted account-farming is uncomfortable.
   const limited = await checkRateLimit(req, { max: 5, windowMs: 60 * 60_000, prefix: "reporter-register", failMode: "fail-closed" });
-  if (limited) return limited;
+  if (limited) return screenPatchstackResponse((limited), req, psProtection);
 
   try {
     const body = await req.json();
@@ -25,7 +34,10 @@ export async function POST(req: NextRequest) {
     // (Old app builds still POST them in the body; we silently ignore.)
 
     if (!fullName || !email || !phone || !password) {
-      return NextResponse.json({ error: "Name, email, phone, password required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Name, email, phone, password required" }, { status: 400 })), req, psProtection);
+    }
+    if (typeof password !== "string" || password.length < 8 || password.length > 128) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Password must be 8–128 characters" }, { status: 400 })), req, psProtection);
     }
 
     // Canonicalise email before the uniqueness check + write. Without this
@@ -34,17 +46,18 @@ export async function POST(req: NextRequest) {
     // sets of articles, no way to recover.
     const cleanEmail = normalizeEmail(email);
     if (!cleanEmail) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Email is required" }, { status: 400 })), req, psProtection);
     }
 
     // Check if email exists (against the normalised form).
     const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
-    if (existing) return NextResponse.json({ error: "Email already registered" }, { status: 400 });
+    if (existing) return screenPatchstackResponse((NextResponse.json({ error: "Email already registered" }, { status: 400 })), req, psProtection);
 
     // Create user
     const passwordHash = await hash(password, 12);
+    const reqTenant = await resolveRequestTenant();
     const user = await prisma.user.create({
-      data: { email: cleanEmail, name: fullName, passwordHash, role: "REPORTER", phone, active: true },
+      data: { email: cleanEmail, name: fullName, passwordHash, role: "REPORTER", phone, active: true, tenantId: reqTenant.tenantId ?? null },
     });
 
     // Create journalist profile with KYC
@@ -70,12 +83,12 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       message: "Registration successful. KYC under review.",
       userId: user.id,
-    }, { status: 201 });
+    }, { status: 201 })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e.message }, { status: 500 })), req, psProtection);
   }
 }

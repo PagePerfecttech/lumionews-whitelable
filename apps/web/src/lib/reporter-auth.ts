@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "@rayalaseema/db";
 import { auth } from "@/lib/auth";
+import { computeEffectiveTenantStatus } from "@/lib/saas-license";
 
 // Token auth for the reporter (Expo) app.
 //
@@ -85,9 +86,10 @@ export async function getReporterContext(req: Request): Promise<{ userId: string
     if (!uid) return null;
     const user = await prisma.user.findUnique({
       where: { id: uid },
-      select: { active: true, tenantId: true },
+      select: { active: true, role: true, tenantId: true, tenant: { select: { status: true, validUntil: true } } },
     });
-    if (!user || !user.active) return null;
+    if (!user || !user.active || user.role !== "REPORTER") return null;
+    if (user.tenant && computeEffectiveTenantStatus(user.tenant.status, user.tenant.validUntil) === "SUSPENDED") return null;
     return { userId: uid, tenantId: user.tenantId ?? null };
   }
 
@@ -97,9 +99,10 @@ export async function getReporterContext(req: Request): Promise<{ userId: string
   if (!uid || role !== "REPORTER") return null;
   const user = await prisma.user.findUnique({
     where: { id: uid },
-    select: { active: true, tenantId: true },
+    select: { active: true, role: true, tenantId: true, tenant: { select: { status: true, validUntil: true } } },
   });
-  if (!user || !user.active) return null;
+  if (!user || !user.active || user.role !== "REPORTER") return null;
+  if (user.tenant && computeEffectiveTenantStatus(user.tenant.status, user.tenant.validUntil) === "SUSPENDED") return null;
   return { userId: uid, tenantId: user.tenantId ?? null };
 }
 

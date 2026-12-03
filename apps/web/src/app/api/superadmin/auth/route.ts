@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { compare } from "bcryptjs";
 import { prisma } from "@rayalaseema/db";
@@ -12,22 +14,28 @@ import { normalizeEmail } from "@/lib/email";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const blocked = await rateLimit(req, {
       maxRequests: 10,
       windowMs: 15 * 60 * 1000,
       prefix: "superadmin_auth",
     });
-    if (blocked) return blocked;
+    if (blocked) return screenPatchstackResponse((blocked), req, psProtection);
     const body = await req.json().catch(() => ({}));
     const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
     const password = typeof body.password === "string" ? body.password : "";
 
     if (!email || !password) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Email and password are required." },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const expectedPass = process.env.SUPERADMIN_PASSWORD?.trim();
@@ -39,31 +47,30 @@ export async function POST(req: NextRequest) {
 
     let authenticated = false;
 
-    // 1. Check platform-level DB ADMIN (tenantId === null) first so password/email changes take effect
-    const platformAdminCount = await prisma.user
-      .count({ where: { role: "ADMIN", tenantId: null, active: true } })
-      .catch(() => 0);
+    // 1. Check platform-level DB ADMIN (tenantId === null) first so password/email changes take effect.
+    // Fail closed if the database check itself fails rather than falling back to env bootstrap.
+    const platformAdminCount = await prisma.user.count({
+      where: { role: "ADMIN", tenantId: null, active: true },
+    });
 
     if (platformAdminCount > 0) {
-      const platformAdmin = await prisma.user
-        .findFirst({
-          where: { email, role: "ADMIN", tenantId: null, active: true },
-          select: { passwordHash: true },
-        })
-        .catch(() => null);
+      const platformAdmin = await prisma.user.findFirst({
+        where: { email, role: "ADMIN", tenantId: null, active: true },
+        select: { passwordHash: true },
+      });
       if (platformAdmin?.passwordHash && (await compare(password, platformAdmin.passwordHash))) {
         authenticated = true;
       }
     } else if (expectedPass && email === expectedEmail && constantTimeEqual(password, expectedPass)) {
-      // 2. Bootstrap fallback before a DB platform admin is created
+      // 2. Bootstrap fallback strictly before any DB platform admin exists
       authenticated = true;
     }
 
     if (!authenticated) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Invalid Super Admin email or password." },
         { status: 401 },
-      );
+      )), req, psProtection);
     }
 
     const token = await createSuperAdminToken();
@@ -75,17 +82,23 @@ export async function POST(req: NextRequest) {
       path: "/",
       maxAge: 60 * 60 * 24, // 24 hours
     });
-    return res;
+    return screenPatchstackResponse((res), req, psProtection);
   } catch (err: any) {
     console.error("[SuperAdmin Auth Error]:", err?.message);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: "Authentication failed." },
       { status: 500 },
-    );
+    )), req, psProtection);
   }
 }
 
-export async function DELETE() {
+export async function DELETE(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const res = NextResponse.json({ success: true });
   res.cookies.set(SUPERADMIN_COOKIE_NAME, "", {
     httpOnly: true,
@@ -94,5 +107,5 @@ export async function DELETE() {
     path: "/",
     maxAge: 0,
   });
-  return res;
+  return screenPatchstackResponse((res), psRequest, psProtection);
 }

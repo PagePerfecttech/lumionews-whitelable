@@ -24,7 +24,7 @@ export async function rateLimit(
     maxRequests = 10,
     windowMs = 60_000,
     prefix = "rl",
-    failMode = "fail-open",
+    failMode = "fail-closed",
   }: WebRateLimitOptions = {}
 ): Promise<NextResponse | null> {
   const ip = extractClientIp(req.headers);

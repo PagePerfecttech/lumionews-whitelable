@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { getReporterContext } from "@/lib/reporter-auth";
 import { uploadBuffer, blobConfigured, resolveTenantStorageOverrides } from "@/lib/blob";
@@ -21,24 +23,30 @@ const EXT_BY_TYPE: Record<string, string> = {
 //      `malware.html` renamed to `photo.jpg` can otherwise sneak in and
 //      get served back as an XSS payload from Azure Blob).
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reporter = await getReporterContext(req);
   if (!reporter) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   const overrides = await resolveTenantStorageOverrides(reporter.tenantId);
   if (!blobConfigured() && !overrides?.endpoint) {
-    return NextResponse.json({ error: "Object storage not configured" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Object storage not configured" }, { status: 503 })), req, psProtection);
   }
   try {
     const formData = await req.formData();
     const file = formData.get("file") as File;
-    if (!file) return NextResponse.json({ error: "No file provided" }, { status: 400 });
+    if (!file) return screenPatchstackResponse((NextResponse.json({ error: "No file provided" }, { status: 400 })), req, psProtection);
 
     if (!EXT_BY_TYPE[file.type]) {
-      return NextResponse.json({ error: "Only JPEG, PNG, WebP, GIF, AVIF allowed" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Only JPEG, PNG, WebP, GIF, AVIF allowed" }, { status: 400 })), req, psProtection);
     }
     if (file.size > 5 * 1024 * 1024) {
-      return NextResponse.json({ error: "File too large (max 5MB)" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "File too large (max 5MB)" }, { status: 400 })), req, psProtection);
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
@@ -47,16 +55,16 @@ export async function POST(req: NextRequest) {
     // the client claimed. Stops content-type spoofing in its tracks.
     const detected = sniffImageMime(buffer);
     if (!detected || detected !== file.type) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "File contents do not match an allowed image format" },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const url = await uploadBuffer(buffer, EXT_BY_TYPE[detected], detected, overrides);
 
-    return NextResponse.json({ url, size: file.size });
+    return screenPatchstackResponse((NextResponse.json({ url, size: file.size })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Upload failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Upload failed" }, { status: 500 })), req, psProtection);
   }
 }

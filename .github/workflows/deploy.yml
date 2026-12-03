@@ -50,7 +50,7 @@ jobs:
             BACKUP_DIR=/home/azureuser/db-backups
             mkdir -p "$BACKUP_DIR"
             BACKUP_FILE="$BACKUP_DIR/pre-deploy-$(date +%Y%m%d-%H%M%S).sql.gz"
-            PGPASSWORD='RayalaseemaExpress2026!' pg_dump -h localhost -U reapp -d rayalaseema_express \
+            PGPASSWORD="${{ secrets.PGPASSWORD }}" pg_dump -h localhost -U reapp -d rayalaseema_express \
               --no-owner --no-privileges \
               | gzip > "$BACKUP_FILE"
             echo "Backup written to $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
@@ -188,7 +188,7 @@ jobs:
 
             echo "=== Create production env files ==="
             cat > apps/web/.env << 'ENV'
-            DATABASE_URL="postgresql://reapp:RayalaseemaExpress2026!@localhost:5432/rayalaseema_express"
+            DATABASE_URL="${{ secrets.DATABASE_URL }}"
             SITE_URL="https://rayalaseemanews.com"
             AZURE_OPENAI_ENDPOINT="https://rayalaseema-ai.openai.azure.com/"
             AZURE_OPENAI_KEY="${{ secrets.AZURE_OPENAI_KEY }}"
@@ -208,7 +208,7 @@ jobs:
             ENV
 
             cat > apps/admin/.env << 'ENV'
-            DATABASE_URL="postgresql://reapp:RayalaseemaExpress2026!@localhost:5432/rayalaseema_express"
+            DATABASE_URL="${{ secrets.DATABASE_URL }}"
             NEXTAUTH_SECRET="${{ secrets.NEXTAUTH_SECRET }}"
             NEXTAUTH_URL="https://admin.rayalaseemanews.com"
             # Public web host. The page-builder template editor iframes the

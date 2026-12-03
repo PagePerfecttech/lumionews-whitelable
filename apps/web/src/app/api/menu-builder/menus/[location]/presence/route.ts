@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 // Spec #3 F1 #185 - presence heartbeat for the menu editor.
 //
 // Single-process in-memory store. Two editors on the same location see each
@@ -31,28 +33,40 @@ function evictStale(bucket: Map<string, Entry>) {
 }
 
 export async function POST(_: NextRequest, { params }: { params: Promise<{ location: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { location } = await params;
-    const bucket = getBucket(location);
+    const bucket = getBucket(`${session.user.tenantId ?? "platform"}:${location}`);
     bucket.set(session.user.id, {
       userId: session.user.id,
       name: session.user.name || session.user.email || "Editor",
       lastSeen: Date.now(),
     });
-    return NextResponse.json({ ok: true });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ ok: true })), _, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), _, psProtection); }
 }
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ location: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { location } = await params;
-    const bucket = getBucket(location);
+    const bucket = getBucket(`${session.user.tenantId ?? "platform"}:${location}`);
     evictStale(bucket);
     const others = [...bucket.values()].filter((e) => e.userId !== session.user.id);
-    return NextResponse.json({ others });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ others })), _, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), _, psProtection); }
 }

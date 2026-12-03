@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { createHmac } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
@@ -65,8 +67,14 @@ async function deleteS3Object(config: S3Config, key: string): Promise<boolean> {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -101,33 +109,33 @@ export async function POST(req: NextRequest) {
     }
 
     if (!accountId || !bucketName || !accessKeyId || !secretAccessKey || secretAccessKey.startsWith("••••")) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           success: false,
           message: "Please enter Cloudflare Account ID, Bucket Name, R2 Access Key ID, and R2 Secret Access Key before testing.",
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     if (!/^[a-zA-Z0-9-]{8,64}$/.test(accountId)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           success: false,
           message: "Invalid Cloudflare Account ID format. Expected a 32-character hex ID from your Cloudflare R2 dashboard.",
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucketName)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           success: false,
           message: "Invalid R2 bucket name. Use lowercase letters, numbers, dots, or hyphens only.",
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     if (publicUrl) {
@@ -135,16 +143,16 @@ export async function POST(req: NextRequest) {
       try {
         parsedPublic = new URL(publicUrl);
       } catch {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, message: "R2 Public CDN URL must be a valid https:// URL." },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
       if (!["https:", "http:"].includes(parsedPublic.protocol) || /^(localhost|127\.|10\.|192\.168\.|169\.254\.)/i.test(parsedPublic.hostname)) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, message: "R2 Public CDN URL must point to a public internet domain (e.g. https://media.yourdomain.in)." },
           { status: 400 },
-        );
+        )), req, psProtection);
       }
       publicUrl = parsedPublic.toString().replace(/\/+$/, "");
     }
@@ -196,7 +204,7 @@ export async function POST(req: NextRequest) {
         ? `R2 bucket write, Public CDN read (HTTP ${publicStatus}), and cleanup all passed in ${writeLatencyMs}ms.`
         : `R2 bucket write and cleanup succeeded in ${writeLatencyMs}ms. Add a Public CDN URL (e.g. r2.dev or custom domain) so readers can load uploaded images.`;
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       writeOk: true,
       publicUrlOk,
@@ -207,7 +215,7 @@ export async function POST(req: NextRequest) {
       endpoint,
       bucketName,
       message,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     const rawMsg = err?.message || "R2 connection failed";
     let hint = "Double-check Account ID, Bucket Name, Access Key ID, and Secret Access Key in Cloudflare R2 -> Manage R2 API Tokens.";
@@ -216,7 +224,7 @@ export async function POST(req: NextRequest) {
     } else if (rawMsg.includes("404") || rawMsg.includes("NoSuchBucket")) {
       hint = "Bucket not found (404). Verify the exact R2 Bucket Name and Cloudflare Account ID.";
     }
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       {
         success: false,
         writeOk: false,
@@ -224,6 +232,6 @@ export async function POST(req: NextRequest) {
         hint,
       },
       { status: 400 },
-    );
+    )), req, psProtection);
   }
 }

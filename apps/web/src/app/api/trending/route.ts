@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -9,8 +11,14 @@ import { titlePatterns, isLiveTitle } from "@/lib/video-iq/story-draft";
 const WINDOW_MS: Record<string, number> = { "6h": 6 * 3600_000, "24h": 24 * 3600_000, "7d": 7 * 86400_000 };
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await requireAuth();
-  if (isAuthError(auth)) return auth;
+  if (isAuthError(auth)) return screenPatchstackResponse((auth), req, psProtection);
   try {
     const q = req.nextUrl.searchParams;
     const since = new Date(Date.now() - (WINDOW_MS[q.get("window") ?? "24h"] ?? WINDOW_MS["24h"]));
@@ -47,8 +55,8 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => b.channels - a.channels || b.views - a.views)
       .slice(0, 40);
 
-    return NextResponse.json({ items, clusters, since });
+    return screenPatchstackResponse((NextResponse.json({ items, clusters, since })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

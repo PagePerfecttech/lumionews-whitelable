@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 /**
  * GET /api/media/sp-picker
  *
@@ -18,8 +20,14 @@ import { requireAuth, isAuthError } from "@/lib/api-utils";
 import { listMirroredMedia } from "@/lib/sharepoint";
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   const { searchParams } = new URL(req.url);
   const district = searchParams.get("district") || null;
@@ -36,8 +44,8 @@ export async function GET(req: NextRequest) {
   try {
     const tenantId = (session.user as any).tenantId ?? null;
     const result = await listMirroredMedia({ district, yyyy, mm, q, cursor, limit, includeExternal, tenantId });
-    return NextResponse.json(result);
+    return screenPatchstackResponse((NextResponse.json(result)), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "picker query failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "picker query failed" }, { status: 500 })), req, psProtection);
   }
 }

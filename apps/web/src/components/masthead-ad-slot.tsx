@@ -14,6 +14,7 @@
 import Image from "next/image";
 import { getAdsByPosition } from "@/lib/db-queries";
 import { getSaaSAdsConfig } from "@/lib/saas-ads";
+import { sanitizeAdHtml, safeHref } from "@/lib/sanitize";
 
 /**
  * Server-side rewrite: replace every <img src="X"> in an HTML snippet
@@ -84,11 +85,12 @@ export async function MastheadAdSlot({
           style={{ maxWidth: "100%", height: "auto", maxHeight: 90, display: "block", borderRadius: 4 }}
         />
       );
-      const wrapped = ad.linkUrl ? (
+      const adSafeHref = safeHref(ad.linkUrl);
+      const wrapped = adSafeHref ? (
         <a
-          href={ad.linkUrl}
-          target={ad.linkUrl.startsWith("http") ? "_blank" : undefined}
-          rel="noopener noreferrer"
+          href={adSafeHref}
+          target={adSafeHref.startsWith("http") ? "_blank" : undefined}
+          rel="noopener noreferrer sponsored"
         >
           {img}
         </a>
@@ -128,7 +130,7 @@ export async function MastheadAdSlot({
           return (
             <div
               className="masthead-ad-slot"
-              dangerouslySetInnerHTML={{ __html: rewriteHtmlImgs(networkAd.htmlContent, 750, 90) }}
+              dangerouslySetInnerHTML={{ __html: sanitizeAdHtml(rewriteHtmlImgs(networkAd.htmlContent, 750, 90)) }}
             />
           );
         }
@@ -146,8 +148,8 @@ export async function MastheadAdSlot({
           );
           return (
             <div className="masthead-ad-slot">
-              {networkAd.linkUrl ? (
-                <a href={networkAd.linkUrl} target="_blank" rel="noopener noreferrer">
+              {safeHref(networkAd.linkUrl) ? (
+                <a href={safeHref(networkAd.linkUrl)} target="_blank" rel="noopener noreferrer sponsored">
                   {img}
                 </a>
               ) : (

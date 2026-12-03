@@ -1,6 +1,8 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
-import { auth } from "@/lib/auth";
+import { requireAuth, isAuthError } from "@/lib/api-utils";
 import { parseRssFeed, extractArticleFromWeb, stripHtml, resolveCategoryForStory } from "@/lib/rss-parser";
 import { buildSlugFromTitle, sanitizeSlug, cleanHeadline } from "@/lib/slug";
 import { rewriteArticleContent } from "@/lib/ai/news-rewriter";
@@ -118,24 +120,24 @@ export const RSS_PRESETS = [
  * Fetches and parses an RSS feed, checking items against CMS duplicates.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
-    const session = await auth();
-    const role = (session?.user as any)?.role;
-    if (!role || !["ADMIN", "EDITOR", "SUB_EDITOR"].includes(role)) {
-      return NextResponse.json(
-        { success: false, error: "Unauthorized: Administrator or Editor session required." },
-        { status: 401 }
-      );
-    }
+    const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
+    if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
     const { searchParams } = new URL(req.url);
     const feedUrl = searchParams.get("url")?.trim();
 
     if (!feedUrl) {
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         presets: RSS_PRESETS,
-      });
+      })), req, psProtection);
     }
 
     const feed = await parseRssFeed(feedUrl);
@@ -187,7 +189,7 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       presets: RSS_PRESETS,
       categories: allCategories,
@@ -199,16 +201,16 @@ export async function GET(req: NextRequest) {
         total: enrichedItems.length,
       },
       items: enrichedItems,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[api/rss-import GET error]:", err);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       {
         success: false,
         error: err.message || "Failed to fetch and parse RSS feed",
       },
       { status: 400 }
-    );
+    )), req, psProtection);
   }
 }
 
@@ -218,19 +220,18 @@ export async function GET(req: NextRequest) {
  * automatically downloading and re-hosting images/media files.
  */
 export async function POST(req: NextRequest) {
-  try {
-    const session = await auth();
-    const role = (session?.user as any)?.role;
-    const authorId = session?.user?.id;
-    const tenantId: string | null = (session?.user as any)?.tenantId ?? null;
-    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
 
-    if (!authorId || !role || !["ADMIN", "EDITOR", "SUB_EDITOR"].includes(role)) {
-      return NextResponse.json(
-        { error: "Unauthorized. An authenticated editor or admin account is required." },
-        { status: 401 }
-      );
-    }
+  try {
+    const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
+    if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
+    const authorId = session.user.id;
+    const tenantId: string | null = session.user.tenantId ?? null;
+    const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
 
     const body = await req.json();
     const {
@@ -242,10 +243,10 @@ export async function POST(req: NextRequest) {
       language = "TELUGU",
       aiRewrite = true,
     } = body;
-    const safeStatus = status === "PUBLISHED" && ["ADMIN", "EDITOR"].includes(role) ? "PUBLISHED" : "DRAFT";
+    const safeStatus = status === "PUBLISHED" && ["ADMIN", "EDITOR"].includes(session.user.role) ? "PUBLISHED" : "DRAFT";
 
     if (!Array.isArray(items) || items.length === 0) {
-      return NextResponse.json({ error: "No items provided for import" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "No items provided for import" }, { status: 400 })), req, psProtection);
     }
 
     // Preload categories scoped to this tenant
@@ -413,20 +414,20 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       importedCount: importedResults.length,
       skippedCount: skippedResults.length,
       imported: importedResults,
       skipped: skippedResults,
       message: `Successfully imported ${importedResults.length} article${importedResults.length === 1 ? "" : "s"} into CMS`,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[api/rss-import POST error]:", err);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err.message || "Failed to import RSS articles" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }
 

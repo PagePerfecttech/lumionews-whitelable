@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, AdPosition } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
@@ -8,9 +10,15 @@ export const dynamic = "force-dynamic";
 
 const VALID_POSITIONS = new Set<string>(Object.values(AdPosition));
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
 
   const tenantId = session.user.tenantId ?? null;
   const config = await getSaaSAdsConfig();
@@ -42,7 +50,7 @@ export async function GET() {
     }
   }
 
-  return NextResponse.json({
+  return screenPatchstackResponse((NextResponse.json({
     success: true,
     currency: config.revenueCurrency || "INR",
     campaigns: campaigns.map((c) => {
@@ -57,24 +65,30 @@ export async function GET() {
         localClicks: imp?.clicks ?? 0,
       };
     }),
-  });
+  })), psRequest, psProtection);
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const body = await req.json();
     const campaignId = String(body.campaignId || "").trim();
     if (!campaignId) {
-      return NextResponse.json({ success: false, error: "campaignId is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "campaignId is required" }, { status: 400 })), req, psProtection);
     }
 
     const config = await getSaaSAdsConfig();
     const campaign = config.ads.find((a) => a.id === campaignId && a.active && a.marketplaceEnabled !== false);
     if (!campaign) {
-      return NextResponse.json({ success: false, error: "Marketplace campaign not found or inactive" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Marketplace campaign not found or inactive" }, { status: 404 })), req, psProtection);
     }
 
     const tenantId = session.user.tenantId ?? null;
@@ -90,7 +104,7 @@ export async function POST(req: NextRequest) {
       },
     });
     if (existing) {
-      return NextResponse.json({ success: true, alreadyImported: true, ad: existing });
+      return screenPatchstackResponse((NextResponse.json({ success: true, alreadyImported: true, ad: existing })), req, psProtection);
     }
 
     let trackedLink = campaign.linkUrl || null;
@@ -123,18 +137,24 @@ export async function POST(req: NextRequest) {
       revalidateTenantCache({ tenantSlug: tenant.slug, paths: ["/"] });
     }
 
-    return NextResponse.json({ success: true, ad: created }, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json({ success: true, ad: created }, { status: 201 })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Failed to import marketplace ad" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }
 
 export async function DELETE(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const body = await req.json().catch(() => ({}));
@@ -142,7 +162,7 @@ export async function DELETE(req: NextRequest) {
     const localAdId = String(body.localAdId || req.nextUrl.searchParams.get("localAdId") || "").trim();
 
     if (!campaignId && !localAdId) {
-      return NextResponse.json({ success: false, error: "campaignId or localAdId is required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "campaignId or localAdId is required" }, { status: 400 })), req, psProtection);
     }
 
     const tenantId = session.user.tenantId ?? null;
@@ -159,11 +179,11 @@ export async function DELETE(req: NextRequest) {
       if (tenant?.slug) revalidateTenantCache({ tenantSlug: tenant.slug, paths: ["/"] });
     }
 
-    return NextResponse.json({ success: true, deleted: result.count });
+    return screenPatchstackResponse((NextResponse.json({ success: true, deleted: result.count })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Failed to remove marketplace ad" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }

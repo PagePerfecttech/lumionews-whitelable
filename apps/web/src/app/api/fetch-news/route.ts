@@ -1,6 +1,9 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
+import { safeFetch } from "@/lib/ssrf-guard";
 import { buildSlugFromTitle, sanitizeSlug, cleanHeadline } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
@@ -63,13 +66,12 @@ function stripHtml(s: string): string {
 async function extractArticleBody(url: string): Promise<{ text: string; image?: string } | null> {
   if (!url || !url.startsWith("http")) return null;
   try {
-    const res = await fetch(url, {
+    const res = await safeFetch(url, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
       },
       signal: AbortSignal.timeout(5000),
-      redirect: "follow",
     });
     if (!res.ok) return null;
     const html = await res.text();
@@ -189,8 +191,14 @@ async function fetchGoogleNewsRssItems(query: string, language: string, size: nu
 }
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   const { searchParams } = new URL(req.url);
   const provider = (searchParams.get("provider") || "googlenews").toLowerCase();
   const query = searchParams.get("q") || "Andhra Pradesh OR Telangana OR Hyderabad OR Amaravati OR Visakhapatnam OR Vijayawada OR Tirupati";
@@ -200,12 +208,12 @@ export async function GET(req: NextRequest) {
   try {
     if (provider === "googlenews") {
       const items = await fetchGoogleNewsRssItems(query, language, size);
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         total: items.length,
         articles: items,
         provider: "googlenews",
         notice: items.length === 0 ? "No results found for this query. Try broader keywords." : undefined,
-      });
+      })), req, psProtection);
     }
 
     if (provider === "govt") {
@@ -235,11 +243,11 @@ export async function GET(req: NextRequest) {
       );
       const articles = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
       articles.sort((a, b) => new Date(b.publishedAt ?? 0).getTime() - new Date(a.publishedAt ?? 0).getTime());
-      return NextResponse.json({ total: articles.length, articles, provider: "govt" });
+      return screenPatchstackResponse((NextResponse.json({ total: articles.length, articles, provider: "govt" })), req, psProtection);
     }
 
     if (provider === "pti") {
-      if (!PTI_CENTERCODE) return NextResponse.json({ error: "PTI_CENTERCODE not configured" }, { status: 503 });
+      if (!PTI_CENTERCODE) return screenPatchstackResponse((NextResponse.json({ error: "PTI_CENTERCODE not configured" }, { status: 503 })), req, psProtection);
 
       // Time window. Default = last 24h. Caller may override with ISO
       // timestamps via `from` and `to`. PTI expects "yyyy/MM/dd HH:mm:ss"
@@ -259,7 +267,7 @@ export async function GET(req: NextRequest) {
 
       const url = `https://editorial.pti.in/ptiapi/webservice1.asmx/JsonFile1?centercode=${encodeURIComponent(PTI_CENTERCODE)}&FromTime=${encodeURIComponent(fromTime)}&EndTime=${encodeURIComponent(endTime)}`;
       const res = await fetch(url, { headers: { Accept: "application/json" } });
-      if (!res.ok) return NextResponse.json({ error: `PTI ${res.status}` }, { status: 502 });
+      if (!res.ok) return screenPatchstackResponse((NextResponse.json({ error: `PTI ${res.status}` }, { status: 502 })), req, psProtection);
 
       // PTI sometimes wraps the array in a parent object - handle both.
       const rawText = await res.text();
@@ -267,7 +275,7 @@ export async function GET(req: NextRequest) {
       try {
         raw = JSON.parse(rawText);
       } catch {
-        return NextResponse.json({ error: "PTI returned non-JSON response" }, { status: 502 });
+        return screenPatchstackResponse((NextResponse.json({ error: "PTI returned non-JSON response" }, { status: 502 })), req, psProtection);
       }
       const list: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.d) ? raw.d : Array.isArray(raw?.results) ? raw.results : [];
 
@@ -336,7 +344,7 @@ export async function GET(req: NextRequest) {
         })
         .slice(0, size);
 
-      return NextResponse.json({ total: items.length, articles: items, provider: "pti" });
+      return screenPatchstackResponse((NextResponse.json({ total: items.length, articles: items, provider: "pti" })), req, psProtection);
     }
 
     // NewsData.io handler with automatic Google News fallback
@@ -350,12 +358,12 @@ export async function GET(req: NextRequest) {
 
     if (!activeNewsKey) {
       const fallbackItems = await fetchGoogleNewsRssItems(query, language, size);
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         total: fallbackItems.length,
         articles: fallbackItems,
         provider: "googlenews",
         notice: "NEWSDATA_API_KEY not configured. Showing live results from Google News RSS.",
-      });
+      })), req, psProtection);
     }
 
     const category = searchParams.get("category") || "";
@@ -372,12 +380,12 @@ export async function GET(req: NextRequest) {
       if (!res.ok || data.status !== "success" || !Array.isArray(data.results)) {
         console.warn("[fetch-news] NewsData failed or limit reached, falling back to Google News RSS");
         const fallbackItems = await fetchGoogleNewsRssItems(query, language, size);
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           total: fallbackItems.length,
           articles: fallbackItems,
           provider: "googlenews",
           notice: `NewsData notice (${data.message || data.results?.message || res.status}). Showing live results via Google News RSS.`,
-        });
+        })), req, psProtection);
       }
 
       const articles = data.results.map((r: any) => ({
@@ -394,32 +402,38 @@ export async function GET(req: NextRequest) {
         keywords: r.keywords || [],
       }));
 
-      return NextResponse.json({ total: data.totalResults || articles.length, articles, nextPage: data.nextPage, provider: "newsdata" });
+      return screenPatchstackResponse((NextResponse.json({ total: data.totalResults || articles.length, articles, nextPage: data.nextPage, provider: "newsdata" })), req, psProtection);
     } catch (netErr: any) {
       console.warn("[fetch-news] NewsData network timeout, falling back to Google News RSS");
       const fallbackItems = await fetchGoogleNewsRssItems(query, language, size);
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         total: fallbackItems.length,
         articles: fallbackItems,
         provider: "googlenews",
         notice: "NewsData network timeout. Showing live results via Google News RSS.",
-      });
+      })), req, psProtection);
     }
   } catch (error: any) {
     const fallbackItems = await fetchGoogleNewsRssItems("Andhra Pradesh OR Telangana OR Telugu", "te", 10).catch(() => []);
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       total: fallbackItems.length,
       articles: fallbackItems,
       provider: "googlenews",
       notice: "Live feed fallback via Google News RSS.",
-    });
+    })), req, psProtection);
   }
 }
 
 // POST /api/fetch-news - import a news article as draft
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session2 = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session2)) return session2;
+  if (isAuthError(session2)) return screenPatchstackResponse((session2), req, psProtection);
   try {
     const body = await req.json();
     const {
@@ -446,7 +460,7 @@ export async function POST(req: NextRequest) {
       sourceTag?: "pib" | "rbi" | "sebi";
     };
 
-    if (!title) return NextResponse.json({ error: "Title required" }, { status: 400 });
+    if (!title) return screenPatchstackResponse((NextResponse.json({ error: "Title required" }, { status: 400 })), req, psProtection);
 
     const tenantId: string | null = (session2.user as any)?.tenantId ?? null;
     const tenantWhere = tenantId ? { tenantId } : { tenantId: null };
@@ -476,7 +490,7 @@ export async function POST(req: NextRequest) {
         where: { sourceUrl, ...tenantWhere },
         select: { id: true, slug: true },
       });
-      if (dupe) return NextResponse.json({ error: "Already imported", existing: dupe }, { status: 409 });
+      if (dupe) return screenPatchstackResponse((NextResponse.json({ error: "Already imported", existing: dupe }, { status: 409 })), req, psProtection);
     }
 
     const authorId = session2.user.id;
@@ -509,7 +523,7 @@ export async function POST(req: NextRequest) {
         hostedImage = await uploadImageFromUrl(candidateImage, tenantId);
       } catch (uploadErr) {
         console.warn("[fetch-news] Image upload warning:", uploadErr);
-        hostedImage = candidateImage;
+        hostedImage = null;
       }
     }
 
@@ -597,8 +611,8 @@ export async function POST(req: NextRequest) {
       } catch { }
     }
 
-    return NextResponse.json(content, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(content, { status: 201 })), req, psProtection);
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: error.message }, { status: 500 })), req, psProtection);
   }
 }

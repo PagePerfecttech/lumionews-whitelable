@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
       max: 25,
       windowMs: 60_000,
       prefix: "web-auth",
-      failMode: "fail-open",
+      failMode: "fail-closed",
     });
     if (limited) return limited;
   }

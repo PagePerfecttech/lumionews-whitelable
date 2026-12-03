@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, seedEpaperTemplates } from "@rayalaseema/db";
 import { autofillTemplate, type BlockSlot } from "@/lib/epaper/autofill";
@@ -82,33 +84,16 @@ export const DISTRICT_EDITIONS: DistrictEditionConfig[] = [
   { key: "rajanna-sircilla", nameTe: "రాజన్న సిరిసిల్ల", templateSlug: "district-rajanna-sircilla", state: "TG" },
 ];
 
-import crypto from "crypto";
-
-function timingSafeMatch(a?: string | null, b?: string | null): boolean {
-  if (!a || !b) return false;
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
+import { timingSafeBearerMatch } from "@/lib/timing-safe";
 
 /**
  * Validates request authorization:
- * Accepts Vercel Cron header (only when running on Vercel), Bearer CRON_SECRET,
- * query param ?secret=..., or an authenticated admin/editor session.
+ * Accepts Bearer CRON_SECRET or an authenticated admin/editor session.
  */
 async function authorizeCron(req: NextRequest): Promise<boolean> {
   const secret = process.env.CRON_SECRET;
-  // Only honor x-vercel-cron header when running on Vercel platform to prevent header spoofing on VPS/Docker
-  const isVercelRuntime = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
-  const isVercelCron = isVercelRuntime && req.headers.get("x-vercel-cron") === "1";
-  if (isVercelCron) return true;
-
   const authHeader = req.headers.get("authorization") || "";
-  if (secret && timingSafeMatch(authHeader, `Bearer ${secret}`)) return true;
-
-  const spSecret = new URL(req.url).searchParams.get("secret");
-  if (secret && timingSafeMatch(spSecret, secret)) return true;
+  if (timingSafeBearerMatch(authHeader, secret)) return true;
 
   // Also allow logged-in Admin / Editor
   try {
@@ -132,11 +117,23 @@ async function authorizeCron(req: NextRequest): Promise<boolean> {
  * 6. Sets status: "ready" and workflowState: "PUBLISHED" so it is immediately readable on /epaper.
  */
 export async function GET(req: NextRequest) {
-  return handleGenerate(req);
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  return screenPatchstackResponse((handleGenerate(req)), req, psProtection);
 }
 
 export async function POST(req: NextRequest) {
-  return handleGenerate(req);
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  return screenPatchstackResponse((handleGenerate(req)), req, psProtection);
 }
 
 async function handleGenerate(req: NextRequest) {

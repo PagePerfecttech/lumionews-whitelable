@@ -13,6 +13,8 @@ import {
   type TenantStorageOverrides,
 } from "@rayalaseema/config";
 import { processImageBuffer } from "./image-process";
+import { safeFetch } from "./ssrf-guard";
+import { detectImageFormat } from "./image-sniff";
 
 const CONN = process.env.AZURE_STORAGE_CONNECTION_STRING;
 const CONTAINER = "uploads";
@@ -270,7 +272,7 @@ export async function uploadImageFromUrlWithMeta(
   }
 
   try {
-    const res = await fetch(srcUrl, {
+    const res = await safeFetch(srcUrl, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         Accept: "image/*",
@@ -285,15 +287,17 @@ export async function uploadImageFromUrlWithMeta(
     const buffer = Buffer.from(await res.arrayBuffer());
     if (buffer.length === 0 || buffer.length > 8 * 1024 * 1024) return null;
 
-    try {
-      const processed = await processImageBuffer(buffer);
-      const url = await uploadBuffer(processed.buffer, processed.ext, processed.contentType, tenantOverrides);
-      return { url, width: processed.origWidth, height: processed.origHeight };
-    } catch (e) {
-      console.warn("[uploadImageFromUrl] processImageBuffer failed, uploading raw:", e);
-      const url = await uploadBuffer(buffer, EXT_BY_TYPE[ct] || "jpg", ct, tenantOverrides);
+    const sniffed = detectImageFormat(buffer);
+    if (!sniffed || !IMAGE_TYPES.includes(sniffed.mime)) return null;
+
+    if (sniffed.mime === "image/gif") {
+      const url = await uploadBuffer(buffer, "gif", "image/gif", tenantOverrides);
       return { url, width: 0, height: 0 };
     }
+
+    const processed = await processImageBuffer(buffer);
+    const url = await uploadBuffer(processed.buffer, processed.ext, processed.contentType, tenantOverrides);
+    return { url, width: processed.origWidth, height: processed.origHeight };
   } catch {
     return null;
   }

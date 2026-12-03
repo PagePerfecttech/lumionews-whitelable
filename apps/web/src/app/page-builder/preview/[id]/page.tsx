@@ -54,6 +54,21 @@ export default async function PreviewPage({
         dangerouslySetInnerHTML={{
           __html: `
             (function () {
+              var ALLOWED_ORIGINS = ${JSON.stringify(
+                Array.from(
+                  new Set(
+                    [process.env.ADMIN_URL, process.env.NEXT_PUBLIC_ADMIN_URL, "http://localhost:3001"]
+                      .filter(Boolean)
+                      .map((u) => {
+                        try { return new URL(String(u)).origin; } catch { return ""; }
+                      })
+                      .filter(Boolean)
+                  )
+                )
+              )};
+              var PARENT_ORIGIN = (document.referrer && (function(){ try { return new URL(document.referrer).origin; } catch { return ""; } })()) || window.location.origin;
+              var SAFE_PARENT_ORIGIN = (ALLOWED_ORIGINS.indexOf(PARENT_ORIGIN) !== -1 || PARENT_ORIGIN === window.location.origin) ? PARENT_ORIGIN : window.location.origin;
+              function isValidBlockId(id) { return typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id); }
               var HL_ID = '__pb_highlight__';
               function clearHl() {
                 document.querySelectorAll('[data-block-id]').forEach(function (el) {
@@ -63,7 +78,7 @@ export default async function PreviewPage({
               }
               function highlight(id) {
                 clearHl();
-                if (!id) return;
+                if (!isValidBlockId(id)) return;
                 var el = document.querySelector('[data-block-id="' + id + '"]');
                 if (!el) return;
                 el.style.outline = '2px solid #FF2C2C';
@@ -76,7 +91,7 @@ export default async function PreviewPage({
                 );
                 window.parent && window.parent.postMessage(
                   { type: 'page-builder:blocks', ids: ids },
-                  '*'
+                  SAFE_PARENT_ORIGIN
                 );
               }
 
@@ -87,27 +102,28 @@ export default async function PreviewPage({
                 }
                 if (!t || !t.getAttribute) return;
                 var id = t.getAttribute('data-block-id');
-                if (!id) return;
+                if (!isValidBlockId(id)) return;
                 e.preventDefault();
                 e.stopPropagation();
                 window.parent && window.parent.postMessage(
                   { type: 'page-builder:select', blockId: id },
-                  '*'
+                  SAFE_PARENT_ORIGIN
                 );
                 highlight(id);
               }, true);
 
               window.addEventListener('message', function (ev) {
+                if (ev.origin !== window.location.origin && ALLOWED_ORIGINS.indexOf(ev.origin) === -1) return;
                 var d = ev.data || {};
                 if (d.type === 'page-builder:highlight') highlight(d.blockId);
-                if (d.type === 'page-builder:scroll-to' && d.blockId) {
+                if (d.type === 'page-builder:scroll-to' && isValidBlockId(d.blockId)) {
                   var el = document.querySelector('[data-block-id="' + d.blockId + '"]');
                   if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   highlight(d.blockId);
                 }
               });
 
-              window.parent && window.parent.postMessage({ type: 'page-builder:ready' }, '*');
+              window.parent && window.parent.postMessage({ type: 'page-builder:ready' }, SAFE_PARENT_ORIGIN);
               reportBlocks();
             })();
           `,

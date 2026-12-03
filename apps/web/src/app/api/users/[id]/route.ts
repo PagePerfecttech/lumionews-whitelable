@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, userUpdateSchema } from "@rayalaseema/db";
 import { hash } from "bcryptjs";
@@ -8,13 +10,19 @@ import { isProtectedUser } from "@/lib/protected-users";
 import { generateUniqueUserCode } from "@/lib/user-code";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const rawBody = await req.json();
     const parsed = userUpdateSchema.safeParse(rawBody);
-    if (!parsed.success) return zodErrorResponse(parsed.error);
+    if (!parsed.success) return screenPatchstackResponse((zodErrorResponse(parsed.error)), req, psProtection);
     const b = parsed.data;
     const data: any = {};
     for (const key of ["name", "role", "active", "bio", "phone"] as const) {
@@ -29,7 +37,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         const s = b[key] as string;
         const d = new Date(`${s}T00:00:00.000Z`);
         if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) {
-          return NextResponse.json({ error: "invalid date" }, { status: 400 });
+          return screenPatchstackResponse((NextResponse.json({ error: "invalid date" }, { status: 400 })), req, psProtection);
         }
         data[key] = d;
       } else {
@@ -47,13 +55,13 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (b.email !== undefined) {
       const sessionUserId = (session.user as any)?.id as string | undefined;
       if (sessionUserId === id) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: "An admin cannot change their own email. Ask another admin to do it." },
           { status: 403 },
-        );
+        )), req, psProtection);
       }
       const cleanEmail = normalizeEmail(b.email);
-      if (!cleanEmail) return NextResponse.json({ error: "Email cannot be empty" }, { status: 400 });
+      if (!cleanEmail) return screenPatchstackResponse((NextResponse.json({ error: "Email cannot be empty" }, { status: 400 })), req, psProtection);
       data.email = cleanEmail;
     }
     if (b.password) data.passwordHash = await hash(b.password, 12);
@@ -71,7 +79,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       select: { active: true, role: true, tenantId: true },
     });
     if (!prior || (session.user.tenantId && prior.tenantId !== session.user.tenantId)) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "User not found" }, { status: 404 })), req, psProtection);
     }
     const willDeactivate =
       prior?.role === "SUB_EDITOR" &&
@@ -96,14 +104,42 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     // half-replaced assignments. Inserts use createMany + skipDuplicates
     // (instead of the old per-row create loop) - one round trip instead of N.
     const user = await prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({ where: { id }, data });
+      const updated = await tx.user.update({
+        where: { id },
+        data,
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          active: true,
+          bio: true,
+          phone: true,
+          userCode: true,
+          tenantId: true,
+          joinedAt: true,
+          lastWorkingDate: true,
+          mustChangePassword: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
       if (b.categoryIds !== undefined) {
         await tx.userCategory.deleteMany({ where: { userId: id } });
         if (b.categoryIds?.length) {
-          await tx.userCategory.createMany({
-            data: (b.categoryIds as string[]).map((catId) => ({ userId: id, categoryId: catId })),
-            skipDuplicates: true,
+          const validCats = await tx.category.findMany({
+            where: {
+              id: { in: b.categoryIds as string[] },
+              tenantId: prior.tenantId ?? null,
+            },
+            select: { id: true },
           });
+          if (validCats.length) {
+            await tx.userCategory.createMany({
+              data: validCats.map((c) => ({ userId: id, categoryId: c.id })),
+              skipDuplicates: true,
+            });
+          }
         }
       }
       return updated;
@@ -117,9 +153,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       redistribution = await redistributeReviewerArticles(prisma, id);
     }
 
-    return NextResponse.json({ ...user, redistribution });
+    return screenPatchstackResponse((NextResponse.json({ ...user, redistribution })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
@@ -132,8 +168,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 // anyway since Content.authorId is NOT NULL). Sub-editors with open reviews
 // get their backlog redistributed before delete so articles aren't orphaned.
 export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const prior = await prisma.user.findUnique({
@@ -147,7 +189,7 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
       },
     });
     if (!prior || (session.user.tenantId && prior.tenantId !== session.user.tenantId)) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "User not found" }, { status: 404 })), _, psProtection);
     }
 
     // Protected seed accounts (admin / editor / sub-editor / reporter from
@@ -156,24 +198,24 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
     // state. Deactivate instead if the canonical account needs to be
     // disabled.
     if (isProtectedUser(prior.email)) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: "This is a built-in seed account and cannot be deleted. Deactivate it instead if you need to disable sign-in.",
         },
         { status: 403 },
-      );
+      )), _, psProtection);
     }
 
     // Block hard-delete when the user owns content - Content.authorId is
     // NOT NULL so the DELETE would FK-fail. Admin should Deactivate instead,
     // which keeps the authorship trail intact.
     if (prior._count.contents > 0) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           error: `User has ${prior._count.contents} authored article${prior._count.contents === 1 ? "" : "s"} and cannot be deleted. Deactivate them instead.`,
         },
         { status: 409 },
-      );
+      )), _, psProtection);
     }
 
     // Redistribute any open reviews this sub-editor was holding before they
@@ -190,18 +232,18 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
       // payments, template authorship, etc.) so the admin sees a clear message
       // instead of a 500.
       if (e?.code === "P2003") {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           {
             error: "User has related records (payments, audit log, or templates) and cannot be deleted. Deactivate them instead.",
           },
           { status: 409 },
-        );
+        )), _, psProtection);
       }
       throw e;
     }
 
-    return NextResponse.json({ success: true, redistribution });
+    return screenPatchstackResponse((NextResponse.json({ success: true, redistribution })), _, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), _, psProtection);
   }
 }

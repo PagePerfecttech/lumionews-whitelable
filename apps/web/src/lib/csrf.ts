@@ -18,6 +18,20 @@ const EXEMPT_PATH_PREFIXES = [
   "/api/auth/", // NextAuth handles its own CSRF token internally
   "/api/reporter-app/",
   "/api/setup",
+  "/api/webhooks/", // Payment/provider webhooks verified via HMAC signatures
+  "/api/cron/", // Scheduled jobs authenticated via CRON_SECRET Bearer token
+  "/api/saas/sync", // Hub sync webhook verified via HMAC signature
+];
+
+const PLATFORM_TRUSTED_HOSTS = [
+  "newslinks.in",
+  "www.newslinks.in",
+  "newslink.in",
+  "www.newslink.in",
+  "rayalaseemanews.com",
+  "www.rayalaseemanews.com",
+  "admin.rayalaseemanews.com",
+  "epaper.rayalaseemanews.com",
 ];
 
 export interface CsrfOptions {
@@ -32,6 +46,10 @@ export interface CsrfOptions {
  */
 function getTrustedHosts(opts: CsrfOptions = {}): Set<string> {
   const hosts = new Set<string>();
+
+  for (const h of PLATFORM_TRUSTED_HOSTS) {
+    hosts.add(h);
+  }
 
   // Environmental URLs
   const envUrls = [
@@ -129,7 +147,8 @@ export function validateCsrf(req: NextRequest, opts: CsrfOptions = {}): NextResp
     cookieHeader.includes("authjs.session-token") ||
     cookieHeader.includes("__Secure-authjs.session-token") ||
     cookieHeader.includes("next-auth.session-token") ||
-    cookieHeader.includes("__Secure-next-auth.session-token");
+    cookieHeader.includes("__Secure-next-auth.session-token") ||
+    cookieHeader.includes("superadmin-token");
   if (!hasSession) return null;
 
   const trustedHosts = getTrustedHosts(opts);

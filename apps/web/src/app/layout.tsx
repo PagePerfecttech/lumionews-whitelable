@@ -252,14 +252,27 @@ export default async function RootLayout({
     return `#${((1 << 24) + (R << 16) + (G << 8) + B).toString(16).slice(1)}`;
   }
 
-  const brandColor = config.brand_color || (tenant.theme as any).brandColor || (tenant.theme as any).primary || "#C41E3A";
-  const brandDark = config.brand_color_dark || shadeColor(brandColor, -22);
+  const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+  const rawBrand = String(config.brand_color || (tenant.theme as any).brandColor || (tenant.theme as any).primary || "#C41E3A").trim();
+  const brandColor = HEX_RE.test(rawBrand) ? rawBrand : "#C41E3A";
+  const rawBrandDark = String(config.brand_color_dark || "").trim();
+  const brandDark = HEX_RE.test(rawBrandDark) ? rawBrandDark : shadeColor(brandColor, -22);
   const brandSoft = `${brandColor}18`;
   const faviconUrl = (config as any)?.favicon_url || tenant.assets?.faviconUrl || "/favicon.ico";
 
   return (
     <html lang="te" className={cn("font-sans", geist.variable, notoTelugu.variable, anekTelugu.variable)} suppressHydrationWarning>
       <head>
+        {/* #region patchstack (managed by patchstack-connect — do not edit) */}
+        {process.env.NODE_ENV === 'production' && (
+          <script
+            data-patchstack-build="true"
+            dangerouslySetInnerHTML={{ __html: 'window.__PATCHSTACK_PROD__=true;window.__PATCHSTACK_BUILD__="ed3e3551d679";' }}
+          />
+        )}
+        {/* #endregion patchstack */}
+
+
         {/* Dynamic Favicon */}
         <link rel="icon" href={faviconUrl} sizes="any" />
         <link rel="apple-touch-icon" href={faviconUrl} />
@@ -321,7 +334,7 @@ export default async function RootLayout({
         />
         <script
           dangerouslySetInnerHTML={{
-            __html: `window.__SITE_LOGO__ = ${JSON.stringify((config as any)?.logo_url || (config as any)?.footer_logo_url || "/placeholder-news.svg")};`,
+            __html: `window.__SITE_LOGO__ = ${JSON.stringify((config as any)?.logo_url || (config as any)?.footer_logo_url || "/placeholder-news.svg").replace(/</g, "\\u003c")};`,
           }}
         />
       </head>
@@ -366,15 +379,15 @@ export default async function RootLayout({
           fires GA4 page_view via the GA4 tag configured in the GTM
           dashboard - having both was duplicate work. Falls back to
           the standalone gtag flow if GTM isn't set but GA is. */}
-        {gaId && !gtmId && (
+        {gaId && /^[A-Za-z0-9_-]{4,32}$/.test(gaId) && !gtmId && (
           <>
             <Script
               id="ga-loader"
               strategy="lazyOnload"
-              src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`}
+              src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaId)}`}
             />
             <Script id="ga-init" strategy="lazyOnload">
-              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${gaId}');`}
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config',${JSON.stringify(gaId)});`}
             </Script>
           </>
         )}

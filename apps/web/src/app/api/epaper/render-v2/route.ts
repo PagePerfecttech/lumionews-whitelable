@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -13,23 +15,29 @@ import { renderEdition } from "@/lib/epaper/render-edition";
 export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
     const editionId = body?.editionId as string;
-    if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+    if (!editionId) return screenPatchstackResponse((NextResponse.json({ error: "editionId required" }, { status: 400 })), req, psProtection);
 
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const edition = await prisma.epaperEdition.findFirst({
       where: { id: editionId, ...(tenantId ? { tenantId } : { tenantId: null }) },
       select: { id: true },
     });
-    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
 
     const result = await renderEdition(editionId, session.user.id);
-    return NextResponse.json(result);
+    return screenPatchstackResponse((NextResponse.json(result)), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

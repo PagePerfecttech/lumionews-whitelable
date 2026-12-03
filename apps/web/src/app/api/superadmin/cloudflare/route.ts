@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireSuperAdmin } from "@/lib/superadmin-guard";
@@ -10,13 +12,19 @@ export const dynamic = "force-dynamic";
  * Checks live Cloudflare Custom Hostname SSL & verification status and syncs Tenant.customDomainVerified.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const domain = req.nextUrl.searchParams.get("domain")?.trim().toLowerCase();
     if (!domain) {
-      return NextResponse.json({ success: false, error: "domain query param is required." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "domain query param is required." }, { status: 400 })), req, psProtection);
     }
     const token = process.env.CLOUDFLARE_API_TOKEN;
     const zone = process.env.CLOUDFLARE_ZONE_ID;
@@ -29,7 +37,7 @@ export async function GET(req: NextRequest) {
           data: { customDomainVerified: true },
         });
       }
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         configured: false,
         domain,
@@ -39,7 +47,7 @@ export async function GET(req: NextRequest) {
         cnames: dnsResult.cnames,
         addresses: dnsResult.addresses,
         message: dnsResult.message,
-      });
+      })), req, psProtection);
     }
 
     const cfRes = await fetch(
@@ -52,7 +60,7 @@ export async function GET(req: NextRequest) {
     const cfData = await cfRes.json().catch(() => ({}));
     const record = cfData?.result?.[0];
     if (!record) {
-      return NextResponse.json({ success: true, configured: true, domain, status: "not_registered" });
+      return screenPatchstackResponse((NextResponse.json({ success: true, configured: true, domain, status: "not_registered" })), req, psProtection);
     }
 
     const verified = record.status === "active" && record.ssl?.status === "active";
@@ -63,7 +71,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       configured: true,
       domain,
@@ -71,9 +79,9 @@ export async function GET(req: NextRequest) {
       sslStatus: record.ssl?.status,
       verified,
       verificationErrors: record.verification_errors || [],
-    });
+    })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err?.message || "Failed to check domain" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message || "Failed to check domain" }, { status: 500 })), req, psProtection);
   }
 }
 
@@ -82,17 +90,23 @@ export async function GET(req: NextRequest) {
  * Registers a custom domain with Cloudflare for SaaS Custom Hostnames API.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const denied = await requireSuperAdmin(req);
-  if (denied) return denied;
+  if (denied) return screenPatchstackResponse((denied), req, psProtection);
 
   try {
     const { domain, tenantId, apiToken, zoneId } = await req.json();
 
     if (!domain || typeof domain !== "string") {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Custom domain is required (e.g. xyznews.in)" },
         { status: 400 }
-      );
+      )), req, psProtection);
     }
 
     const cleanDomain = domain
@@ -130,10 +144,10 @@ export async function POST(req: NextRequest) {
 
       const cfData = await cfRes.json().catch(() => ({}));
       if (!cfRes.ok) {
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           success: false,
           error: cfData?.errors?.[0]?.message || "Cloudflare API rejected domain registration.",
-        });
+        })), req, psProtection);
       }
       cfHostnameStatus = cfData?.result?.status || "pending";
       sslStatus = cfData?.result?.ssl?.status || "pending_validation";
@@ -182,19 +196,19 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       domain: cleanDomain,
       status: cfHostnameStatus,
       sslStatus,
       cnameTarget: "cname.newslinks.in",
       message: `Custom domain ${cleanDomain} registered successfully. Direct DNS CNAME to cname.newslinks.in.`,
-    });
+    })), req, psProtection);
   } catch (err: any) {
     console.error("[Cloudflare Custom Domain API Error]:", err?.message);
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { success: false, error: err?.message || "Internal server error" },
       { status: 500 }
-    );
+    )), req, psProtection);
   }
 }

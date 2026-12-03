@@ -1,0 +1,40 @@
+name: Security Audit & Typecheck
+
+on:
+  push:
+    branches: [main, "security/**"]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1" # Weekly Monday 03:00 UTC
+
+jobs:
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install workspace dependencies cleanly
+        run: npm ci --ignore-scripts
+
+      - name: Generate Prisma client types
+        run: npx prisma generate --schema=packages/db/prisma/schema.prisma
+
+      - name: TypeScript strict compilation check
+        run: node node_modules/typescript/bin/tsc --project apps/web/tsconfig.json --noEmit
+
+      - name: Production dependency vulnerability audit
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Security hardening unit tests
+        run: |
+          npx tsx --test apps/web/__tests__/saas-security.test.ts
+          npx tsx --test apps/web/__tests__/tenant-isolation.test.ts
+          npx tsx --test apps/web/__tests__/security-hardening.test.ts

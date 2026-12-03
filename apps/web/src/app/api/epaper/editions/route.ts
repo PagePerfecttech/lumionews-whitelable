@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -7,8 +9,14 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 // can show a "Recent editions" panel instead of forcing the operator to guess a
 // date in the picker. One row per [date, edition] variant.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { searchParams } = new URL(req.url);
     const limit = Math.min(Math.max(Number(searchParams.get("limit")) || 60, 1), 200);
@@ -57,8 +65,8 @@ export async function GET(req: NextRequest) {
       updatedAt: r.updatedAt,
     }));
 
-    return NextResponse.json({ editions });
+    return screenPatchstackResponse((NextResponse.json({ editions })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

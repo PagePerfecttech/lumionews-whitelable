@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // GET /api/users/[id]/profile
 //
 // Single-user fetch used by the KYC review dialog on /users. Returns the
@@ -16,8 +18,14 @@ import { requireCan, isAuthError, apiError } from "@/lib/api-utils";
 import { decryptProfileFields } from "@/lib/crypto/kyc";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireCan("user.manage");
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _req, psProtection);
   try {
     const { id } = await params;
     const tenantId = session.user.tenantId ?? null;
@@ -34,12 +42,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         _count: { select: { contents: true, contentPayments: true } },
       },
     });
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
-    return NextResponse.json({
-      ...user,
+    if (!user) return screenPatchstackResponse((NextResponse.json({ error: "User not found" }, { status: 404 })), _req, psProtection);
+    const { passwordHash: _passwordHash, ...safeUser } = user;
+    return screenPatchstackResponse((NextResponse.json({
+      ...safeUser,
       reporterProfile: user.reporterProfile ? decryptProfileFields(user.reporterProfile) : null,
-    });
+    })), _req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), _req, psProtection);
   }
 }

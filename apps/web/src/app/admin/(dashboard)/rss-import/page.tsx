@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
+import { sanitizeClientPreviewHtml } from "@/lib/url-safety";
 import {
   Rss,
   RefreshCw,
@@ -961,10 +962,12 @@ export default function RssImportPage() {
                   {previewItem.content ? (
                     <div
                       dangerouslySetInnerHTML={{
-                        __html: previewItem.content
-                          .replace(/<p[^>]*class=["']rss-source-credit["'][^>]*>[\s\S]*?<\/p>/gi, "")
-                          .replace(/<p[^>]*>\s*<em>\s*Source:[\s\S]*?<\/em>\s*<\/p>/gi, "")
-                          .replace(/<p[^>]*>\s*Source:\s*<a[\s\S]*?<\/p>/gi, ""),
+                        __html: sanitizeClientPreviewHtml(
+                          previewItem.content
+                            .replace(/<p[^>]*class=["']rss-source-credit["'][^>]*>[\s\S]*?<\/p>/gi, "")
+                            .replace(/<p[^>]*>\s*<em>\s*Source:[\s\S]*?<\/em>\s*<\/p>/gi, "")
+                            .replace(/<p[^>]*>\s*Source:\s*<a[\s\S]*?<\/p>/gi, "")
+                        ),
                       }}
                       className="prose prose-sm dark:prose-invert max-w-none"
                     />

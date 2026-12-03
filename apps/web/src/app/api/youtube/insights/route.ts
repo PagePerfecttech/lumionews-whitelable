@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -18,13 +20,19 @@ const cacheByTenant = new Map<string, { at: number; data: Insights }>();
 const TTL = 60 * 60_000;
 const LABELS: Record<string, string> = { SHORTS: "Shorts feed", SUBSCRIBER: "Subscriptions", YT_SEARCH: "YouTube search", RELATED_VIDEO: "Suggested", YT_CHANNEL: "Channel page", EXT_URL: "External", NO_LINK_OTHER: "Direct / unknown", PLAYLIST: "Playlists", NOTIFICATION: "Notifications", YT_OTHER_PAGE: "Other YouTube", END_SCREEN: "End screens", HASHTAGS: "Hashtags", ADVERTISING: "Ads", CAMPAIGN_CARD: "Cards" };
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await requireAuth();
-  if (isAuthError(auth)) return auth;
+  if (isAuthError(auth)) return screenPatchstackResponse((auth), psRequest, psProtection);
   const cacheKey = auth.user.tenantId ?? "__platform__";
   const cached = cacheByTenant.get(cacheKey);
-  if (cached && Date.now() - cached.at < TTL) return NextResponse.json(cached.data);
-  if (!youtubeConfigured()) return NextResponse.json({ error: "YouTube credentials not configured on server" }, { status: 503 });
+  if (cached && Date.now() - cached.at < TTL) return screenPatchstackResponse((NextResponse.json(cached.data)), psRequest, psProtection);
+  if (!youtubeConfigured()) return screenPatchstackResponse((NextResponse.json({ error: "YouTube credentials not configured on server" }, { status: 503 })), psRequest, psProtection);
   try {
     const yt = getYouTube(prisma);
     const to = new Date();
@@ -46,8 +54,8 @@ export async function GET() {
       fetchedAt: new Date().toISOString(),
     };
     cacheByTenant.set(cacheKey, { at: Date.now(), data });
-    return NextResponse.json(data);
+    return screenPatchstackResponse((NextResponse.json(data)), psRequest, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), psRequest, psProtection);
   }
 }

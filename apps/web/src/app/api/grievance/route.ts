@@ -1,6 +1,9 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
+import { escapeHtml } from "@/lib/url-safety";
 import { logAudit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
@@ -23,20 +26,26 @@ const grievanceSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const blocked = await rateLimit(req, {
     maxRequests: 5,
     windowMs: 60 * 60 * 1000,
     prefix: "grievance",
   });
-  if (blocked) return blocked;
+  if (blocked) return screenPatchstackResponse((blocked), req, psProtection);
   try {
     const json = await req.json();
     const parsed = grievanceSchema.safeParse(json);
     if (!parsed.success) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { error: "Validation failed", issues: parsed.error.issues.map((i) => i.message) },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const { name, email, articleUrl, category, objection } = parsed.data;
@@ -62,23 +71,23 @@ export async function POST(req: NextRequest) {
           from: process.env.EMAIL_FROM?.trim() || "NewsLinks <noreply@newslinks.in>",
           to: [email],
           subject: `Grievance Acknowledgment — ${trackingId}`,
-          html: `<p>Dear ${name},</p><p>Your statutory grievance (<strong>${trackingId}</strong>) regarding <code>${articleUrl}</code> has been received on ${receivedAt}.</p>`,
+          html: `<p>Dear ${escapeHtml(name)},</p><p>Your statutory grievance (<strong>${escapeHtml(trackingId)}</strong>) regarding <code>${escapeHtml(articleUrl)}</code> has been received on ${escapeHtml(receivedAt)}.</p>`,
         }),
         signal: AbortSignal.timeout(4000),
       }).catch(() => {});
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       trackingId,
       receivedAt,
       message: `Your grievance has been formally registered under Rule 11 of the Information Technology Rules, 2021. Tracking ID: ${trackingId}. An official statutory acknowledgment will be sent to ${email} within 24 hours, and final disposal completed within 15 days.`,
-    });
+    })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json(
-      { error: err.message || "Failed to submit grievance" },
+    return screenPatchstackResponse((NextResponse.json(
+      { error: "Failed to submit grievance" },
       { status: 500 },
-    );
+    )), req, psProtection);
   }
 }
 

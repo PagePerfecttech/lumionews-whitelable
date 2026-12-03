@@ -1,10 +1,18 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../patchstack.next";
 import { NextResponse } from "next/server";
 import { getSiteConfig } from "@/lib/db-queries";
 import { resolveRequestTenant, tenantCanonicalUrl } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const config = await getSiteConfig(reqTenant.slug || undefined);
 
@@ -41,11 +49,11 @@ export async function GET() {
     "",
   ];
 
-  return new NextResponse(lines.join("\n"), {
+  return screenPatchstackResponse((new NextResponse(lines.join("\n"), {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "public, max-age=300",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), psRequest, psProtection);
 }

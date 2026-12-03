@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { ShareBar } from "@/components/share-bar";
 import { getVideoBySlug, getSiteConfig, incrementViewCount } from "@/lib/db-queries";
 import { resolveRequestTenant } from "@/lib/request-tenant";
+import { safeHref } from "@/lib/url-safety";
 
 export const dynamic = "force-dynamic";
 
@@ -65,9 +66,9 @@ export default async function VideoPage({ params }: { params: Promise<{ slug: st
               allowFullScreen
               style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
             />
-          ) : video.videoUrl ? (
-            <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textDecoration: "none" }}>
-              ▶ {video.videoUrl}
+          ) : safeHref(video.videoUrl) ? (
+            <a href={safeHref(video.videoUrl)} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textDecoration: "none" }}>
+              ▶ Watch Video
             </a>
           ) : video.thumbnailUrl ? (
             <img src={video.thumbnailUrl} alt={video.title} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />

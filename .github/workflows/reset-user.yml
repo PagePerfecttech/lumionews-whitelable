@@ -21,6 +21,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: SSH to Azure VM and run reset
+        env:
+          EMAIL: ${{ github.event.inputs.email }}
+          PASSWORD: ${{ github.event.inputs.password }}
         uses: appleboy/ssh-action@v1.2.1
         with:
           host: 20.198.2.80
@@ -28,13 +31,10 @@ jobs:
           key: ${{ secrets.VM_SSH_KEY }}
           script_stop: true
           command_timeout: 3m
-          # Email + password forwarded via env so they never appear in the
-          # logged command line. The script does the bcrypt + update.
+          # Forward EMAIL & PASSWORD from step env rather than interpolating untrusted input into bash
           envs: EMAIL,PASSWORD
           script: |
             set -e
             export PATH="$HOME/.bun/bin:$PATH"
-            export EMAIL="${{ github.event.inputs.email }}"
-            export PASSWORD="${{ github.event.inputs.password }}"
             cd /home/azureuser/app/packages/db
             bunx tsx scripts/reset-user-password.ts

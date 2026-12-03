@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -15,8 +17,14 @@ function slugify(name: string): string {
 
 // GET /api/tags - list tags w/ article counts scoped to caller's tenant
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const { searchParams } = new URL(req.url);
@@ -30,21 +38,27 @@ export async function GET(req: NextRequest) {
       orderBy: { name: "asc" },
       take: 200,
     });
-    return NextResponse.json({ tags });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ tags })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }
 
 // POST /api/tags - create (or return existing) by name for caller's tenant
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const { name } = await req.json();
-    if (!name || !name.trim()) return NextResponse.json({ error: "Name required" }, { status: 400 });
+    if (!name || !name.trim()) return screenPatchstackResponse((NextResponse.json({ error: "Name required" }, { status: 400 })), req, psProtection);
     const cleanName = name.trim();
     const slug = slugify(cleanName);
-    if (!slug) return NextResponse.json({ error: "Invalid tag name" }, { status: 400 });
+    if (!slug) return screenPatchstackResponse((NextResponse.json({ error: "Invalid tag name" }, { status: 400 })), req, psProtection);
 
     const existing = await prisma.tag.findFirst({
       where: {
@@ -53,7 +67,7 @@ export async function POST(req: NextRequest) {
       },
     });
     if (existing) {
-      return NextResponse.json(existing, { status: 200 });
+      return screenPatchstackResponse((NextResponse.json(existing, { status: 200 })), req, psProtection);
     }
 
     // Check if global uniqueness on schema requires tenant-prefixed slug when
@@ -73,6 +87,6 @@ export async function POST(req: NextRequest) {
       req,
     });
 
-    return NextResponse.json(tag, { status: 201 });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json(tag, { status: 201 })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

@@ -4,6 +4,8 @@
 // EXIF GPS location can't reveal a stringer's whereabouts.
 
 import { getTenantConfig } from "@rayalaseema/config";
+import { safeFetch } from "./ssrf-guard";
+import { detectImageFormat } from "./image-sniff";
 
 function exifMeta() {
   const brand = getTenantConfig().name || "News Portal";
@@ -56,14 +58,7 @@ export async function processImageBuffer(
 ): Promise<{ buffer: Buffer; contentType: string; ext: string; origWidth: number; origHeight: number }> {
   const sharp = await getSharpInstance();
   if (!sharp) {
-    // Graceful fallback when sharp native binary is not available (e.g. serverless cold start)
-    return {
-      buffer: input,
-      contentType: "image/jpeg",
-      ext: "jpg",
-      origWidth: 1200,
-      origHeight: 800,
-    };
+    throw new Error("Image processing backend (sharp) is unavailable");
   }
 
   const maxWidth = opts.maxWidth ?? 1600;
@@ -200,7 +195,7 @@ export function variantFilename(contentId: string, v: AspectVariant): string {
 // Convenience: download an external URL, then process. Returns raw buffer +
 // content-type so the caller can upload via lib/blob.uploadBuffer.
 export async function downloadAndProcess(url: string, opts: ProcessOpts = {}) {
-  const res = await fetch(url, {
+  const res = await safeFetch(url, {
     headers: {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
       Accept: "image/*",
@@ -213,5 +208,9 @@ export async function downloadAndProcess(url: string, opts: ProcessOpts = {}) {
   const inBuf = Buffer.from(await res.arrayBuffer());
   if (inBuf.length === 0) throw new Error("Empty image body");
   if (inBuf.length > 12 * 1024 * 1024) throw new Error("Source image >12 MB, refusing");
+  const sniffed = detectImageFormat(inBuf);
+  if (!sniffed || sniffed.mime === "image/svg+xml" || sniffed.mime === "image/x-icon") {
+    throw new Error("Unsupported or unrecognized raster image signature");
+  }
   return processImageBuffer(inBuf, opts);
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError } from "@/lib/api-utils";
@@ -1002,8 +1004,14 @@ async function probeInternalEndpoints(origin: string): Promise<ServiceDiagnostic
  * Runs real-time parallel diagnostic health checks across all system APIs.
  */
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const authCheck = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(authCheck)) return authCheck;
+  if (isAuthError(authCheck)) return screenPatchstackResponse((authCheck), req, psProtection);
 
   const origin = req.nextUrl.origin || process.env.SITE_URL || "http://localhost:3000";
 
@@ -1115,11 +1123,11 @@ export async function GET(req: NextRequest) {
     services: allServices,
   };
 
-  return NextResponse.json(report, {
+  return screenPatchstackResponse((NextResponse.json(report, {
     headers: {
       "Cache-Control": "no-store, no-cache, must-revalidate",
     },
-  });
+  })), req, psProtection);
 }
 
 /**
@@ -1127,8 +1135,14 @@ export async function GET(req: NextRequest) {
  * Targeted re-test of an individual service or endpoint.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const authCheck = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(authCheck)) return authCheck;
+  if (isAuthError(authCheck)) return screenPatchstackResponse((authCheck), req, psProtection);
 
   try {
     const body = await req.json();
@@ -1197,8 +1211,8 @@ export async function POST(req: NextRequest) {
         break;
     }
 
-    return NextResponse.json({ success: true, service: result });
+    return screenPatchstackResponse((NextResponse.json({ success: true, service: result })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }

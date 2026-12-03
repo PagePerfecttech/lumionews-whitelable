@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { getExternalOrigin } from "@/lib/request-origin";
 import { prisma } from "@rayalaseema/db";
@@ -37,8 +39,14 @@ function computePlanCharge(planId: string, billingCycle: "monthly" | "annual") {
  * verified GST invoices, custom domain verification status, and SaaS tiers.
  */
 export async function GET(req: NextRequest) {
-  const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const session = await requireAuth(["ADMIN"], { allowSuspendedTenant: true });
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const tenantId = (session.user as any)?.tenantId as string | null | undefined;
@@ -102,7 +110,7 @@ export async function GET(req: NextRequest) {
       process.env.RAZORPAY_KEY_ID?.trim() && process.env.RAZORPAY_KEY_SECRET?.trim(),
     );
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       license: {
         ...license,
@@ -119,9 +127,9 @@ export async function GET(req: NextRequest) {
       })),
       availablePlans: SAAS_CATALOG_PLANS,
       razorpayConfigured,
-    });
+    })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }
 
@@ -131,17 +139,23 @@ export async function GET(req: NextRequest) {
  * or a Razorpay Payment Link, linked to the tenant's PostgreSQL Invoice ledger.
  */
 export async function POST(req: NextRequest) {
-  const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
+  const session = await requireAuth(["ADMIN"], { allowSuspendedTenant: true });
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
 
   try {
     const body = await req.json().catch(() => ({}));
     const tenantId = (session.user as any)?.tenantId as string | null | undefined;
     if (!tenantId) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Platform administrators manage tenant billing from /superadmin." },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     const tenant = await prisma.tenant.findUnique({
@@ -158,7 +172,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!tenant) {
-      return NextResponse.json({ success: false, error: "Tenant account not found." }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Tenant account not found." }, { status: 404 })), req, psProtection);
     }
 
     const targetPlanId = normalizePlanId(typeof body.planId === "string" ? body.planId : tenant.planId);
@@ -190,9 +204,9 @@ export async function POST(req: NextRequest) {
         },
       });
       if (!sub.success || !sub.subscriptionId) {
-        return NextResponse.json({ success: false, error: sub.error || "AutoPay setup failed." }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ success: false, error: sub.error || "AutoPay setup failed." }, { status: 400 })), req, psProtection);
       }
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         mode: "autopay",
         keyId: sub.keyId,
@@ -202,7 +216,7 @@ export async function POST(req: NextRequest) {
         planName: charge.meta.name,
         billingCycle,
         trialDays: typeof body.trialDays === "number" ? body.trialDays : 14,
-      });
+      })), req, psProtection);
     }
 
     if (preferredMode === "checkout") {
@@ -233,7 +247,7 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           success: true,
           mode: "checkout",
           keyId: order.keyId,
@@ -250,7 +264,7 @@ export async function POST(req: NextRequest) {
             email: tenant.ownerEmail || (session.user as any)?.email || "",
             contact: tenant.ownerPhone || "",
           },
-        });
+        })), req, psProtection);
       }
     }
 
@@ -265,7 +279,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!link.success || !link.shortUrl) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         {
           success: false,
           error:
@@ -273,7 +287,7 @@ export async function POST(req: NextRequest) {
             "Razorpay payment gateway is not yet configured. Contact NewsLinks support or renew via Super Admin billing.",
         },
         { status: 400 },
-      );
+      )), req, psProtection);
     }
 
     await prisma.invoice.create({
@@ -291,7 +305,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       mode: "link",
       paymentUrl: link.shortUrl,
@@ -300,8 +314,8 @@ export async function POST(req: NextRequest) {
       planId: targetPlanId,
       planName: charge.meta.name,
       billingCycle,
-    });
+    })), req, psProtection);
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }

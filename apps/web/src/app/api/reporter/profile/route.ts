@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getReporterId } from "@/lib/reporter-auth";
@@ -15,10 +17,16 @@ import { isRegistrationComplete } from "@/lib/reporter-registration";
 // reporter has already moved on, and the new value is reflected on the
 // profile object above.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const reporterId = await getReporterId(req);
     if (!reporterId) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
     }
 
     const user = await prisma.user.findUnique({
@@ -29,7 +37,7 @@ export async function GET(req: NextRequest) {
       },
     });
     if (!user || !user.reporterProfile) {
-      return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Profile not found" }, { status: 404 })), req, psProtection);
     }
 
     // Pull recent history across every status so we can reason about
@@ -53,7 +61,7 @@ export async function GET(req: NextRequest) {
       (r) => r.status === "PENDING" || r.status === "REJECTED",
     );
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       user: {
         id: user.id, name: user.name, email: user.email, phone: user.phone,
         role: user.role, avatar: user.avatar,
@@ -66,8 +74,8 @@ export async function GET(req: NextRequest) {
       // having to inspect individual profile fields.
       registrationComplete: isRegistrationComplete(user.reporterProfile),
       requests,
-    });
+    })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e.message }, { status: 500 })), req, psProtection);
   }
 }

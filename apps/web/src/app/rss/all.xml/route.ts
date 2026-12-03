@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 // E4 (#223) - 5-min ISR matches Cache-Control header.
 
 export const dynamic = "force-dynamic";
@@ -15,7 +17,13 @@ function cdata(s: string): string {
   return `<![CDATA[${s.replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
 }
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
   const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || "https://newslinks.in");
@@ -68,11 +76,11 @@ ${items}
   </channel>
 </rss>`;
 
-  return new Response(xml, {
+  return screenPatchstackResponse((new Response(xml, {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
       "Cache-Control": "public, max-age=300, s-maxage=300",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), psRequest, psProtection);
 }

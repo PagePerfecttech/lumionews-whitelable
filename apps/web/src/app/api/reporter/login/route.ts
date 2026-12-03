@@ -1,9 +1,12 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { compare } from "bcryptjs";
 import { createReporterToken } from "@/lib/reporter-auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isRegistrationComplete } from "@/lib/reporter-registration";
+import { resolveRequestTenant } from "@/lib/request-tenant";
 
 // Mobile login for the reporter (Expo) app.
 //
@@ -12,17 +15,23 @@ import { isRegistrationComplete } from "@/lib/reporter-registration";
 // which React Native's fetch cannot perform reliably. One POST, one JSON
 // response with the user object the app stores locally.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   // Brute-force guard - 10 attempts per minute per IP. Enough headroom for a
   // reporter fat-fingering the password a few times, tight enough that
   // automated credential-stuffing has to wait ~6 seconds between guesses.
   const limited = await checkRateLimit(req, { max: 10, windowMs: 60_000, prefix: "reporter-login", failMode: "fail-closed" });
-  if (limited) return limited;
+  if (limited) return screenPatchstackResponse((limited), req, psProtection);
 
   try {
     const { email, password } = await req.json();
 
     if (!email || !password) {
-      return NextResponse.json({ error: "Email and password required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Email and password required" }, { status: 400 })), req, psProtection);
     }
 
     // Case-insensitive lookup so capitalisation typed at login doesn't matter.
@@ -33,7 +42,7 @@ export async function POST(req: NextRequest) {
     const user = await prisma.user.findFirst({
       where: { email: { equals: String(email).trim(), mode: "insensitive" } },
       select: {
-        id: true, name: true, email: true, role: true, active: true,
+        id: true, name: true, email: true, role: true, active: true, tenantId: true,
         phone: true, avatar: true, passwordHash: true, mustChangePassword: true,
         reporterProfile: {
           select: {
@@ -47,9 +56,11 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Same response for "no such user" and "wrong password" - don't leak which.
-    if (!user || !user.active || !(await compare(String(password), user.passwordHash))) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+    const reqTenant = await resolveRequestTenant();
+    const sameTenant = !reqTenant.tenantId || user?.tenantId === reqTenant.tenantId;
+    const isReporterRole = user?.role === "REPORTER";
+    if (!user || !user.active || !isReporterRole || !sameTenant || !(await compare(String(password), user.passwordHash))) {
+      return screenPatchstackResponse((NextResponse.json({ error: "Invalid email or password" }, { status: 401 })), req, psProtection);
     }
 
     // Record the login time on the journalist profile (best-effort).
@@ -57,7 +68,7 @@ export async function POST(req: NextRequest) {
       .updateMany({ where: { userId: user.id }, data: { lastActiveAt: new Date() } })
       .catch(() => {});
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       token: createReporterToken(user.id),
       user: {
         id: user.id,
@@ -71,8 +82,8 @@ export async function POST(req: NextRequest) {
         mustChangePassword: user.mustChangePassword,
         registrationComplete: isRegistrationComplete(user.reporterProfile),
       },
-    });
+    })), req, psProtection);
   } catch (e: any) {
-    return NextResponse.json({ error: e?.message || "Login failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Login failed" }, { status: 500 })), req, psProtection);
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateHoroscopes } from "@/lib/jobs/generate-horoscope";
+import { timingSafeBearerMatch } from "@/lib/timing-safe";
 
 // POST /api/cron/horoscope
 //
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (!secret) {
     return NextResponse.json({ error: "CRON_SECRET not configured on server" }, { status: 503 });
   }
-  if ((req.headers.get("authorization") || "") !== `Bearer ${secret}`) {
+  if (!timingSafeBearerMatch(req.headers.get("authorization"), secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const result = await generateHoroscopes();

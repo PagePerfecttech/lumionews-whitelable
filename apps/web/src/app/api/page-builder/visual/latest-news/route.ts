@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 // Live preview data for the visual editor's dynamic card block. The GrapesJS
 // editor runs client-side and can't query the DB, so the block fetches this to
 // bind real field values into the template while designing. The public
@@ -18,8 +20,14 @@ const SOURCE_TYPE: Record<string, string> = {
 };
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const tenantFilter = tenantId ? { tenantId } : { tenantId: null };
@@ -37,7 +45,7 @@ export async function GET(req: NextRequest) {
         take: count,
         select: { name: true, description: true, color: true },
       });
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         items: cats.map((c) => ({
           title: c.name,
           summary: c.description,
@@ -49,7 +57,7 @@ export async function GET(req: NextRequest) {
           views: 0,
           publishedAt: null,
         })),
-      });
+      })), req, psProtection);
     }
 
     const type = (SOURCE_TYPE[source] || "ARTICLE") as never;
@@ -79,7 +87,7 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       items: items.map((a) => ({
         title: a.title,
         summary: a.summary,
@@ -91,8 +99,8 @@ export async function GET(req: NextRequest) {
         views: a.viewCount ?? 0,
         publishedAt: a.publishedAt,
       })),
-    });
+    })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 // /api/payments - list ContentPayment rows for the admin /payments page.
 // Admin-only. Optional `status` filter ("ALL" or any PaymentStatus value).
 //
@@ -10,8 +12,14 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 const VALID_STATUSES = new Set(Object.values(PaymentStatus));
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { searchParams } = new URL(req.url);
     const statusParam = (searchParams.get("status") || "ALL").toUpperCase();
@@ -22,7 +30,7 @@ export async function GET(req: NextRequest) {
     const where: any = { ...baseWhere };
     if (statusParam !== "ALL") {
       if (!VALID_STATUSES.has(statusParam as any)) {
-        return NextResponse.json({ error: `Invalid status '${statusParam}'` }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: `Invalid status '${statusParam}'` }, { status: 400 })), req, psProtection);
       }
       where.status = statusParam;
     }
@@ -53,8 +61,8 @@ export async function GET(req: NextRequest) {
     const countMap: Record<string, number> = {};
     counts.forEach((c) => (countMap[c.status] = c._count));
 
-    return NextResponse.json({ payments, counts: countMap });
+    return screenPatchstackResponse((NextResponse.json({ payments, counts: countMap })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

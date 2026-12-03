@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -5,8 +7,14 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 type IncomingOption = { id?: string; text: string };
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -14,7 +22,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       where: { id, ...(tenantId ? { tenantId } : {}) },
       select: { id: true },
     });
-    if (!owner) return NextResponse.json({ error: "Poll not found" }, { status: 404 });
+    if (!owner) return screenPatchstackResponse((NextResponse.json({ error: "Poll not found" }, { status: 404 })), req, psProtection);
 
     const body = await req.json();
     const { active, question, allowMultiple, expiresAt, options } = body as {
@@ -35,7 +43,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       options === undefined
     ) {
       const poll = await prisma.poll.update({ where: { id }, data: { active } });
-      return NextResponse.json(poll);
+      return screenPatchstackResponse((NextResponse.json(poll)), req, psProtection);
     }
 
     const data: {
@@ -49,7 +57,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (typeof allowMultiple === "boolean") data.allowMultiple = allowMultiple;
 
     if (typeof question === "string") {
-      if (!question.trim()) return NextResponse.json({ error: "Question cannot be empty" }, { status: 400 });
+      if (!question.trim()) return screenPatchstackResponse((NextResponse.json({ error: "Question cannot be empty" }, { status: 400 })), req, psProtection);
       data.question = question.trim();
     }
 
@@ -59,7 +67,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       } else {
         const d = new Date(expiresAt);
         if (Number.isNaN(d.getTime())) {
-          return NextResponse.json({ error: "Invalid expiresAt" }, { status: 400 });
+          return screenPatchstackResponse((NextResponse.json({ error: "Invalid expiresAt" }, { status: 400 })), req, psProtection);
         }
         data.expiresAt = d;
       }
@@ -71,14 +79,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         data,
         include: { options: { orderBy: { id: "asc" } } },
       });
-      return NextResponse.json(poll);
+      return screenPatchstackResponse((NextResponse.json(poll)), req, psProtection);
     }
 
     // Full option diff. Editors may rename, add, or remove options.
     // Deleting an option cascades its PollVote rows, which is the price of
     // an edit - matches WhatsApp's "edit poll = reset that branch" feel.
     if (!Array.isArray(options) || options.filter((o) => o?.text?.trim()).length < 2) {
-      return NextResponse.json({ error: "At least 2 non-empty options required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "At least 2 non-empty options required" }, { status: 400 })), req, psProtection);
     }
     const cleaned = options
       .filter((o) => o?.text?.trim())
@@ -111,15 +119,21 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       });
     });
 
-    return NextResponse.json(updated);
+    return screenPatchstackResponse((NextResponse.json(updated)), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
 export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), _, psProtection);
   try {
     const { id } = await params;
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -127,10 +141,10 @@ export async function DELETE(_: NextRequest, { params }: { params: Promise<{ id:
       where: { id, ...(tenantId ? { tenantId } : {}) },
       select: { id: true },
     });
-    if (!owner) return NextResponse.json({ error: "Poll not found" }, { status: 404 });
+    if (!owner) return screenPatchstackResponse((NextResponse.json({ error: "Poll not found" }, { status: 404 })), _, psProtection);
     await prisma.poll.delete({ where: { id } });
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), _, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), _, psProtection);
   }
 }

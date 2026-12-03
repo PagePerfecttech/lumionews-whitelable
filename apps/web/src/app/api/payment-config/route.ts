@@ -1,10 +1,18 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     const tenantId = (session.user as any)?.tenantId ?? null;
     const configs = await prisma.paymentConfig.findMany({
@@ -12,15 +20,21 @@ export async function GET() {
       orderBy: { rate: "asc" },
       take: 1000, // Safety limit for admin listing
     });
-    return NextResponse.json(configs);
+    return screenPatchstackResponse((NextResponse.json(configs)), psRequest, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), psRequest, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId = (session.user as any)?.tenantId ?? null;
     const b = await req.json();
@@ -46,8 +60,8 @@ export async function POST(req: NextRequest) {
           },
         })
       : await prisma.paymentConfig.create({ data });
-    return NextResponse.json(config);
+    return screenPatchstackResponse((NextResponse.json(config)), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

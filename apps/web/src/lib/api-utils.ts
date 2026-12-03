@@ -13,7 +13,11 @@ interface AuthSession {
 // Resolve the current session into either AuthSession or an error response.
 // Internal - both requireAuth and requireCan delegate here so the session-
 // fetch + 401-on-failure logic stays in one place.
-async function resolveSession(): Promise<AuthSession | NextResponse> {
+export interface AuthOptions {
+  allowSuspendedTenant?: boolean;
+}
+
+async function resolveSession(opts: AuthOptions = {}): Promise<AuthSession | NextResponse> {
   try {
     const session = await auth();
     if (!session?.user) {
@@ -31,6 +35,12 @@ async function resolveSession(): Promise<AuthSession | NextResponse> {
       return NextResponse.json(
         { error: "Session revoked", sessionRevoked: true },
         { status: 401 },
+      );
+    }
+    if (state.tenantSuspended && !opts.allowSuspendedTenant) {
+      return NextResponse.json(
+        { success: false, error: "This publication portal is currently suspended." },
+        { status: 403 },
       );
     }
     return {
@@ -53,8 +63,11 @@ async function resolveSession(): Promise<AuthSession | NextResponse> {
  * `lib/permissions.ts` instead of finding every `requireAuth(["ADMIN",
  * "EDITOR"])` callsite.
  */
-export async function requireCan(permission: Permission): Promise<AuthSession | NextResponse> {
-  const result = await resolveSession();
+export async function requireCan(
+  permission: Permission,
+  opts: AuthOptions = {},
+): Promise<AuthSession | NextResponse> {
+  const result = await resolveSession(opts);
   if (isAuthError(result)) return result;
   const allowed = PERMISSIONS[permission] as readonly Role[];
   if (!allowed.includes(result.user.role)) {
@@ -71,9 +84,10 @@ export async function requireCan(permission: Permission): Promise<AuthSession | 
 export async function requireAuth(
   // Default = every staff role. USER is non-staff (public), so endpoints
   // that want to allow public users must opt in by passing it explicitly.
-  allowedRoles: Role[] = ["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]
+  allowedRoles: Role[] = ["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"],
+  opts: AuthOptions = {},
 ): Promise<AuthSession | NextResponse> {
-  const result = await resolveSession();
+  const result = await resolveSession(opts);
   if (isAuthError(result)) return result;
   if (!allowedRoles.includes(result.user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

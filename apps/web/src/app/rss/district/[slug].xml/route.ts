@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // E4 (#223) - 5-min ISR. force-dynamic for the same reason as the
 // category sibling (#223 commit notes).
 export const dynamic = "force-dynamic";
@@ -26,21 +28,27 @@ function cdata(s: string): string {
 // Next's generated route validator infer empty params, so a required `slug`
 // fails typecheck. Guard for the (runtime-impossible) undefined case.
 export async function GET(_req: Request, ctx: { params: Promise<{ slug?: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { slug: rawSlug } = await ctx.params;
-  if (!rawSlug) return notFound();
+  if (!rawSlug) return screenPatchstackResponse((notFound()), _req, psProtection);
   // Accept "<slug>" or "<slug>.xml" - Next routes the file-name form as the
   // dynamic segment value including the extension.
   const slug = rawSlug.endsWith(".xml") ? rawSlug.slice(0, -4) : rawSlug;
 
   const reqTenant = await resolveRequestTenant();
-  if (reqTenant.isPlatformHost) return notFound();
+  if (reqTenant.isPlatformHost) return screenPatchstackResponse((notFound()), _req, psProtection);
   const tenantWhere = getTenantContentWhere(reqTenant);
 
   const district = await prisma.district.findUnique({
     where: { slug },
     select: { id: true, name: true, nameEn: true, slug: true, constituencies: { select: { id: true } } },
   });
-  if (!district) return notFound();
+  if (!district) return screenPatchstackResponse((notFound()), _req, psProtection);
 
   const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as any));
   const siteUrl = reqTenant.tenantId ? reqTenant.siteUrl : (config.site_url || "https://newslinks.in");
@@ -87,11 +95,11 @@ ${items}
   </channel>
 </rss>`;
 
-  return new Response(xml, {
+  return screenPatchstackResponse((new Response(xml, {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
       "Cache-Control": "public, max-age=300, s-maxage=300",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), _req, psProtection);
 }

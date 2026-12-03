@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -14,28 +16,34 @@ export const maxDuration = 300;
 // POST /api/epaper/edition/[id]/transition
 // Body: { to: EpaperWorkflowState, note?: string }
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const body = await req.json();
     const to = body?.to as EpaperWorkflowState | undefined;
     const note = (body?.note as string | undefined)?.trim() || null;
-    if (!to) return NextResponse.json({ error: "to required" }, { status: 400 });
+    if (!to) return screenPatchstackResponse((NextResponse.json({ error: "to required" }, { status: 400 })), req, psProtection);
 
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const edition = await prisma.epaperEdition.findFirst({
       where: { id, ...(tenantId ? { tenantId } : { tenantId: null }) },
     });
-    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
 
     const role = (session.user as any).role as "ADMIN" | "EDITOR" | "SUB_EDITOR" | "REPORTER";
     const reason = canTransition(edition.workflowState, to, role);
-    if (reason) return NextResponse.json({ error: reason }, { status: 403 });
+    if (reason) return screenPatchstackResponse((NextResponse.json({ error: reason }, { status: 403 })), req, psProtection);
 
     const meta = transitionMeta(edition.workflowState, to);
     if (meta?.noteRequired && !note) {
-      return NextResponse.json({ error: "This transition requires a note" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "This transition requires a note" }, { status: 400 })), req, psProtection);
     }
 
     // Preflight gate (#140): refuse APPROVED → PUBLISHED when any blocking
@@ -45,13 +53,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const issues = await collectIssues(id);
       const blocking = blockingCount(issues);
       if (blocking > 0 && !body?.override) {
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           error: `${blocking} blocking preflight issue${blocking > 1 ? "s" : ""} must be resolved before publish.`,
           code: "PREFLIGHT_BLOCKING",
           blocking,
           totalIssues: issues.length,
           issues: issues.filter((i) => i.severity === "blocking").slice(0, 10),
-        }, { status: 412 });
+        }, { status: 412 })), req, psProtection);
       }
     }
 
@@ -112,8 +120,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       req,
     });
 
-    return NextResponse.json(updated);
+    return screenPatchstackResponse((NextResponse.json(updated)), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

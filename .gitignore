@@ -95,3 +95,9 @@ test-results/
 blob-report/
 playwright/.cache/
 
+
+# Patchstack credential — never commit this
+.patchstackrc.local.json
+
+# Patchstack local runtime cache
+.patchstack/

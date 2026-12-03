@@ -55,13 +55,13 @@ async function withOneRetry<T>(fn: () => Promise<T>): Promise<T> {
 export type PressCardDto = {
   id: string; cardNo: string; token: string; name: string; designation: string; photoUrl: string;
   validFrom: string; validTill: string; status: "ACTIVE" | "REVOKED"; liveStatus: PressCardLiveStatus;
-  revokedAt: string | null; revokeNote: string | null; userId: string | null; verifyUrl: string;
+  revokedAt: string | null; revokeNote: string | null; userId: string | null; tenantId: string | null; verifyUrl: string;
 };
 
 type Row = {
   id: string; cardNo: string; token: string; name: string; designation: string; photoUrl: string;
   validFrom: Date; validTill: Date; status: "ACTIVE" | "REVOKED"; revokedAt: Date | null; revokeNote: string | null;
-  userId: string | null; user?: { lastWorkingDate: Date | null } | null;
+  userId: string | null; tenantId: string | null; user?: { lastWorkingDate: Date | null } | null;
 };
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -71,7 +71,7 @@ export function toDto(r: Row, now: Date = new Date()): PressCardDto {
     id: r.id, cardNo: r.cardNo, token: r.token, name: r.name, designation: r.designation, photoUrl: r.photoUrl,
     validFrom: day(r.validFrom), validTill: day(r.validTill), status: r.status,
     liveStatus: computePressCardStatus(r, now, r.user ?? undefined),
-    revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null, revokeNote: r.revokeNote, userId: r.userId,
+    revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null, revokeNote: r.revokeNote, userId: r.userId, tenantId: r.tenantId ?? null,
     verifyUrl: verifyUrlFor(r.token),
   };
 }
@@ -88,7 +88,7 @@ export function issuableReason(
 
 const SELECT = {
   id: true, cardNo: true, token: true, name: true, designation: true, photoUrl: true, validFrom: true, validTill: true,
-  status: true, revokedAt: true, revokeNote: true, userId: true, user: { select: { lastWorkingDate: true } },
+  status: true, revokedAt: true, revokeNote: true, userId: true, tenantId: true, user: { select: { lastWorkingDate: true } },
 } as const;
 
 export async function getUserPressCard(userId: string): Promise<PressCardDto | null> {

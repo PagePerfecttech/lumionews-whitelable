@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // /api/tags/review - topic-tagging candidate review queue (Task 3).
 //
 // GET returns CANDIDATE tags ordered by articleCount desc, for the
@@ -10,9 +12,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const tags = await prisma.tag.findMany({
@@ -28,7 +36,7 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       tags: tags.map((t) => ({
         id: t.id,
         name: t.name,
@@ -37,9 +45,9 @@ export async function GET() {
         articleCount: t.articleCount,
         aliases: t.aliases.map((a) => a.alias),
       })),
-    });
+    })), psRequest, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), psRequest, psProtection);
   }
 }
 
@@ -50,42 +58,48 @@ interface ReviewBody {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
     const tenantFilter = tenantId ? { tenantId } : { tenantId: null };
     const body = (await req.json()) as ReviewBody;
     const { tagId, action, mergeIntoTagId } = body;
     if (!tagId || !action) {
-      return NextResponse.json({ error: "tagId and action are required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "tagId and action are required" }, { status: 400 })), req, psProtection);
     }
 
     const tag = await prisma.tag.findFirst({ where: { id: tagId, ...tenantFilter } });
     if (!tag) {
-      return NextResponse.json({ error: "Tag not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Tag not found" }, { status: 404 })), req, psProtection);
     }
 
     if (action === "approve") {
       const updated = await prisma.tag.update({ where: { id: tagId }, data: { status: "APPROVED" } });
-      return NextResponse.json({ tag: updated });
+      return screenPatchstackResponse((NextResponse.json({ tag: updated })), req, psProtection);
     }
 
     if (action === "reject") {
       const updated = await prisma.tag.update({ where: { id: tagId }, data: { status: "REJECTED" } });
-      return NextResponse.json({ tag: updated });
+      return screenPatchstackResponse((NextResponse.json({ tag: updated })), req, psProtection);
     }
 
     if (action === "merge") {
       if (!mergeIntoTagId) {
-        return NextResponse.json({ error: "mergeIntoTagId is required for merge" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "mergeIntoTagId is required for merge" }, { status: 400 })), req, psProtection);
       }
       if (mergeIntoTagId === tagId) {
-        return NextResponse.json({ error: "Cannot merge a tag into itself" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Cannot merge a tag into itself" }, { status: 400 })), req, psProtection);
       }
       const target = await prisma.tag.findFirst({ where: { id: mergeIntoTagId, ...tenantFilter } });
       if (!target) {
-        return NextResponse.json({ error: "Merge target tag not found" }, { status: 404 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Merge target tag not found" }, { status: 404 })), req, psProtection);
       }
 
       // Move the merged tag's own name (+ nameEn, if any) onto the target as
@@ -184,12 +198,12 @@ export async function POST(req: NextRequest) {
       });
 
       const updatedTarget = await prisma.tag.findUnique({ where: { id: mergeIntoTagId } });
-      return NextResponse.json({ tag: updatedTarget });
+      return screenPatchstackResponse((NextResponse.json({ tag: updatedTarget })), req, psProtection);
     }
 
-    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unknown action" }, { status: 400 })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 

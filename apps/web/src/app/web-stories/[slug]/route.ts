@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 // Auto-generated AMP Web Stories (2026-08-25).
 //
 // Every index-competing article with a hero photo gets a standalone Google
@@ -33,6 +35,12 @@ function textPages(html: string, max = 3): string[] {
 }
 
 export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(_req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { slug } = await params;
   const reqTenant = await resolveRequestTenant();
   const tWhere = getTenantContentWhere(reqTenant);
@@ -51,7 +59,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     !a || a.type !== "ARTICLE" || a.status !== "PUBLISHED" || a.deletedAt ||
     !a.featuredImage || a.indexTier === "BRIEF"
   ) {
-    return new Response("Not found", { status: 404 });
+    return screenPatchstackResponse((new Response("Not found", { status: 404 })), _req, psProtection);
   }
 
   const config = await getSiteConfig(reqTenant.slug || undefined).catch(() => ({} as Record<string, string>));
@@ -151,11 +159,11 @@ ${textPageMarkup}
 </body>
 </html>`;
 
-  return new Response(html, {
+  return screenPatchstackResponse((new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "public, max-age=3600, s-maxage=3600",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), _req, psProtection);
 }

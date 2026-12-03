@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../patchstack.next";
 import { NextResponse } from "next/server";
 import { getSiteConfig } from "@/lib/db-queries";
 import { resolveRequestTenant } from "@/lib/request-tenant";
@@ -5,7 +7,13 @@ import { tenantPublicHref } from "@/lib/tenant-links";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const config = await getSiteConfig(reqTenant.slug || undefined);
 
@@ -44,11 +52,11 @@ export async function GET() {
     ],
   };
 
-  return NextResponse.json(manifest, {
+  return screenPatchstackResponse((NextResponse.json(manifest, {
     headers: {
       "Content-Type": "application/manifest+json; charset=utf-8",
       "Cache-Control": "public, max-age=300",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), psRequest, psProtection);
 }

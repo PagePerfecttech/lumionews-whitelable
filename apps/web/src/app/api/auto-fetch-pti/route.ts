@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 /**
  * POST /api/auto-fetch-pti
  *
@@ -116,10 +118,17 @@ function toPtiTimeString(d: Date): string {
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
+  const tenantId: string | null = (session.user as any).tenantId ?? null;
   if (!PTI_CENTERCODE) {
-    return NextResponse.json({ error: "PTI_CENTERCODE not configured" }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "PTI_CENTERCODE not configured" }, { status: 503 })), req, psProtection);
   }
 
   const body = (await req.json().catch(() => ({}))) as {
@@ -155,11 +164,11 @@ export async function POST(req: NextRequest) {
   try {
     const res = await fetch(url, { headers: { Accept: "application/json" } });
     if (!res.ok) {
-      return NextResponse.json({ error: `PTI ${res.status}` }, { status: 502 });
+      return screenPatchstackResponse((NextResponse.json({ error: `PTI ${res.status}` }, { status: 502 })), req, psProtection);
     }
     raw = await res.json();
   } catch (e: any) {
-    return NextResponse.json({ error: `PTI fetch failed: ${e?.message || e}` }, { status: 502 });
+    return screenPatchstackResponse((NextResponse.json({ error: `PTI fetch failed: ${e?.message || e}` }, { status: 502 })), req, psProtection);
   }
   const list: any[] = Array.isArray(raw) ? raw : Array.isArray(raw?.d) ? raw.d : Array.isArray(raw?.results) ? raw.results : [];
 
@@ -185,21 +194,21 @@ export async function POST(req: NextRequest) {
   }
 
   if (filtered.length === 0) {
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       success: true,
       totalPublished: 0,
       totalFetched: list.length,
       message: list.length === 0 ? "PTI returned no stories in window" : "All stories filtered out (noise/allowlist)",
       results: [],
-    });
+    })), req, psProtection);
   }
 
   // Shared prelude - admin author, categorySlug→id map, dedup sets.
   let prelude;
   try {
-    prelude = await loadImportPrelude();
+    prelude = await loadImportPrelude(tenantId);
   } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Prelude load failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: e.message || "Prelude load failed" }, { status: 500 })), req, psProtection);
   }
   const { admin, categoryMap, existingSlugs, existingSourceSet } = prelude;
 
@@ -254,7 +263,7 @@ export async function POST(req: NextRequest) {
     }
 
     try {
-      const ok = await importOneArticle(article, categoryId, constituencyId, existingSourceSet, existingSlugs, admin.id, forceReimport);
+      const ok = await importOneArticle(article, categoryId, constituencyId, existingSourceSet, existingSlugs, admin.id, forceReimport, tenantId);
       if (ok) {
         bucket.published++;
         totalPublished++;
@@ -279,7 +288,7 @@ export async function POST(req: NextRequest) {
     blockedReason: v.blocked > 0 && v.blockedCats.size > 0 ? [...v.blockedCats].join(", ") : undefined,
   }));
 
-  return NextResponse.json({
+  return screenPatchstackResponse((NextResponse.json({
     success: true,
     totalPublished,
     totalFetched: list.length,
@@ -287,5 +296,5 @@ export async function POST(req: NextRequest) {
     window: { from: fromDate.toISOString(), to: toDate.toISOString() },
     results,
     message: `PTI: imported ${totalPublished} of ${filtered.length} considered (window ${filtered.length}/${list.length} after filters)`,
-  });
+  })), req, psProtection);
 }

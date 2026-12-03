@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { createHash } from "crypto";
 import { prisma } from "@rayalaseema/db";
@@ -47,11 +49,17 @@ function serialise(poll: PollWithOptions, votedOptionIds: Set<string>) {
 // so the widget can render results directly for polls the visitor already
 // answered.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const reqTenant = await resolveRequestTenant();
     const enabled = await isFeatureAllowed("enablePolls", reqTenant.slug || undefined);
     if (!enabled) {
-      return NextResponse.json([], { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } });
+      return screenPatchstackResponse((NextResponse.json([], { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } })), req, psProtection);
     }
     const tenantWhere = getTenantContentWhere(reqTenant);
     const polls = await prisma.poll.findMany({
@@ -65,7 +73,7 @@ export async function GET(req: NextRequest) {
     });
 
     if (polls.length === 0) {
-      return NextResponse.json([], { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } });
+      return screenPatchstackResponse((NextResponse.json([], { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } })), req, psProtection);
     }
 
     const voterKey = voterKeyFor(req);
@@ -80,36 +88,42 @@ export async function GET(req: NextRequest) {
       votedByPoll.set(v.pollId, set);
     }
 
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       polls.map((p) => serialise(p, votedByPoll.get(p.id) ?? new Set())),
       { headers: { Vary: "Host, x-tenant-slug, x-tenant-custom-domain" } },
-    );
+    )), req, psProtection);
   } catch (e) {
     console.error("[polls] GET error:", e);
-    return NextResponse.json([]);
+    return screenPatchstackResponse((NextResponse.json([])), req, psProtection);
   }
 }
 
 // POST: creates a new poll when authenticated admin/editor sends `{ question, options }`,
 // OR casts a public reader vote `{ pollId, optionIds }` / `{ optionId }`.
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const body = await req.json();
 
     // Admin / Editor Poll creation branch
     if (typeof body?.question === "string") {
       const session = await requireAuth(["ADMIN", "EDITOR"]);
-      if (isAuthError(session)) return session;
+      if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
       const tenantId: string | null = (session.user as any)?.tenantId ?? null;
       const reqTenant = await resolveRequestTenant();
       const allowed = await isFeatureAllowed("enablePolls", reqTenant.slug || undefined);
       if (!allowed) {
-        return NextResponse.json({ error: "Polls feature is not enabled on your plan" }, { status: 403 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Polls feature is not enabled on your plan" }, { status: 403 })), req, psProtection);
       }
 
       const question = body.question.trim();
       if (!question) {
-        return NextResponse.json({ error: "Poll question is required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Poll question is required" }, { status: 400 })), req, psProtection);
       }
       const rawOptions: unknown[] = Array.isArray(body.options) ? body.options : [];
       const cleanOptions = rawOptions
@@ -117,14 +131,14 @@ export async function POST(req: NextRequest) {
         .filter(Boolean)
         .slice(0, 12);
       if (cleanOptions.length < 2) {
-        return NextResponse.json({ error: "At least 2 non-empty options are required" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "At least 2 non-empty options are required" }, { status: 400 })), req, psProtection);
       }
 
       let expiresAt: Date | null = null;
       if (body.expiresAt) {
         const d = new Date(body.expiresAt);
         if (Number.isNaN(d.getTime())) {
-          return NextResponse.json({ error: "Invalid expiresAt" }, { status: 400 });
+          return screenPatchstackResponse((NextResponse.json({ error: "Invalid expiresAt" }, { status: 400 })), req, psProtection);
         }
         expiresAt = d;
       }
@@ -141,17 +155,17 @@ export async function POST(req: NextRequest) {
         include: { options: { orderBy: { id: "asc" } } },
       });
 
-      return NextResponse.json(created, { status: 201 });
+      return screenPatchstackResponse((NextResponse.json(created, { status: 201 })), req, psProtection);
     }
 
     // Reader voting branch
     const limited = await rateLimit(req, { maxRequests: 5, windowMs: 60_000, prefix: "poll-vote" });
-    if (limited) return limited;
+    if (limited) return screenPatchstackResponse((limited), req, psProtection);
 
     const reqTenant = await resolveRequestTenant();
     const enabled = await isFeatureAllowed("enablePolls", reqTenant.slug || undefined);
     if (!enabled) {
-      return NextResponse.json({ error: "Polls are disabled" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Polls are disabled" }, { status: 403 })), req, psProtection);
     }
     const tenantWhere = getTenantContentWhere(reqTenant);
 
@@ -163,13 +177,13 @@ export async function POST(req: NextRequest) {
       : [];
 
     if (optionIds.length === 0) {
-      return NextResponse.json({ error: "Option required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Option required" }, { status: 400 })), req, psProtection);
     }
 
     // Resolve pollId from optionId for the legacy single-option clients.
     if (!pollId) {
       const opt = await prisma.pollOption.findUnique({ where: { id: optionIds[0] } });
-      if (!opt) return NextResponse.json({ error: "Unknown option" }, { status: 404 });
+      if (!opt) return screenPatchstackResponse((NextResponse.json({ error: "Unknown option" }, { status: 404 })), req, psProtection);
       pollId = opt.pollId;
     }
 
@@ -177,19 +191,19 @@ export async function POST(req: NextRequest) {
       where: { id: pollId, ...tenantWhere },
       include: { options: { select: { id: true } } },
     });
-    if (!poll) return NextResponse.json({ error: "Poll not found" }, { status: 404 });
-    if (!poll.active) return NextResponse.json({ error: "Poll is closed" }, { status: 410 });
+    if (!poll) return screenPatchstackResponse((NextResponse.json({ error: "Poll not found" }, { status: 404 })), req, psProtection);
+    if (!poll.active) return screenPatchstackResponse((NextResponse.json({ error: "Poll is closed" }, { status: 410 })), req, psProtection);
     if (poll.expiresAt && poll.expiresAt.getTime() < Date.now()) {
-      return NextResponse.json({ error: "Poll has expired" }, { status: 410 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Poll has expired" }, { status: 410 })), req, psProtection);
     }
 
     const validIds = new Set(poll.options.map((o) => o.id));
     optionIds = [...new Set(optionIds)].filter((id) => validIds.has(id));
     if (optionIds.length === 0) {
-      return NextResponse.json({ error: "Selected options do not belong to this poll" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Selected options do not belong to this poll" }, { status: 400 })), req, psProtection);
     }
     if (!poll.allowMultiple && optionIds.length > 1) {
-      return NextResponse.json({ error: "This poll only allows one answer" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "This poll only allows one answer" }, { status: 400 })), req, psProtection);
     }
 
     const voterKey = voterKeyFor(req);
@@ -198,7 +212,7 @@ export async function POST(req: NextRequest) {
     // we treat each device as having one submission per poll.
     const existing = await prisma.pollVote.findFirst({ where: { pollId, voterKey } });
     if (existing) {
-      return NextResponse.json({ error: "Already voted" }, { status: 409 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Already voted" }, { status: 409 })), req, psProtection);
     }
 
     await prisma.$transaction(async (tx) => {
@@ -210,9 +224,9 @@ export async function POST(req: NextRequest) {
       }
     });
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (e) {
     console.error("[polls] POST error:", e);
-    return NextResponse.json({ error: "Vote failed" }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Vote failed" }, { status: 500 })), req, psProtection);
   }
 }

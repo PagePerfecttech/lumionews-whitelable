@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, userCreateSchema } from "@rayalaseema/db";
 import { hash } from "bcryptjs";
@@ -30,8 +32,14 @@ import { generateUniqueUserCode } from "@/lib/user-code";
 // /users table can render reporter-specific columns (KYC Status, Updates,
 // Phone, District) without a second round-trip.
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireCan("user.manage");
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const url = new URL(req.url);
     const roleParam = url.searchParams.get("role");
@@ -88,7 +96,7 @@ export async function GET(req: NextRequest) {
       const hasMore = rows.length > limit;
       const items = hasMore ? rows.slice(0, limit) : rows;
       const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
-      return NextResponse.json({ items, hasMore, nextCursor, total, limit });
+      return screenPatchstackResponse((NextResponse.json({ items, hasMore, nextCursor, total, limit })), req, psProtection);
     }
 
     // Offset / default mode.
@@ -104,30 +112,36 @@ export async function GET(req: NextRequest) {
     const hasMore = rows.length > limit;
     const items = hasMore ? rows.slice(0, limit) : rows;
     const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].id : null;
-    return NextResponse.json({ items, hasMore, nextCursor, total, page, limit });
+    return screenPatchstackResponse((NextResponse.json({ items, hasMore, nextCursor, total, page, limit })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireCan("user.manage");
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const rawBody = await req.json();
     // Boundary validation - shape, length, enum membership all checked here.
     const parsed = userCreateSchema.safeParse(rawBody);
-    if (!parsed.success) return zodErrorResponse(parsed.error);
+    if (!parsed.success) return screenPatchstackResponse((zodErrorResponse(parsed.error)), req, psProtection);
     const b = parsed.data;
     const role = (b.role || "REPORTER") as string;
 
     // Canonicalise email - see lib/email.ts. Stops case-only duplicates
     // (Foo@x.com / foo@x.com) and trailing-whitespace duplicates.
     const cleanEmail = normalizeEmail(b.email);
-    if (!cleanEmail) return NextResponse.json({ error: "Email required" }, { status: 400 });
+    if (!cleanEmail) return screenPatchstackResponse((NextResponse.json({ error: "Email required" }, { status: 400 })), req, psProtection);
 
     const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
-    if (existing) return NextResponse.json({ error: "Email already exists" }, { status: 400 });
+    if (existing) return screenPatchstackResponse((NextResponse.json({ error: "Email already exists" }, { status: 400 })), req, psProtection);
 
     const passwordHash = await hash(b.password, 12);
 
@@ -189,11 +203,11 @@ export async function POST(req: NextRequest) {
       return created;
     });
 
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { id: user.id, email: user.email, name: user.name, role: user.role, userCode: user.userCode },
       { status: 201 },
-    );
+    )), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

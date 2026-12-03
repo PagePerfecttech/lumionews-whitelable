@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { getReporterId } from "@/lib/reporter-auth";
@@ -40,9 +42,15 @@ async function loadOwned(req: NextRequest, id: string) {
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { id } = await params;
   const r = await loadOwned(req, id);
-  if (r.err) return r.err;
+  if (r.err) return screenPatchstackResponse((r.err), req, psProtection);
   const full = await prisma.content.findUnique({
     where: { id },
     // Explicit select - keeps the response stable across environments and
@@ -63,18 +71,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       category: { select: { id: true, name: true, nameEn: true, slug: true, color: true } },
     },
   });
-  return NextResponse.json(full);
+  return screenPatchstackResponse((NextResponse.json(full)), req, psProtection);
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { id } = await params;
   const r = await loadOwned(req, id);
-  if (r.err) return r.err;
+  if (r.err) return screenPatchstackResponse((r.err), req, psProtection);
   if (!isEditable(r.article.status)) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: `Article is ${r.article.status} - editing is no longer allowed` },
       { status: 403 },
-    );
+    )), req, psProtection);
   }
   try {
     const body = await req.json();
@@ -84,7 +98,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // because it would leave the article in an invalid state; everything else
     // can be cleared by sending null/empty.
     if (title !== undefined && !String(title).trim()) {
-      return NextResponse.json({ error: "Title cannot be empty" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Title cannot be empty" }, { status: 400 })), req, psProtection);
     }
 
     const data: Record<string, unknown> = {};
@@ -103,10 +117,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         data.status = "SUBMITTED";
         willSubmit = true;
       } else {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: `Status change ${r.article.status} → ${status} is not allowed` },
           { status: 403 },
-        );
+        )), req, psProtection);
       }
     }
 
@@ -131,28 +145,34 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       // Mirror the GET shape so callers can rely on the same field set.
       select: { id: true, title: true, slug: true, status: true, updatedAt: true },
     });
-    return NextResponse.json(updated);
+    return screenPatchstackResponse((NextResponse.json(updated)), req, psProtection);
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : "Failed to update article";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: msg }, { status: 500 })), req, psProtection);
   }
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const { id } = await params;
   const r = await loadOwned(req, id);
-  if (r.err) return r.err;
+  if (r.err) return screenPatchstackResponse((r.err), req, psProtection);
   if (!isEditable(r.article.status)) {
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: `Article is ${r.article.status} - deletion is no longer allowed` },
       { status: 403 },
-    );
+    )), req, psProtection);
   }
   try {
     await prisma.content.delete({ where: { id } });
-    return NextResponse.json({ ok: true });
+    return screenPatchstackResponse((NextResponse.json({ ok: true })), req, psProtection);
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : "Failed to delete article";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ error: msg }, { status: 500 })), req, psProtection);
   }
 }

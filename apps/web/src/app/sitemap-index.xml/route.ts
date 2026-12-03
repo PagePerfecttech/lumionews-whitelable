@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../patchstack.next";
 // Spec #4 D1 (#214) - /sitemap-index.xml, the single submission point for
 // GSC + Bing. Robots.txt points here and nowhere else.
 //
@@ -22,7 +24,13 @@ import { resolveRequestTenant } from "@/lib/request-tenant";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const siteUrl = reqTenant.siteUrl;
   const now = new Date().toISOString();
@@ -44,12 +52,12 @@ export async function GET() {
 ${sitemaps.map((s) => `  <sitemap><loc>${s.loc}</loc><lastmod>${s.lastmod}</lastmod></sitemap>`).join("\n")}
 </sitemapindex>`;
 
-  return new Response(xml, {
+  return screenPatchstackResponse((new Response(xml, {
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=300, s-maxage=300",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
       "X-Sitemap-Shards": String(months.length),
     },
-  });
+  })), psRequest, psProtection);
 }

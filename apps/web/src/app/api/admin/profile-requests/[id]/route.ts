@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { KycStatus } from "@rayalaseema/db";
@@ -25,8 +27,14 @@ const ENCRYPTED_PROFILE_FIELDS = new Set(["aadhaarNumber", "panNumber", "bankAcc
 //
 // Both paths mark the request reviewed and emit an AuditLog entry.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const auth = await requireCan("profile-request.decide");
-  if (isAuthError(auth)) return auth;
+  if (isAuthError(auth)) return screenPatchstackResponse((auth), req, psProtection);
 
   try {
     const { id } = await params;
@@ -35,26 +43,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const note: string | undefined = typeof body?.note === "string" ? body.note.trim() : undefined;
 
     if (action !== "approve" && action !== "reject") {
-      return NextResponse.json({ error: "action must be 'approve' or 'reject'" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "action must be 'approve' or 'reject'" }, { status: 400 })), req, psProtection);
     }
 
     const request = await prisma.profileUpdateRequest.findUnique({
       where: { id },
       include: { reporterProfile: { include: { user: true } } },
     });
-    if (!request) return NextResponse.json({ error: "Request not found" }, { status: 404 });
+    if (!request) return screenPatchstackResponse((NextResponse.json({ error: "Request not found" }, { status: 404 })), req, psProtection);
     if (request.status !== "PENDING") {
-      return NextResponse.json({ error: "Request is not pending" }, { status: 409 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Request is not pending" }, { status: 409 })), req, psProtection);
     }
     if (!isValidField(request.field)) {
-      return NextResponse.json({ error: "Field is no longer supported" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Field is no longer supported" }, { status: 400 })), req, psProtection);
     }
     const def = PROFILE_FIELDS[request.field];
     const profile = request.reporterProfile;
-    if (!profile) return NextResponse.json({ error: "Journalist profile missing" }, { status: 500 });
+    if (!profile) return screenPatchstackResponse((NextResponse.json({ error: "Journalist profile missing" }, { status: 500 })), req, psProtection);
     const callerTenantId = auth.user.tenantId ?? null;
     if (profile.user.tenantId !== callerTenantId) {
-      return NextResponse.json({ error: "Request not found" }, { status: 404 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Request not found" }, { status: 404 })), req, psProtection);
     }
 
     const now = new Date();
@@ -135,8 +143,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       req,
     });
 
-    return NextResponse.json({ success: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

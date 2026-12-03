@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { verifyRazorpayWebhookSignature } from "@/lib/razorpay";
@@ -10,20 +12,26 @@ export const dynamic = "force-dynamic";
  * Receives payment confirmations, auto-extends tenant subscription, and generates GST invoice.
  */
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   try {
     const rawBody = await req.text();
     const signature = req.headers.get("x-razorpay-signature");
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET || "";
 
     if (!secret) {
-      return NextResponse.json(
+      return screenPatchstackResponse((NextResponse.json(
         { success: false, error: "Webhook secret is not configured." },
         { status: 500 },
-      );
+      )), req, psProtection);
     }
 
     if (!signature || !verifyRazorpayWebhookSignature(rawBody, signature, secret)) {
-      return NextResponse.json({ success: false, error: "Invalid webhook signature" }, { status: 401 });
+      return screenPatchstackResponse((NextResponse.json({ success: false, error: "Invalid webhook signature" }, { status: 401 })), req, psProtection);
     }
 
     const event = JSON.parse(rawBody);
@@ -58,10 +66,10 @@ export async function POST(req: NextRequest) {
           : null;
 
       if (!existingTenant) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { success: false, error: "Matching tenant not found for payment webhook." },
           { status: 404 },
-        );
+        )), req, psProtection);
       }
 
       // Idempotency check: prevent duplicate invoice & +30d extension on webhook retries
@@ -71,12 +79,12 @@ export async function POST(req: NextRequest) {
           select: { invoiceNumber: true },
         });
         if (existingInv) {
-          return NextResponse.json({
+          return screenPatchstackResponse((NextResponse.json({
             success: true,
             duplicate: true,
             invoiceNumber: existingInv.invoiceNumber,
             message: "Webhook already processed.",
-          });
+          })), req, psProtection);
         }
       }
 
@@ -127,11 +135,11 @@ export async function POST(req: NextRequest) {
         }),
       ]);
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         success: true,
         message: "Payment confirmed, subscription extended +30 days, invoice generated.",
         invoiceNumber,
-      });
+      })), req, psProtection);
     }
 
     if (eventType === "payment.failed" || eventType === "payment_link.expired") {
@@ -166,7 +174,7 @@ export async function POST(req: NextRequest) {
           },
         }).catch(() => {});
       }
-      return NextResponse.json({ success: true, recordedFailure: true });
+      return screenPatchstackResponse((NextResponse.json({ success: true, recordedFailure: true })), req, psProtection);
     }
 
     if (eventType === "subscription.charged") {
@@ -214,7 +222,7 @@ export async function POST(req: NextRequest) {
           ]);
         }
       }
-      return NextResponse.json({ success: true, eventType });
+      return screenPatchstackResponse((NextResponse.json({ success: true, eventType })), req, psProtection);
     }
 
     if (eventType === "subscription.halted" || eventType === "subscription.cancelled") {
@@ -226,12 +234,12 @@ export async function POST(req: NextRequest) {
           data: { status: eventType === "subscription.halted" ? "PAST_DUE" : "CANCELLED" },
         });
       }
-      return NextResponse.json({ success: true, eventType });
+      return screenPatchstackResponse((NextResponse.json({ success: true, eventType })), req, psProtection);
     }
 
-    return NextResponse.json({ success: true, received: true });
+    return screenPatchstackResponse((NextResponse.json({ success: true, received: true })), req, psProtection);
   } catch (err: any) {
     console.error("[Razorpay Webhook Error]:", err?.message);
-    return NextResponse.json({ success: false, error: err?.message }, { status: 500 });
+    return screenPatchstackResponse((NextResponse.json({ success: false, error: err?.message }, { status: 500 })), req, psProtection);
   }
 }

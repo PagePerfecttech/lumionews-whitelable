@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -15,17 +17,23 @@ import { autofillTemplate, type BlockSlot } from "@/lib/epaper/autofill";
 // fillRules.districtSlug for the district pages so the engine pulls correct
 // articles for the variant.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const { id } = await params;
     const body = await req.json();
     const variantSlug = (body?.variantSlug as string || "").trim();
     if (!variantSlug || !/^[a-z0-9-]+$/.test(variantSlug)) {
-      return NextResponse.json({ error: "variantSlug required (lowercase, alphanumeric, dashes)" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "variantSlug required (lowercase, alphanumeric, dashes)" }, { status: 400 })), req, psProtection);
     }
     if (variantSlug === "main") {
-      return NextResponse.json({ error: "'main' is reserved - pick a district slug" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "'main' is reserved - pick a district slug" }, { status: 400 })), req, psProtection);
     }
 
     const tenantId: string | null = (session.user as any)?.tenantId ?? null;
@@ -33,13 +41,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       where: { id, ...(tenantId ? { tenantId } : {}) },
       include: { pages: { orderBy: { pageNumber: "asc" } } },
     });
-    if (!source) return NextResponse.json({ error: "Source edition not found" }, { status: 404 });
+    if (!source) return screenPatchstackResponse((NextResponse.json({ error: "Source edition not found" }, { status: 404 })), req, psProtection);
 
     // Refuse if variant already exists - clone is not a destructive op.
     const existing = await prisma.epaperEdition.findFirst({
       where: { date: source.date, edition: variantSlug, tenantId: source.tenantId ?? null },
     });
-    if (existing) return NextResponse.json({ error: `Variant '${variantSlug}' already exists for this date` }, { status: 409 });
+    if (existing) return screenPatchstackResponse((NextResponse.json({ error: `Variant '${variantSlug}' already exists for this date` }, { status: 409 })), req, psProtection);
 
     // Resolve which district this variant promotes - only relevant when
     // variantSlug starts with "district-". For city/zone variants the front
@@ -93,11 +101,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
     }
 
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       ok: true,
       variantId: variant.id,
       edition: variant.edition,
       pageCount: source.pages.length,
-    });
-  } catch (e) { return apiError(e); }
+    })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

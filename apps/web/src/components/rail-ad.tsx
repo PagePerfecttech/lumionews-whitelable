@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { safeHref } from "@/lib/url-safety";
 
 // Shared sidebar/rail ad card. ONE component for every rail ad slot
 // (AboveFold, SectionBand, CinemaBand…). It:
@@ -86,8 +87,9 @@ export function RailAd({
         decoding="async"
       />
     );
-    const body = ad.linkUrl ? (
-      <a href={ad.linkUrl} target="_blank" rel="noopener noreferrer sponsored">
+    const clickUrl = safeHref(ad.linkUrl);
+    const body = clickUrl ? (
+      <a href={clickUrl} target="_blank" rel="noopener noreferrer sponsored">
         {inner}
       </a>
     ) : (

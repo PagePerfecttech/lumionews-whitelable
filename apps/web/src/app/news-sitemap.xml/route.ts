@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../patchstack.next";
 import { prisma } from "@rayalaseema/db";
 import { articleHref } from "@/lib/article-href";
 import { getSiteConfig } from "@/lib/db-queries";
@@ -14,7 +16,13 @@ export const dynamic = "force-dynamic";
 
 const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const reqTenant = await resolveRequestTenant();
   const fortyEightHoursAgo = new Date(Date.now() - FORTY_EIGHT_HOURS_MS);
   let articles: any[] = [];
@@ -65,13 +73,13 @@ ${articles.map((a) => `  <url>
   </url>`).join("\n")}
 </urlset>`;
 
-  return new Response(xml, {
+  return screenPatchstackResponse((new Response(xml, {
     headers: {
       "Content-Type": "application/xml",
       "Cache-Control": "public, max-age=60, s-maxage=60",
       Vary: "Host, x-tenant-slug, x-tenant-custom-domain",
     },
-  });
+  })), psRequest, psProtection);
 }
 
 function escXml(s: string) {

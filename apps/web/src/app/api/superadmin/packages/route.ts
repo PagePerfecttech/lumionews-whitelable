@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { isSuperAdminAuthenticated } from "@/lib/superadmin-guard";
@@ -102,16 +104,28 @@ async function savePackages(items: SaasPackageItem[]) {
 }
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   if (!(await isSuperAdminAuthenticated(req))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   const packages = await loadPackages();
-  return NextResponse.json({ packages });
+  return screenPatchstackResponse((NextResponse.json({ packages })), req, psProtection);
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   if (!(await isSuperAdminAuthenticated(req))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   const body = await req.json().catch(() => ({}));
   const id = String(body.id || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
@@ -120,7 +134,7 @@ export async function POST(req: NextRequest) {
   const price = String(body.price || `₹${amountInr}/mo`).trim();
   const desc = String(body.desc || "").trim();
   if (!id || !name) {
-    return NextResponse.json({ error: "Package ID and Name are required" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Package ID and Name are required" }, { status: 400 })), req, psProtection);
   }
 
   const packages = await loadPackages();
@@ -141,18 +155,24 @@ export async function POST(req: NextRequest) {
   else packages.push(item);
 
   await savePackages(packages);
-  return NextResponse.json({ success: true, packages });
+  return screenPatchstackResponse((NextResponse.json({ success: true, packages })), req, psProtection);
 }
 
 export async function DELETE(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   if (!(await isSuperAdminAuthenticated(req))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Unauthorized" }, { status: 401 })), req, psProtection);
   }
   const id = req.nextUrl.searchParams.get("id") || "";
   if (["basic", "pro", "bundle"].includes(id)) {
-    return NextResponse.json({ error: "Core plans cannot be deleted" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Core plans cannot be deleted" }, { status: 400 })), req, psProtection);
   }
   const packages = (await loadPackages()).filter((p) => p.id !== id);
   await savePackages(packages);
-  return NextResponse.json({ success: true, packages });
+  return screenPatchstackResponse((NextResponse.json({ success: true, packages })), req, psProtection);
 }

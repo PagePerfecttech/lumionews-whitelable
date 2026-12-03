@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -44,8 +46,14 @@ class WorkflowError extends Error {
 
 // GET /api/review - articles pending review for current user
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const role = session.user.role;
     const userId = session.user.id;
@@ -89,17 +97,23 @@ export async function GET(req: NextRequest) {
     const countMap: Record<string, number> = {};
     counts.forEach((c) => (countMap[c.status] = c._count));
 
-    return NextResponse.json({ articles, counts: countMap });
+    return screenPatchstackResponse((NextResponse.json({ articles, counts: countMap })), req, psProtection);
   } catch (error) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }
 
 // POST /api/review - take an editorial action on a Content row.
 // Body: { articleId | contentId, action, note?, paymentAmount? }
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const userId = session.user.id;
     const role = session.user.role;
@@ -110,7 +124,7 @@ export async function POST(req: NextRequest) {
     const rawAmount = body.paymentAmount;
 
     if (!articleId || !action) {
-      return NextResponse.json({ error: "articleId/contentId and action required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "articleId/contentId and action required" }, { status: 400 })), req, psProtection);
     }
 
     const TRANSITIONS: Record<string, { newStatus: string; allowedRoles: string[] }> = {
@@ -125,9 +139,9 @@ export async function POST(req: NextRequest) {
     };
 
     const transition = TRANSITIONS[action];
-    if (!transition) return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+    if (!transition) return screenPatchstackResponse((NextResponse.json({ error: "Invalid action" }, { status: 400 })), req, psProtection);
     if (!transition.allowedRoles.includes(role)) {
-      return NextResponse.json({ error: `${role} cannot ${action}` }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: `${role} cannot ${action}` }, { status: 403 })), req, psProtection);
     }
 
     // Validate paymentAmount upfront for "review" - sub-editor MUST set one.
@@ -135,7 +149,7 @@ export async function POST(req: NextRequest) {
     if (action === "review") {
       const n = Number(rawAmount);
       if (!Number.isFinite(n) || n < 0) {
-        return NextResponse.json({ error: "paymentAmount required (≥ 0)" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "paymentAmount required (≥ 0)" }, { status: 400 })), req, psProtection);
       }
       paymentAmount = n;
     }
@@ -144,7 +158,7 @@ export async function POST(req: NextRequest) {
     // came back. Reject empty/whitespace upfront before the transaction opens.
     if (action === "return-to-se") {
       if (!note || !String(note).trim()) {
-        return NextResponse.json({ error: "Editor note is required to return to sub-editor" }, { status: 400 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Editor note is required to return to sub-editor" }, { status: 400 })), req, psProtection);
       }
     }
 
@@ -153,7 +167,7 @@ export async function POST(req: NextRequest) {
 
     // KYC gate for non-ADMIN editorial review/publish actions
     const kycBlock = await requireKyc({ id: userId, role }, `review action (${action})`);
-    if (kycBlock) return kycBlock;
+    if (kycBlock) return screenPatchstackResponse((kycBlock), req, psProtection);
 
     // Everything below runs in a single transaction so a partial failure
     // never leaves the Content + Payment + AuditLog rows out of sync.
@@ -383,11 +397,11 @@ export async function POST(req: NextRequest) {
       pingWebRevalidate([], tenantSlug);
     }
 
-    return NextResponse.json({ success: true, ...result });
+    return screenPatchstackResponse((NextResponse.json({ success: true, ...result })), req, psProtection);
   } catch (e: any) {
     if (e instanceof WorkflowError) {
-      return NextResponse.json({ error: e.message }, { status: e.status });
+      return screenPatchstackResponse((NextResponse.json({ error: e.message }, { status: e.status })), req, psProtection);
     }
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

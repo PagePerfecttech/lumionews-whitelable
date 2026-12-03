@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 import { getReporterId } from "@/lib/reporter-auth";
@@ -215,6 +217,12 @@ async function scrapeSource(url: string): Promise<{ text: string; ogImage: strin
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   // Accept either an admin NextAuth session (admin web UI) or a reporter
   // Bearer token (mobile app's "Translate to Telugu" button). Cookie sessions
   // and bearer tokens are entirely separate auth schemes, so we try the
@@ -222,7 +230,7 @@ export async function POST(req: NextRequest) {
   const reporterId = await getReporterId(req);
   if (!reporterId) {
     const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-    if (isAuthError(session)) return session;
+    if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   }
 
   // Bill protection. Every call here can spend ~$0.01-$0.10 in Azure OpenAI
@@ -234,15 +242,15 @@ export async function POST(req: NextRequest) {
     windowMs: 60_000,
     prefix: "ai-rewrite",
   });
-  if (blocked) return blocked;
+  if (blocked) return screenPatchstackResponse((blocked), req, psProtection);
 
   const tenantId = (await getReporterId(req)) ? null : req.headers.get("x-tenant-slug");
   if (!(await isAIConfiguredForTenant(tenantId))) {
-    return NextResponse.json({ error: "AI service not configured. Set GEMINI_API_KEY or AZURE_OPENAI_KEY in .env or Tenant AI Settings." }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "AI service not configured. Set GEMINI_API_KEY or AZURE_OPENAI_KEY in .env or Tenant AI Settings." }, { status: 503 })), req, psProtection);
   }
   try {
     const { text, action, sourceUrl } = await req.json();
-    if (!text && !sourceUrl) return NextResponse.json({ error: "Text or source URL required" }, { status: 400 });
+    if (!text && !sourceUrl) return screenPatchstackResponse((NextResponse.json({ error: "Text or source URL required" }, { status: 400 })), req, psProtection);
 
     // Refuse search-engine result pages. Pasting google.com/search?q=…
     // scrapes only snippet text → AI hallucinates a generic article. Same
@@ -251,9 +259,9 @@ export async function POST(req: NextRequest) {
     if (sourceUrl) {
       const SEARCH_HOST_RE = /^https?:\/\/(?:[a-z0-9-]+\.)?(?:google|bing|yahoo|duckduckgo|yandex|baidu)\.[a-z.]+\/(?:search|news\/search|images|results|webhp)/i;
       if (SEARCH_HOST_RE.test(sourceUrl)) {
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           error: "Source URL is a search results page, not an article. Open one of the search results and paste THAT article's URL.",
-        }, { status: 400 });
+        }, { status: 400 })), req, psProtection);
       }
     }
 
@@ -309,10 +317,10 @@ export async function POST(req: NextRequest) {
         // fabricate a plausible-but-fake news article from the URL slug. Refuse
         // that, loudly.
         if (sourceUrl) {
-          return NextResponse.json({
+          return screenPatchstackResponse((NextResponse.json({
             error: "Couldn't read that source - the site blocks our server (common for eenadu, paywalled, or JavaScript pages). To avoid publishing a fabricated article, copy the article TEXT and paste it into the Body, then click తెలుగులో రాయండి.",
             code: "no_source_content",
-          }, { status: 422 });
+          }, { status: 422 })), req, psProtection);
         }
         // No source URL: the editor TYPED a short brief / idea directly. That's
         // intentional, editor-directed authoring - NOT a silent fabrication from
@@ -341,20 +349,20 @@ ${text}`,
               maxTokens: 2000,
               temperature: 0.4,
             });
-            return NextResponse.json({
+            return screenPatchstackResponse((NextResponse.json({
               result: briefResult.content,
               tokens: briefResult.tokens,
               model: briefResult.model,
               fromBrief: true,
-            });
+            })), req, psProtection);
           } catch (err: any) {
             if (err instanceof AIContentFilterError) {
-              return NextResponse.json(
+              return screenPatchstackResponse((NextResponse.json(
                 { error: contentFilterUserMessage(err.categories), code: "content_filter" },
                 { status: 422 },
-              );
+              )), req, psProtection);
             }
-            return NextResponse.json({ error: err?.message || "AI expansion failed" }, { status: 500 });
+            return screenPatchstackResponse((NextResponse.json({ error: err?.message || "AI expansion failed" }, { status: 500 })), req, psProtection);
           }
         }
         // No source URL and not translate's brief-expander. For editorial /
@@ -362,10 +370,10 @@ ${text}`,
         // TYPED brief - intentional, so let it fall through to the action's own
         // prompt below. Only refuse when there's truly no text at all.
         if (!(text || "").replace(/<[^>]+>/g, " ").trim()) {
-          return NextResponse.json({
+          return screenPatchstackResponse((NextResponse.json({
             error: "Not enough source text to work from. Type a short brief in the Body (the AI will expand it into a draft), or paste the full article TEXT, then click తెలుగులో రాయండి.",
             code: "no_source_content",
-          }, { status: 422 });
+          }, { status: 422 })), req, psProtection);
         }
       }
     }
@@ -380,7 +388,7 @@ ${text}`,
           ? `Original headline: ${scrapedOgTitle}\n\n${fullText}`
           : fullText;
         const result = await runPipeline(sourceForPipeline);
-        return NextResponse.json({
+        return screenPatchstackResponse((NextResponse.json({
           title: result.article.title_te || scrapedOgTitle || "",
           slug: result.article.slug_en || "",
           summary: result.article.summary_te || "",
@@ -396,18 +404,18 @@ ${text}`,
           extracted: result.facts
             ? { quotes: result.facts.quotes.length, people: result.facts.who.length }
             : { mode: result.mode },
-        });
+        })), req, psProtection);
       } catch (e: any) {
         console.error("[ai/rewrite] pipeline failed:", e);
         // Content-filter blocks aren't recoverable - the same source would be
         // blocked again - so surface that one explicitly (no fallback).
         if (e instanceof AIContentFilterError) {
-          return NextResponse.json({
+          return screenPatchstackResponse((NextResponse.json({
             error: `Azure's content filter blocked the ${e.stage} (${e.categories.join(", ") || "unknown"}). The article likely contains material flagged by the safety policy - edit the source and retry, or use the dialect/translate modes which do not run the full pipeline.`,
             code: "ai_content_filter",
             stage: e.stage,
             categories: e.categories,
-          }, { status: 422 });
+          }, { status: 422 })), req, psProtection);
         }
         // The structured pipeline failed (truncation / malformed JSON / etc.).
         // Fall back to the lenient single-shot translate so the editor still
@@ -424,27 +432,27 @@ ${text}`,
           const html: string = fbResult.content || "";
           if (html) {
             const h2 = html.match(/<h2[^>]*>(.*?)<\/h2>/);
-            return NextResponse.json({
+            return screenPatchstackResponse((NextResponse.json({
               title: (h2 ? h2[1].replace(/<[^>]+>/g, "").trim() : scrapedOgTitle) || "",
               body: html,
               summary: "",
               ogImage: scrapedOgImage,
               fallback: true,
               note: "Structured import couldn't complete (article too long for one pass) - used a simple translation instead. Please review carefully before publishing.",
-            });
+            })), req, psProtection);
           }
         } catch (fbErr) {
           console.error("[ai/rewrite] translate fallback failed:", fbErr);
         }
         // Fallback also failed - surface the original error.
         if (e instanceof AITruncationError) {
-          return NextResponse.json({
+          return screenPatchstackResponse((NextResponse.json({
             error: `This article is too long for the AI to process in one pass (output exceeded ${e.attemptedMaxTokens} tokens at every retry). Please trim the source to under ~2000 words and try again, or split it into two stories.`,
             code: "ai_truncated",
             attemptedMaxTokens: e.attemptedMaxTokens,
-          }, { status: 413 });
+          }, { status: 413 })), req, psProtection);
         }
-        return NextResponse.json({ error: e?.message || "Pipeline failed" }, { status: 500 });
+        return screenPatchstackResponse((NextResponse.json({ error: e?.message || "Pipeline failed" }, { status: 500 })), req, psProtection);
       }
     }
 
@@ -492,20 +500,20 @@ ${fullText}`,
         const title = String(parsed.title || "").replace(/<[^>]+>/g, "").trim();
         const summary = String(parsed.summary || "").replace(/<[^>]+>/g, "").trim();
         if (!title && !summary) {
-          return NextResponse.json(
+          return screenPatchstackResponse((NextResponse.json(
             { error: "Couldn't rewrite that - try adding a bit more text in the Title or Summary first." },
             { status: 422 },
-          );
+          )), req, psProtection);
         }
-        return NextResponse.json({ title, summary });
+        return screenPatchstackResponse((NextResponse.json({ title, summary })), req, psProtection);
       } catch (brErr: any) {
         if (brErr instanceof AIContentFilterError) {
-          return NextResponse.json(
+          return screenPatchstackResponse((NextResponse.json(
             { error: contentFilterUserMessage(brErr.categories), code: "content_filter" },
             { status: 422 },
-          );
+          )), req, psProtection);
         }
-        return NextResponse.json({ error: brErr?.message || "Breaking rewrite failed" }, { status: 500 });
+        return screenPatchstackResponse((NextResponse.json({ error: brErr?.message || "Breaking rewrite failed" }, { status: 500 })), req, psProtection);
       }
     }
 
@@ -546,12 +554,12 @@ ${sourceForModel}`,
         raw = biResult.content || "";
       } catch (biErr: any) {
         if (biErr instanceof AIContentFilterError) {
-          return NextResponse.json(
+          return screenPatchstackResponse((NextResponse.json(
             { error: contentFilterUserMessage(biErr.categories), code: "content_filter" },
             { status: 422 },
-          );
+          )), req, psProtection);
         }
-        return NextResponse.json({ error: biErr?.message || "Breaking import failed" }, { status: 500 });
+        return screenPatchstackResponse((NextResponse.json({ error: biErr?.message || "Breaking import failed" }, { status: 500 })), req, psProtection);
       }
       let parsed: { title?: string; summary?: string; slug?: string } = {};
       try {
@@ -572,12 +580,12 @@ ${sourceForModel}`,
         .slice(0, 6)
         .join("-");
       if (!title && !summary) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: "Couldn't read that source well enough to write a breaking entry. Try the article's direct URL, or type the headline in the Title and use తెలుగులో రాయండి." },
           { status: 422 },
-        );
+        )), req, psProtection);
       }
-      return NextResponse.json({ title, summary, slug, ogImage: scrapedOgImage });
+      return screenPatchstackResponse((NextResponse.json({ title, summary, slug, ogImage: scrapedOgImage })), req, psProtection);
     }
 
     // Choose prompt based on action
@@ -645,21 +653,21 @@ ${fullText}`,
         temperature: isDialect ? 0.5 : 0.3,
       });
 
-      return NextResponse.json({
+      return screenPatchstackResponse((NextResponse.json({
         result: res.content,
         tokens: res.tokens,
         model: res.model,
-      });
+      })), req, psProtection);
     } catch (chatErr: any) {
       if (chatErr instanceof AIContentFilterError) {
-        return NextResponse.json(
+        return screenPatchstackResponse((NextResponse.json(
           { error: contentFilterUserMessage(chatErr.categories), code: "content_filter" },
           { status: 422 },
-        );
+        )), req, psProtection);
       }
-      return NextResponse.json({ error: chatErr?.message || "AI rewrite failed" }, { status: 500 });
+      return screenPatchstackResponse((NextResponse.json({ error: chatErr?.message || "AI rewrite failed" }, { status: 500 })), req, psProtection);
     }
   } catch (error: unknown) {
-    return apiError(error);
+    return screenPatchstackResponse((apiError(error)), req, psProtection);
   }
 }

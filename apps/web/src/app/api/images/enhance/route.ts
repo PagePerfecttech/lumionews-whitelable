@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 // POST /api/images/enhance { url, op } - AI image edit via Azure OpenAI
 // gpt-image-2's /images/edits endpoint. Downloads the source image, sends
 // it + a per-operation prompt to the model, runs the output through the
@@ -33,28 +35,34 @@ const OP_PROMPTS: Record<string, string> = {
 const ALLOWED_OPS = Object.keys(OP_PROMPTS);
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR", "REPORTER"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   const userTenantId = (session.user as any)?.tenantId as string | undefined;
   const tenantSlug = req.headers.get("x-tenant-slug");
   const tenantOverrides = await resolveTenantStorageOverrides(userTenantId || tenantSlug || null);
   if (!ENDPOINT || !KEY || (!blobConfigured() && !tenantOverrides)) {
-    return NextResponse.json({ error: "Image editing isn't set up yet. Please contact your administrator." }, { status: 503 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Image editing isn't set up yet. Please contact your administrator." }, { status: 503 })), req, psProtection);
   }
   try {
     const { url, op, customPrompt } = await req.json();
     if (!url || typeof url !== "string") {
-      return NextResponse.json({ error: "url required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "url required" }, { status: 400 })), req, psProtection);
     }
     const opKey = typeof op === "string" ? op : "enhance";
     if (!ALLOWED_OPS.includes(opKey) && !customPrompt) {
-      return NextResponse.json({ error: `op must be one of ${ALLOWED_OPS.join(", ")} (or pass customPrompt)` }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: `op must be one of ${ALLOWED_OPS.join(", ")} (or pass customPrompt)` }, { status: 400 })), req, psProtection);
     }
 
     // SSRF guard - same one /api/images/process uses.
     const safety = await isUrlSafeToFetch(url);
     if (!safety.safe) {
-      return NextResponse.json({ error: "This image can't be used for editing. Please upload or choose a different image." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "This image can't be used for editing. Please upload or choose a different image." }, { status: 400 })), req, psProtection);
     }
 
     // Download the source image into memory.
@@ -63,15 +71,15 @@ export async function POST(req: NextRequest) {
       signal: AbortSignal.timeout(15000),
     });
     if (!srcRes.ok) {
-      return NextResponse.json({ error: "Couldn't load the current image. Please re-upload it and try again." }, { status: 502 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Couldn't load the current image. Please re-upload it and try again." }, { status: 502 })), req, psProtection);
     }
     const ct = (srcRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
     if (!ct.startsWith("image/")) {
-      return NextResponse.json({ error: "The current file isn't a valid image. Please replace it with a JPG or PNG." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "The current file isn't a valid image. Please replace it with a JPG or PNG." }, { status: 400 })), req, psProtection);
     }
     const srcBuf = Buffer.from(await srcRes.arrayBuffer());
     if (srcBuf.length === 0 || srcBuf.length > 20 * 1024 * 1024) {
-      return NextResponse.json({ error: "This image is too large (max 20 MB). Please use a smaller image." }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "This image is too large (max 20 MB). Please use a smaller image." }, { status: 400 })), req, psProtection);
     }
 
     const prompt = typeof customPrompt === "string" && customPrompt.length >= 10
@@ -114,24 +122,24 @@ export async function POST(req: NextRequest) {
       } else {
         friendly = "The image tool had a problem. Please try again in a moment.";
       }
-      return NextResponse.json({ error: friendly }, { status: editRes.status });
+      return screenPatchstackResponse((NextResponse.json({ error: friendly }, { status: editRes.status })), req, psProtection);
     }
     const data = await editRes.json();
     const b64 = data?.data?.[0]?.b64_json;
-    if (!b64) return NextResponse.json({ error: "The image tool didn't return a result. Please try again." }, { status: 502 });
+    if (!b64) return screenPatchstackResponse((NextResponse.json({ error: "The image tool didn't return a result. Please try again." }, { status: 502 })), req, psProtection);
 
     const rawBuf = Buffer.from(b64, "base64");
     const processed = await processImageBuffer(rawBuf);
     const hosted = await uploadBuffer(processed.buffer, processed.ext, processed.contentType, tenantOverrides);
-    return NextResponse.json({ url: hosted, op: opKey, bytes: processed.buffer.length });
+    return screenPatchstackResponse((NextResponse.json({ url: hosted, op: opKey, bytes: processed.buffer.length })), req, psProtection);
   } catch (e: any) {
     console.error("[images/enhance]", e);
     const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
-    return NextResponse.json(
+    return screenPatchstackResponse((NextResponse.json(
       { error: timedOut
           ? "The image edit took too long and was stopped. Please try again."
           : "Couldn't reach the image tool. Please check your connection and try again." },
       { status: timedOut ? 504 : 500 },
-    );
+    )), req, psProtection);
   }
 }

@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
@@ -6,21 +8,42 @@ import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 // POST /api/headline-test - body { articleId, variantA, variantB } - create test.
 // Push send + click tracking + promote-winner live on separate routes.
 
-export async function GET() {
+export async function GET(psRequest: Request) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(psRequest);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), psRequest, psProtection);
   try {
-    const tests = await prisma.headlineTest.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 50,
+    const tenantId = session.user.tenantId ?? null;
+    const tenantArticles = await prisma.content.findMany({
+      where: { tenantId, type: "ARTICLE" },
+      select: { id: true },
     });
-    return NextResponse.json({ tests });
-  } catch (e) { return apiError(e); }
+    const contentIds = tenantArticles.map((c) => c.id);
+    const tests = contentIds.length
+      ? await prisma.headlineTest.findMany({
+          where: { contentId: { in: contentIds } },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        })
+      : [];
+    return screenPatchstackResponse((NextResponse.json({ tests })), psRequest, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), psRequest, psProtection); }
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
     // Spec #1 A1B (#188) - column renamed articleId -> contentId. Accept the
@@ -28,13 +51,14 @@ export async function POST(req: NextRequest) {
     const contentId: string | undefined = body.contentId || body.articleId;
     const { variantA, variantB } = body as { variantA?: string; variantB?: string };
     if (!contentId || !variantA?.trim() || !variantB?.trim()) {
-      return NextResponse.json({ error: "contentId + variantA + variantB required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "contentId + variantA + variantB required" }, { status: 400 })), req, psProtection);
     }
     if (variantA.trim() === variantB.trim()) {
-      return NextResponse.json({ error: "Variants must differ" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Variants must differ" }, { status: 400 })), req, psProtection);
     }
-    const content = await prisma.content.findUnique({ where: { id: contentId }, select: { id: true, type: true } });
-    if (!content || content.type !== "ARTICLE") return NextResponse.json({ error: "Article not found" }, { status: 404 });
+    const tenantId = session.user.tenantId ?? null;
+    const content = await prisma.content.findFirst({ where: { id: contentId, tenantId }, select: { id: true, type: true } });
+    if (!content || content.type !== "ARTICLE") return screenPatchstackResponse((NextResponse.json({ error: "Article not found" }, { status: 404 })), req, psProtection);
 
     const test = await prisma.headlineTest.create({
       data: {
@@ -44,6 +68,6 @@ export async function POST(req: NextRequest) {
         createdById: session.user.id,
       },
     });
-    return NextResponse.json({ test });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ test })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

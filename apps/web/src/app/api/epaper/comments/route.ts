@@ -1,15 +1,23 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@rayalaseema/db";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
 // GET /api/epaper/comments?editionId=...&unresolvedOnly=1
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const sp = req.nextUrl.searchParams;
     const editionId = sp.get("editionId");
-    if (!editionId) return NextResponse.json({ error: "editionId required" }, { status: 400 });
+    if (!editionId) return screenPatchstackResponse((NextResponse.json({ error: "editionId required" }, { status: 400 })), req, psProtection);
     const unresolvedOnly = sp.get("unresolvedOnly") === "1";
 
     const userRole = (session.user as any)?.role;
@@ -18,9 +26,9 @@ export async function GET(req: NextRequest) {
       where: { id: editionId },
       select: { tenantId: true },
     });
-    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
     if (userRole !== "SUPER_ADMIN" && edition.tenantId !== userTenantId) {
-      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 })), req, psProtection);
     }
 
     const rows = await prisma.epaperComment.findMany({
@@ -32,20 +40,26 @@ export async function GET(req: NextRequest) {
       include: { author: { select: { id: true, name: true } } },
       take: 500,
     });
-    return NextResponse.json({ comments: rows });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json({ comments: rows })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }
 
 // POST /api/epaper/comments
 // Body: { editionId, pageId, blockId?, text }
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth();
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   try {
     const body = await req.json();
     const { editionId, pageId, blockId, text } = body;
     if (!editionId || !pageId || !text?.trim()) {
-      return NextResponse.json({ error: "editionId + pageId + text required" }, { status: 400 });
+      return screenPatchstackResponse((NextResponse.json({ error: "editionId + pageId + text required" }, { status: 400 })), req, psProtection);
     }
     const userRole = (session.user as any)?.role;
     const userTenantId = (session.user as any)?.tenantId ?? null;
@@ -53,9 +67,9 @@ export async function POST(req: NextRequest) {
       where: { id: editionId },
       select: { tenantId: true },
     });
-    if (!edition) return NextResponse.json({ error: "Edition not found" }, { status: 404 });
+    if (!edition) return screenPatchstackResponse((NextResponse.json({ error: "Edition not found" }, { status: 404 })), req, psProtection);
     if (userRole !== "SUPER_ADMIN" && edition.tenantId !== userTenantId) {
-      return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 })), req, psProtection);
     }
     const c = await prisma.epaperComment.create({
       data: {
@@ -66,6 +80,6 @@ export async function POST(req: NextRequest) {
       },
       include: { author: { select: { id: true, name: true } } },
     });
-    return NextResponse.json(c, { status: 201 });
-  } catch (e) { return apiError(e); }
+    return screenPatchstackResponse((NextResponse.json(c, { status: 201 })), req, psProtection);
+  } catch (e) { return screenPatchstackResponse((apiError(e)), req, psProtection); }
 }

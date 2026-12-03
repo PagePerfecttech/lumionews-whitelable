@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@rayalaseema/db";
@@ -32,10 +34,16 @@ const issueSchema = z.object({
 }).strict();
 
 export async function GET(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth([...ISSUERS]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   const userId = req.nextUrl.searchParams.get("userId");
-  if (!userId) return NextResponse.json({ error: "userId required" }, { status: 400 });
+  if (!userId) return screenPatchstackResponse((NextResponse.json({ error: "userId required" }, { status: 400 })), req, psProtection);
   const staffRole = (session.user as any)?.role;
   const staffTenantId = (session.user as any)?.tenantId ?? null;
   const [card, user] = await Promise.all([
@@ -43,7 +51,7 @@ export async function GET(req: NextRequest) {
     prisma.user.findUnique({ where: { id: userId }, select: { name: true, tenantId: true, reporterProfile: { select: { kycStatus: true, photoUrl: true } } } }),
   ]);
   if (user && staffRole !== "SUPER_ADMIN" && user.tenantId !== staffTenantId) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    return screenPatchstackResponse((NextResponse.json({ error: "Forbidden" }, { status: 403 })), req, psProtection);
   }
   const reason = user ? issuableReason(user.reporterProfile, card) : "KYC_NOT_VERIFIED";
   // Any unlinked v1 card can be hand-picked and linked from the dialog -
@@ -65,19 +73,25 @@ export async function GET(req: NextRequest) {
       return a.cardNo.localeCompare(b.cardNo);
     });
   }
-  return NextResponse.json({ card, issuable: { ok: !reason, reason: reason ?? undefined }, unlinked });
+  return screenPatchstackResponse((NextResponse.json({ card, issuable: { ok: !reason, reason: reason ?? undefined }, unlinked })), req, psProtection);
 }
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth([...ISSUERS]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   const parsed = issueSchema.safeParse(await req.json().catch(() => ({})));
-  if (!parsed.success) return zodErrorResponse(parsed.error);
+  if (!parsed.success) return screenPatchstackResponse((zodErrorResponse(parsed.error)), req, psProtection);
   const b = parsed.data;
-  if (b.validFrom && !isValidDay(b.validFrom)) return NextResponse.json({ error: "invalid date" }, { status: 400 });
-  if (b.validTill && !isValidDay(b.validTill)) return NextResponse.json({ error: "invalid date" }, { status: 400 });
+  if (b.validFrom && !isValidDay(b.validFrom)) return screenPatchstackResponse((NextResponse.json({ error: "invalid date" }, { status: 400 })), req, psProtection);
+  if (b.validTill && !isValidDay(b.validTill)) return screenPatchstackResponse((NextResponse.json({ error: "invalid date" }, { status: 400 })), req, psProtection);
   if (b.validFrom && b.validTill && b.validTill < b.validFrom) {
-    return NextResponse.json({ error: "validTill must be on or after validFrom" }, { status: 400 });
+    return screenPatchstackResponse((NextResponse.json({ error: "validTill must be on or after validFrom" }, { status: 400 })), req, psProtection);
   }
   try {
     const staffRole = (session.user as any)?.role;
@@ -85,7 +99,7 @@ export async function POST(req: NextRequest) {
     if (staffRole !== "SUPER_ADMIN") {
       const targetUser = await prisma.user.findUnique({ where: { id: b.userId }, select: { tenantId: true } });
       if (targetUser && targetUser.tenantId !== staffTenantId) {
-        return NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 });
+        return screenPatchstackResponse((NextResponse.json({ error: "Forbidden: cross-tenant access denied" }, { status: 403 })), req, psProtection);
       }
     }
     const dto = await issuePressCard({
@@ -93,9 +107,9 @@ export async function POST(req: NextRequest) {
       validFrom: b.validFrom ? new Date(`${b.validFrom}T00:00:00.000Z`) : undefined,
       validTill: b.validTill ? new Date(`${b.validTill}T00:00:00.000Z`) : undefined,
     });
-    return NextResponse.json(dto, { status: 201 });
+    return screenPatchstackResponse((NextResponse.json(dto, { status: 201 })), req, psProtection);
   } catch (e) {
-    if (e instanceof PressCardIssueError) return NextResponse.json({ error: e.message, code: e.code }, { status: issueErrorStatus(e.code) });
-    return apiError(e);
+    if (e instanceof PressCardIssueError) return screenPatchstackResponse((NextResponse.json({ error: e.message, code: e.code }, { status: issueErrorStatus(e.code) })), req, psProtection);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }

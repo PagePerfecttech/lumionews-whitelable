@@ -1,3 +1,5 @@
+
+import { getPatchstackProtection, screenPatchstackResponse } from "../../../../patchstack.next";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, isAuthError, apiError } from "@/lib/api-utils";
 
@@ -17,18 +19,24 @@ const ENDPOINT = process.env.AZURE_VISION_ENDPOINT;
 const KEY = process.env.AZURE_VISION_KEY;
 
 export async function POST(req: NextRequest) {
+  // #region patchstack-next-route
+  const psProtection = await getPatchstackProtection();
+  const psBlocked = psProtection && await psProtection.fetchGuard()(req);
+  if (psBlocked) return psBlocked;
+  // #endregion
+
   const session = await requireAuth(["ADMIN", "EDITOR", "SUB_EDITOR"]);
-  if (isAuthError(session)) return session;
+  if (isAuthError(session)) return screenPatchstackResponse((session), req, psProtection);
   if (!ENDPOINT || !KEY) {
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       error: "Smart crop disabled",
       detail: "Set AZURE_VISION_ENDPOINT + AZURE_VISION_KEY env vars (separate Azure Computer Vision resource).",
-    }, { status: 503 });
+    }, { status: 503 })), req, psProtection);
   }
   try {
     const body = await req.json();
     const imageUrl = body?.imageUrl as string;
-    if (!imageUrl) return NextResponse.json({ error: "imageUrl required" }, { status: 400 });
+    if (!imageUrl) return screenPatchstackResponse((NextResponse.json({ error: "imageUrl required" }, { status: 400 })), req, psProtection);
 
     // Azure Vision REST: POST /vision/v3.2/areaOfInterest
     // Body: { url: "<image url>" } with Ocp-Apim-Subscription-Key header.
@@ -40,16 +48,16 @@ export async function POST(req: NextRequest) {
     });
     if (!res.ok) {
       const err = await res.text();
-      return NextResponse.json({ error: "Azure Vision call failed", azure: res.status, detail: err.slice(0, 300) }, { status: 502 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Azure Vision call failed", azure: res.status, detail: err.slice(0, 300) }, { status: 502 })), req, psProtection);
     }
     const data = await res.json();
     // Azure returns { areaOfInterest: { x, y, w, h }, metadata: { width, height } }
     const aoi = data?.areaOfInterest;
     const meta = data?.metadata;
     if (!aoi || !meta?.width || !meta?.height) {
-      return NextResponse.json({ error: "Unexpected Azure response" }, { status: 502 });
+      return screenPatchstackResponse((NextResponse.json({ error: "Unexpected Azure response" }, { status: 502 })), req, psProtection);
     }
-    return NextResponse.json({
+    return screenPatchstackResponse((NextResponse.json({
       crop: {
         x: aoi.x / meta.width,
         y: aoi.y / meta.height,
@@ -57,8 +65,8 @@ export async function POST(req: NextRequest) {
         h: aoi.h / meta.height,
       },
       meta: { width: meta.width, height: meta.height },
-    });
+    })), req, psProtection);
   } catch (e) {
-    return apiError(e);
+    return screenPatchstackResponse((apiError(e)), req, psProtection);
   }
 }
