@@ -36,7 +36,7 @@ jobs:
         # before measuring so we audit the new code, not the previous one.
         run: sleep 240
 
-      - uses: treosh/lighthouse-ci-action@v12
+      - uses: treosh/lighthouse-ci-action@v13
         with:
           # `/district/<slug>` 301s to `/<slug>` (post-Eenadu-style redirect),
           # so test against the canonical /kurnool. The article URL pulls from
